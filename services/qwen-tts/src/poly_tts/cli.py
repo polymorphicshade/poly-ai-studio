@@ -1,7 +1,7 @@
-"""Command-line interface: ``poly-tts <command> ...`` (also ``python -m poly_tts``).
+"""Command-line interface: ``qwen-tts <command> ...`` (also ``python -m poly_tts``).
 
 Every core feature has a subcommand. By default models run in-process; pass ``--server URL``
-(or set ``POLY_TTS_SERVER``) to send requests to a running ``poly-tts serve`` instead, which
+(or set ``TTS_SERVER``) to send requests to a running ``qwen-tts serve`` instead, which
 avoids reloading models on every call.
 """
 
@@ -101,10 +101,10 @@ def _add_reference(p: argparse.ArgumentParser, required: bool) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="poly-tts", description="Qwen3-TTS: voice design, control, cloning and a voice library.")
-    parser.add_argument("--server", default=os.environ.get("POLY_TTS_SERVER"),
+    parser = argparse.ArgumentParser(prog="qwen-tts", description="Qwen3-TTS: voice design, control, cloning and a voice library.")
+    parser.add_argument("--server", default=os.environ.get("TTS_SERVER"),
                         help="Use a running Qwen3-TTS server (e.g. http://127.0.0.1:8000, or AI Studio: http://HOST:8080/api/qwen-tts) instead of loading models locally.")
-    parser.add_argument("--backend", choices=["qwen", "mock"], help="Local backend (default: qwen; env POLY_TTS_BACKEND).")
+    parser.add_argument("--backend", choices=["qwen", "mock"], help="Local backend (default: qwen; env TTS_BACKEND).")
     parser.add_argument("--device", help="Local device, e.g. cuda:0 or cpu (default: auto).")
     parser.add_argument("-v", "--verbose", action="store_true", help="Show model loading logs.")
     sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
@@ -117,7 +117,7 @@ def build_parser() -> argparse.ArgumentParser:
     p = sub.add_parser("control", help="Emotion / prosody control with a library voice or a described voice.")
     _add_common(p)
     src = p.add_mutually_exclusive_group(required=True)
-    src.add_argument("--voice", help="Library voice id (see `poly-tts voices list`).")
+    src.add_argument("--voice", help="Library voice id (see `qwen-tts voices list`).")
     src.add_argument("-d", "--description", help="Voice description instead of a library voice.")
     p.add_argument("--instruct", help="Extra free-text instruction appended to the controls.")
     _add_controls(p)
@@ -209,9 +209,9 @@ def _client(args):
 
 def _apply_local_settings(args) -> None:
     if args.backend:
-        os.environ["POLY_TTS_BACKEND"] = args.backend
+        os.environ["TTS_BACKEND"] = args.backend
     if args.device:
-        os.environ["POLY_TTS_DEVICE"] = args.device
+        os.environ["TTS_DEVICE"] = args.device
 
 
 def run(args) -> int:

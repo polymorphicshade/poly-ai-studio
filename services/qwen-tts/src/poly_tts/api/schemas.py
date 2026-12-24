@@ -35,7 +35,9 @@ def params(opts: Optional[GenerationOptions]) -> GenerationParams:
     return opts.to_params() if opts else GenerationParams()
 
 
-TEXT = Field(..., min_length=1, max_length=5000, description="Text to speak. Supports [pause 500ms] and [style: ...]...[/style] markup.")
+MAX_TEXT = 20000  # characters
+TEXT_ABOUT = "Text to speak. Supports [pause 500ms] and [style: ...]...[/style] markup."
+TEXT = Field(..., min_length=1, max_length=MAX_TEXT, description=TEXT_ABOUT)
 LANGUAGE = Field("Auto", description="Auto, Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian (or a code like 'en').")
 
 

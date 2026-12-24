@@ -225,7 +225,7 @@ class ToolJob:
     id: str
     kind: str
     params: dict
-    run: Callable[[Progress], ToolResult] = field(repr=False)
+    run: Callable[[Progress], ToolResult] | None = field(repr=False)  # None once it is over
     status: str = "queued"
     step: int = 0
     total: int = 0
@@ -321,13 +321,14 @@ class ToolWorker:
             self.jobs.pop(j.id, None)
 
     def _finish(self, job: ToolJob, status: str, error: str | None = None):
-        job.status, job.error, job.finished = status, error, time.time()
+        job.status, job.error, job.finished, job.run = status, error, time.time(), None
         job.done_event.set()
 
     def _loop(self):
         while True:
             job = self._queue.get()
-            if job.status != "queued":
+            run = job.run
+            if job.status != "queued" or run is None:
                 continue
             job.status, job.started = "running", time.time()
             errors: list[str] = []
@@ -342,7 +343,7 @@ class ToolWorker:
             if manager is not None:
                 manager.add_listener(listen)
             try:
-                result = job.run(Progress(job))
+                result = run(Progress(job))
                 if job.cancel_requested:
                     raise Cancelled()
                 if not result or not (result.videos or result.info):

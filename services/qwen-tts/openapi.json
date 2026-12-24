@@ -610,7 +610,10 @@
     "properties": {
      "text": {
       "type": "string",
-      "title": "Text"
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Text",
+      "description": "Text to speak. Supports [pause 500ms] and [style: ...]...[/style] markup."
      },
      "ref_audio": {
       "type": "string",
@@ -664,7 +667,10 @@
     "properties": {
      "text": {
       "type": "string",
-      "title": "Text"
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Text",
+      "description": "Text to speak. Supports [pause 500ms] and [style: ...]...[/style] markup."
      },
      "target_language": {
       "type": "string",
@@ -790,7 +796,10 @@
     "properties": {
      "text": {
       "type": "string",
-      "title": "Text"
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Text",
+      "description": "Text to speak. Supports [pause 500ms] and [style: ...]...[/style] markup."
      },
      "language": {
       "type": "string",
@@ -948,7 +957,7 @@
      },
      "text": {
       "type": "string",
-      "maxLength": 5000,
+      "maxLength": 20000,
       "minLength": 1,
       "title": "Text",
       "description": "Text to speak. Supports [pause 500ms] and [style: ...]...[/style] markup."
@@ -1176,7 +1185,7 @@
      },
      "text": {
       "type": "string",
-      "maxLength": 5000,
+      "maxLength": 20000,
       "minLength": 1,
       "title": "Text",
       "description": "Text to speak. Supports [pause 500ms] and [style: ...]...[/style] markup."
@@ -1333,7 +1342,7 @@
      },
      "text": {
       "type": "string",
-      "maxLength": 5000,
+      "maxLength": 20000,
       "minLength": 1,
       "title": "Text",
       "description": "Text to speak. Supports [pause 500ms] and [style: ...]...[/style] markup."
@@ -1421,7 +1430,7 @@
      },
      "text": {
       "type": "string",
-      "maxLength": 5000,
+      "maxLength": 20000,
       "minLength": 1,
       "title": "Text",
       "description": "Text to speak. Supports [pause 500ms] and [style: ...]...[/style] markup."

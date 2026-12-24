@@ -52,9 +52,9 @@ ENV PATH=/opt/venv/bin:$PATH \
     XDG_CACHE_HOME=/data/cache \
     NUMBA_CACHE_DIR=/data/cache/numba \
     HF_HUB_DISABLE_TELEMETRY=1 \
-    POLY_CHATTERBOX_DATA_DIR=/data/library \
-    POLY_CHATTERBOX_PROMPTS_DIR=/data/prompts \
-    POLY_CHATTERBOX_SERVE_ARGS=""
+    CHATTERBOX_DATA_DIR=/data/library \
+    CHATTERBOX_PROMPTS_DIR=/data/prompts \
+    CHATTERBOX_SERVE_ARGS=""
 
 USER app
 WORKDIR /data
@@ -64,5 +64,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"
 
-# POLY_CHATTERBOX_SERVE_ARGS: extra `serve` flags. Everything else is a POLY_CHATTERBOX_* variable.
-CMD ["sh", "-c", "exec poly-chatterbox serve --host 0.0.0.0 --port 8000 $POLY_CHATTERBOX_SERVE_ARGS"]
+# CHATTERBOX_SERVE_ARGS: extra `serve` flags. Everything else is a CHATTERBOX_* variable.
+CMD ["sh", "-c", "exec chatterbox serve --host 0.0.0.0 --port 8000 $CHATTERBOX_SERVE_ARGS"]

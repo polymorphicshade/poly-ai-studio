@@ -16,6 +16,8 @@ from qwen_image import selection as sel
 from qwen_image.api import create_app
 from qwen_image.cli import main as cli_main
 from qwen_image.engine import Engine, Options
+from qwen_image.jobs import JobManager
+from qwen_image.preview import output_dims
 
 
 def make_image(size=(640, 480), color=(40, 120, 200)):
@@ -476,9 +478,11 @@ def test_switching_variants_keeps_the_other_models(engine):
 
 def test_api_unload(client):
     client.post("/api/generate", data={"prompt": "a fox", "resolution": 256, "variant": "mock", "wait": "true"})
-    assert client.get("/api/health").json()["loaded"] == "mock"
+    client.app.state.engine.segmenter._model = object()
+    assert client.get("/api/health").json()["loaded"] == ["mock", "auto-select"]  # a small model takes GPU memory too
+    client.app.state.engine.segmenter._model = None
     assert client.post("/api/unload").json() == {"unloaded": ["mock"], "vram": None}
-    assert client.get("/api/health").json()["loaded"] is None
+    assert client.get("/api/health").json()["loaded"] == []
     assert client.post("/api/models/unload").json()["unloaded"] == []
 
 
@@ -545,3 +549,85 @@ def test_memory_readings(tmp_path):
     pipe = SimpleNamespace(components={"vae": torch.nn.Linear(1024, 1024, bias=False), "tokenizer": object(), "none": None})
     assert models.placed_gb(pipe) == (0, 4 / 1024)
     models.free_memory()
+
+
+# ---------------------------------------------------------------- shapes, memory, and what needs no GPU
+
+
+@pytest.mark.parametrize("size", [{"width": 512, "height": 1024}, {"width": 512}, {}])
+def test_an_edit_inside_a_selection_is_not_squeezed(engine, monkeypatch, size):
+    """The result goes back into the picture, so it has to be made in its shape, whatever size was asked for."""
+    image, asked = make_image((640, 320)), []
+    mask = sel.mask_from_boxes([[100, 50, 500, 300]], image.size)
+    run = engine._run
+
+    def watch(prompt, images, opts, hooks, variant, pipe_kwargs=None):
+        asked.append(output_dims(opts.width, opts.height, images, opts.resolution))
+        return run(prompt, images, opts, hooks, variant)
+
+    monkeypatch.setattr(engine, "_run", watch)
+    opts = Options(resolution=512, **size)
+    results = [
+        engine.edit(image, "make it blue", mask, opts=opts),
+        engine.face(image, make_image(), mask, opts=opts),
+        engine.controlnet("a fox", inpaint_image=image, mask=mask, opts=opts),
+    ]
+    assert [r.images[0].size for r in results] == [image.size] * 3
+    for width, height in asked:
+        assert width / height == pytest.approx(2, rel=0.15)
+        assert width * height == pytest.approx((size.get("width") or 512) * (size.get("height") or 512), rel=0.7)
+    # Nothing goes back into the picture here, so it is made as asked.
+    if len(size) == 2:
+        assert engine.edit(image, "make it blue", mask, keep_outside=False, opts=opts).images[0].size == (512, 1024)
+
+
+def test_a_finished_job_lets_go_of_its_images(tmp_path):
+    import gc
+    import weakref
+
+    class Big:
+        pass
+
+    jobs, kept = JobManager(Engine("mock"), tmp_path), []
+
+    def submit(work):
+        big = Big()
+        kept.append(weakref.ref(big))
+        return jobs.submit("test", {}, lambda hooks, big=big: work(hooks))
+
+    def fail(hooks):
+        raise ValueError("no")
+
+    started, release = threading.Event(), threading.Event()
+    done = [submit(lambda hooks: hooks.preview(make_image(), 1)), submit(fail)]
+    running = submit(lambda hooks: (started.set(), release.wait(10)) and None)
+    waiting = submit(lambda hooks: None)
+    assert started.wait(10)
+    jobs.cancel(waiting.id)
+    release.set()
+    for job in (*done, running, waiting):
+        assert job.done_event.wait(10) and job.preview_png is None
+    jobs.submit("test", {}, lambda hooks: None).done_event.wait(10)  # the one before is put away by now
+    gc.collect()
+    assert [ref() for ref in kept] == [None] * 4 and [j.status for j in (*done, running, waiting)] == ["done", "error", "done", "cancelled"]
+
+
+def test_what_needs_no_model_has_its_own_address(client):
+    image = png(make_image())
+    box = json.dumps({"boxes": [[200, 150, 400, 350]]})
+    both = [
+        client.post(path, files={"image": image}, data={"selection": box, "wait": "true", **more}).json()
+        for path, more in (("/api/isolate", {"method": "mask"}), ("/api/isolate/mask", {}))
+    ]
+    pictures = [client.get(job["images"][0].replace("/api/qwen-image", "/api")).content for job in both]
+    assert [job["status"] for job in both] == ["done", "done"] and pictures[0] == pictures[1]
+    points = json.dumps({"points": [[300, 250]]})
+    assert client.post("/api/isolate/mask", files={"image": image}, data={"selection": points}).status_code == 400
+    assert client.post("/api/isolate/mask", files={"image": image}, data={"selection": "{"}).status_code == 400
+    assert client.post("/api/isolate/mask", files={"image": image}).status_code == 400
+
+    data = {"points": "[[300, 250]]"}
+    one = client.post("/api/segment", files={"image": image}, data={**data, "method": "color"})
+    two = client.post("/api/segment/color", data={**data, "image_id": one.headers["X-Image-Id"]})
+    assert two.status_code == 200 and one.content == two.content
+    assert client.app.state.engine.loaded == []

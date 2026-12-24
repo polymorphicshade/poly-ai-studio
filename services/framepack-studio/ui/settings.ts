@@ -61,12 +61,13 @@ export function apply(now: Settings, options: Record<string, unknown>): Partial<
 
 /** Everything about how a video was made, from the last state or its metadata. */
 export function fromState(now: Settings, { generation_type, settings }: State): Partial<Settings> {
-  const { prompts, segment_seconds: lengths, count, random_seeds, chain, plot } = settings as {
+  const { prompts, segment_seconds: lengths, count, random_seeds, chain, plot, batch } = settings as {
     prompts?: (string | null)[] | null
     segment_seconds?: number[] | null
     count?: number
     random_seeds?: boolean
     chain?: boolean
+    batch?: boolean
     plot?: Record<string, { axis: string; values: unknown[] }>
   }
   return {
@@ -75,6 +76,7 @@ export function fromState(now: Settings, { generation_type, settings }: State): 
     ...(count && { count }),
     ...(random_seeds != null && { random_seeds }),
     ...(chain != null && { chain }),
+    ...(batch && { mode: "batch" }),
     ...(plot && { mode: "plot", axes: Object.values(plot).map(({ axis, values }) => ({ axis, values: values.join(values.some((v) => typeof v === "string") ? "\n" : ", ") })) }),
     segments: (prompts ?? lengths ?? []).map((_, i) => ({ prompt: prompts?.[i] ?? "", seconds: lengths?.[i] ?? null })),
   }

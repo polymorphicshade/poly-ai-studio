@@ -111,7 +111,7 @@ def test_read_gpus(monkeypatch):
 # ---------------------------------------------------------------------------- the webui's side of a lease
 
 def load_webui_lease(monkeypatch, url):
-    """services/poly-stable-diffusion-webui/modules/gpu_lease.py, without the rest of the webui."""
+    """services/stable-diffusion-webui/modules/gpu_lease.py, without the rest of the webui."""
     import importlib.util
     import sys
     import types
@@ -123,7 +123,7 @@ def load_webui_lease(monkeypatch, url):
     modules.printed = []
     monkeypatch.setitem(sys.modules, "modules", modules)
     monkeypatch.setenv("GPU_LEASE_URL", url)
-    spec = importlib.util.spec_from_file_location("gpu_lease", SERVICES / "poly-stable-diffusion-webui" / "modules" / "gpu_lease.py")
+    spec = importlib.util.spec_from_file_location("gpu_lease", SERVICES / "stable-diffusion-webui" / "modules" / "gpu_lease.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module, modules.printed

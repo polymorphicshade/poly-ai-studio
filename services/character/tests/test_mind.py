@@ -73,9 +73,28 @@ def test_joining_parts():
 
 
 def test_summarizing_keeps_the_newest_messages():
-    messages = [msg(i, "user", "x" * 1000) for i in range(1, 60)]
-    old = to_summarize(messages)
-    assert old == messages[:len(old)] and len(messages) - len(old) == mind.KEEP_CHARS // 1000
-    assert to_summarize(messages[:30]) == []
-    huge = [msg(1, "user", "a"), msg(2, "user", "y" * 50_000)]
-    assert to_summarize(huge) == huge[:1]
+    messages = [msg(i, "user", "x" * 2950) for i in range(1, 60)]  # about 1000 tokens each, with the time
+    old = to_summarize(messages, 20_000)
+    assert old == messages[:20]  # as many as fit in one request
+    rest = messages[len(old):]
+    while more := to_summarize(rest, 20_000):
+        assert more == rest[:len(more)]
+        rest = rest[len(more):]
+    assert rest == messages[40:]  # these fit
+    assert to_summarize(messages[:21], 20_000) == messages[:13]  # down to a good third
+    for huge in ([msg(1, "user", "a"), msg(2, "user", "y" * 80_000)], [msg(1, "user", "y" * 80_000), msg(2, "user", "a")]):
+        assert to_summarize(huge) == huge[:1] and to_summarize(huge[1:]) == []
+
+
+def test_what_counts_is_what_is_sent():
+    """Short replies are mostly directions."""
+    said = [part("Oh.", "sarcasm", direction="Dry and slow, with a breath before the word and a hint of a smile.")] * 6
+    messages = [msg(i, "character", "Oh. " * 6, parts=said, thought="Not this again.") for i in range(1, 80)]
+    assert sum(len(m["text"]) for m in messages) < 2000 and to_summarize(messages)
+    assert mind.tokens("你好" * 50) > 100
+
+
+def test_a_small_context_leaves_room_for_the_reply():
+    full = mind.room_for_chat(8192, MARA, [], "")
+    assert 1000 < full < 8192 - mind.MAX_TOKENS - mind.tokens(system_prompt(MARA, [], ""))
+    assert mind.room_for_chat(65536, MARA, [], "") == mind.FULL_TOKENS

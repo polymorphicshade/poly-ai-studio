@@ -9,7 +9,7 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Collection, Optional
 
 from .models import Part, Profile
 
@@ -197,9 +197,10 @@ class Store:
 
     # ------------------------------------------------------------------ memory
 
-    def memories(self, character_id: str) -> list[dict[str, Any]]:
-        rows = self._all("SELECT id, text, learned, created FROM memories WHERE character_id = ? ORDER BY id", character_id)
-        return [dict(r) | {"learned": bool(r["learned"])} for r in rows]
+    def memories(self, character_id: str, without: Collection[int] = ()) -> list[dict[str, Any]]:
+        """``without``: leaves out what was learned with these messages."""
+        rows = self._all("SELECT id, text, learned, created, message_id FROM memories WHERE character_id = ? ORDER BY id", character_id)
+        return [{"id": r["id"], "text": r["text"], "learned": bool(r["learned"]), "created": r["created"]} for r in rows if r["message_id"] not in without]
 
     def add_memory(self, character_id: str, text: str, message_id: Optional[int] = None) -> int:
         """``message_id``: the character's message with which it was learned. Without one, you wrote it."""

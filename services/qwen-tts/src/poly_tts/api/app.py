@@ -23,8 +23,8 @@ from ..backends import GENERATION_OPTIONS, BackendError
 from ..controls import Controls, control_options
 from ..engine import Engine, SynthesisResult, get_engine
 from ..voices import LANGUAGES
-from .schemas import (ControlRequest, ConversionOptions, DesignRequest, GenerationOptions, StyleRequest, VoiceRequest,
-                      params)
+from .schemas import (MAX_TEXT, TEXT_ABOUT, ControlRequest, ConversionOptions, DesignRequest, GenerationOptions, StyleRequest,
+                      VoiceRequest, params)
 
 MAX_UPLOAD_BYTES = 25 * 1024 * 1024
 METADATA_HEADER = "X-TTS-Metadata"
@@ -192,7 +192,7 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
     @app.post("/api/tts/clone", tags=["tts"], response_class=Response,
               responses={200: {"content": {"audio/wav": {}}}})
     async def clone(
-        text: str = Form(...),
+        text: str = Form(..., min_length=1, max_length=MAX_TEXT, description=TEXT_ABOUT),
         ref_audio: UploadFile = File(..., description="Reference clip, 3 s or longer (WAV/FLAC/OGG/MP3)."),
         ref_text: Optional[str] = Form(None, description="Transcript of the reference clip. If omitted, Whisper transcribes it."),
         language: str = Form("Auto"),
@@ -210,7 +210,7 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
     @app.post("/api/tts/cross-lingual", tags=["tts"], response_class=Response,
               responses={200: {"content": {"audio/wav": {}}}})
     async def cross_lingual(
-        text: str = Form(...),
+        text: str = Form(..., min_length=1, max_length=MAX_TEXT, description=TEXT_ABOUT),
         target_language: str = Form(...),
         ref_audio: Optional[UploadFile] = File(None),
         ref_text: Optional[str] = Form(None),
@@ -242,7 +242,7 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
     @app.post("/api/tts/styled-clone", tags=["tts"], response_class=Response,
               responses={200: {"content": {"audio/wav": {}}}})
     async def styled_clone(
-        text: str = Form(...),
+        text: str = Form(..., min_length=1, max_length=MAX_TEXT, description=TEXT_ABOUT),
         language: str = Form("Auto"),
         ref_audio: Optional[UploadFile] = File(None, description="Clip of the voice to clone (3 s or longer)."),
         voice_id: Optional[str] = Form(None, description="Or a saved cloned voice / designed preset from the library."),

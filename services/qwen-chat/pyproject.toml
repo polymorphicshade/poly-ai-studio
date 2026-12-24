@@ -1,5 +1,5 @@
 [project]
-name = "poly-qwen-chat"
+name = "ai-studio-qwen-chat"
 version = "0.1.0"
 description = "Chat web UI and API for Qwen4-35B-A3B and similar models: history, images, video and adjustable thinking, served by llama.cpp."
 requires-python = ">=3.10"
@@ -14,7 +14,7 @@ dependencies = [
 ]
 
 [project.scripts]
-poly-chat = "poly_chat.cli:main"
+qwen-chat = "poly_chat.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8", "pyyaml>=6.0"]

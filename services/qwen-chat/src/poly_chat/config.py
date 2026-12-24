@@ -1,4 +1,4 @@
-"""Settings, all from POLY_CHAT_* environment variables. Blank variables count as unset."""
+"""Settings, all from CHAT_* environment variables. Blank variables count as unset."""
 
 from __future__ import annotations
 
@@ -28,6 +28,7 @@ class Settings:
     llama_dir: Optional[Path] = None    # where llama-server is; None: on the PATH
     python: str = sys.executable        # runs llama.cpp's converter, which needs torch and transformers
     hf_token: str = ""
+    offline: bool = False               # never ask Hugging Face; use what is on disk
     searxng_url: str = ""               # for web search; the one set on the settings page wins
 
     @classmethod
@@ -35,32 +36,33 @@ class Settings:
         def get(name: str, default: str = "") -> str:
             return (env.get(name) or "").strip() or default
 
-        data = Path(get("POLY_CHAT_DATA_DIR", "data"))
-        llama = get("POLY_CHAT_LLAMA_DIR")
-        engine = get("POLY_CHAT_ENGINE", "auto").lower()
+        data = Path(get("CHAT_DATA_DIR", "data"))
+        llama = get("CHAT_LLAMA_DIR")
+        engine = get("CHAT_ENGINE", "auto").lower()
         if engine not in ("auto", "llama", "mock"):
-            raise ValueError("POLY_CHAT_ENGINE must be auto, llama or mock")
+            raise ValueError("CHAT_ENGINE must be auto, llama or mock")
         try:
-            context = int(get("POLY_CHAT_CONTEXT", "65536"))
+            context = int(get("CHAT_CONTEXT", "65536"))
         except ValueError:
-            raise ValueError("POLY_CHAT_CONTEXT must be a number of tokens, e.g. 65536") from None
+            raise ValueError("CHAT_CONTEXT must be a number of tokens, e.g. 65536") from None
         try:
-            searxng = clean_search_url(get("POLY_CHAT_SEARXNG_URL"))
+            searxng = clean_search_url(get("CHAT_SEARXNG_URL"))
         except ValueError as e:
-            raise ValueError(f"POLY_CHAT_SEARXNG_URL: {e}") from None
+            raise ValueError(f"CHAT_SEARXNG_URL: {e}") from None
         return cls(
-            model=get("POLY_CHAT_MODEL", DEFAULT_MODEL),
+            model=get("CHAT_MODEL", DEFAULT_MODEL),
             context=context,
-            quantize=get("POLY_CHAT_QUANTIZE", "Q4_K_M").upper(),
+            quantize=get("CHAT_QUANTIZE", "Q4_K_M").upper(),
             # Windows paths in the arguments keep their backslashes.
-            engine_args=shlex.split(get("POLY_CHAT_ENGINE_ARGS"), posix=os.name != "nt"),
+            engine_args=shlex.split(get("CHAT_ENGINE_ARGS"), posix=os.name != "nt"),
             engine=engine,
             data_dir=data,
-            cache_dir=Path(get("POLY_CHAT_CACHE_DIR") or data / "cache"),
-            models_dir=Path(get("POLY_CHAT_MODELS_DIR", "models")),
+            cache_dir=Path(get("CHAT_CACHE_DIR") or data / "cache"),
+            models_dir=Path(get("CHAT_MODELS_DIR", "models")),
             llama_dir=Path(llama) if llama else None,
-            python=get("POLY_CHAT_PYTHON", sys.executable),
+            python=get("CHAT_PYTHON", sys.executable),
             hf_token=get("HF_TOKEN"),
+            offline=get("HF_HUB_OFFLINE").lower() in ("1", "true", "yes", "on"),
             searxng_url=searxng,
         )
 

@@ -1,4 +1,4 @@
-"""The poly-chat command."""
+"""The qwen-chat command."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ from .config import Settings
 
 
 def main(argv: Optional[list[str]] = None) -> None:
-    parser = argparse.ArgumentParser(prog="poly-chat", description="Chat with Qwen4-35B-A3B and similar models. "
-                                     "Settings come from POLY_CHAT_* environment variables; see .env.example.")
+    parser = argparse.ArgumentParser(prog="qwen-chat", description="Chat with Qwen4-35B-A3B and similar models. "
+                                     "Settings come from CHAT_* environment variables; see .env.example.")
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve", help="run the web UI and API")
     serve.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to allow other machines (default: %(default)s)")
@@ -20,7 +20,7 @@ def main(argv: Optional[list[str]] = None) -> None:
     serve.add_argument("--preload", action="store_true", help="load the model at startup instead of with the first message")
     download = commands.add_parser("download", help="download (and convert) the model without loading it")
     for command in (serve, download):
-        command.add_argument("--model", help="instead of POLY_CHAT_MODEL")
+        command.add_argument("--model", help="instead of CHAT_MODEL")
     args = parser.parse_args(argv)
 
     try:

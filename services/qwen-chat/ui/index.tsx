@@ -41,8 +41,8 @@ function ChatPage({ health, presets, settings, reload }: Loaded & { reload: () =
     })
   }
 
-  const ask = (path: string, body: object) => () =>
-    request(`${API}/chats/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, ...options, utc_offset: -new Date().getTimezoneOffset() }) })
+  const ask = (path: string, body: object) => (signal: AbortSignal) =>
+    request(`${API}/chats/${path}`, { signal, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, ...options, utc_offset: -new Date().getTimezoneOffset() }) })
 
   const onSend = async (text: string, attachments: string[], accepted: () => void) => {
     let id = openId

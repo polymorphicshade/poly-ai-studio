@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any, Optional
 
-from .library import _slug
+from .library import _key, _slug
 
 
 @dataclass
@@ -38,7 +38,7 @@ class PromptStore:
         self._lock = threading.Lock()
 
     def _path(self, prompt_id: str) -> Path:
-        return self.dir / f"{_slug(prompt_id)}.json"
+        return self.dir / f"{_key(prompt_id)}.json"
 
     @staticmethod
     def _read(path: Path) -> Prompt:
@@ -58,15 +58,23 @@ class PromptStore:
     def get(self, prompt_id: str) -> Prompt:
         path = self._path(prompt_id)
         if not path.is_file():
-            raise LookupError(f"Unknown prompt {prompt_id!r}. List prompts with `poly-chatterbox prompts list` or GET /api/prompts.")
+            raise LookupError(f"Unknown prompt {prompt_id!r}. List prompts with `chatterbox prompts list` or GET /api/prompts.")
         return self._read(path)
 
+    def _free_id(self, name: str) -> str:
+        base = _slug(name)
+        prompt_id, n = base, 2
+        while self._path(prompt_id).exists():
+            prompt_id, n = f"{base}_{n}", n + 1
+        return prompt_id
+
     def save(self, prompt: Prompt) -> tuple[Prompt, bool]:
-        """Store a prompt (its id comes from its name). Returns it and whether it replaced an existing one."""
-        prompt.id = _slug(prompt.name)
-        path = self._path(prompt.id)
+        """Store a prompt (its id comes from its name). Returns it and whether it replaced one with the same name."""
         with self._lock:
-            existing = self._read(path) if path.is_file() else None
+            # Different names can give the same id ("Intro" and "Intro!", or any two in Japanese), so the name decides.
+            existing = next((p for p in self.list() if p.name.lower() == prompt.name.lower()), None)
+            prompt.id = existing.id if existing else self._free_id(prompt.name)
+            path = self._path(prompt.id)
             now = time.time()
             prompt.created = existing.created if existing else now
             prompt.updated = now

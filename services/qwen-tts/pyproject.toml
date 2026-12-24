@@ -1,5 +1,5 @@
 [project]
-name = "poly-qwen-tts"
+name = "ai-studio-qwen-tts"
 version = "0.1.0"
 description = "Qwen3-TTS toolkit: voice design, granular control, zero-shot & cross-lingual cloning, voice library — via web UI, REST API and CLI."
 requires-python = ">=3.10"
@@ -30,7 +30,7 @@ vc = [
 ]
 
 [project.scripts]
-poly-tts = "poly_tts.cli:main"
+qwen-tts = "poly_tts.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

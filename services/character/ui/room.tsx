@@ -165,7 +165,8 @@ export function Room({ character, onEdit, onDelete, onMenu, onChange }: { charac
             </Button>
           )}
           {messages.map((m, i) => (
-            <div key={m.id} className={cn("space-y-3", i > 0 && messages[i - 1].role !== m.role && "mt-4")}>
+            // While another reply is written, the one it will replace is faded.
+            <div key={m.id} className={cn("space-y-3 transition-opacity", i > 0 && messages[i - 1].role !== m.role && "mt-4", chat?.state === "thinking" && m === last && m.role === "character" && "opacity-50")}>
               {(i === 0 || dayOf(messages[i - 1].created) !== dayOf(m.created)) && <p className="text-muted-foreground py-2 text-center text-xs">{dayName(m.created)}</p>}
               <Bubble
                 message={m}
@@ -192,7 +193,7 @@ export function Room({ character, onEdit, onDelete, onMenu, onChange }: { charac
               {chatWait && <span className="text-muted-foreground min-w-0 self-center text-xs">{chatWait}…</span>}
             </div>
           )}
-          {chat?.state === "idle" && last?.role === "user" && (
+          {chat?.state === "idle" && last && (last.role === "user" || chat.error) && (
             <div className="mt-4 space-y-2">
               <Notice>{chat.error}</Notice>
               <Button variant="outline" size="sm" onClick={again}>

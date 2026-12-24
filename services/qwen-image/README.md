@@ -1,4 +1,4 @@
-# poly-qwen-image
+# Qwen Image
 
 This is one of the services of [AI Studio](../../README.md), which has its web UI (the `ui` folder here), starts it with `docker-compose.yml` and passes requests on to it. Paths below are the service's own: AI Studio serves `/api/…` as `http://<host>:8080/api/qwen-image/…`, and `http://<host>:8080/docs` documents them all.
 
@@ -40,6 +40,7 @@ To change the default, set `IMAGE_VARIANT` in `.env` (`QWEN_IMAGE_VARIANT` for t
 |---|---|---|
 | POST | `/api/generate` | `prompt`, optional `references[]` files |
 | POST | `/api/segment` | Auto selection: `image` (or `image_id`), `points` JSON `[[x, y], ...]`, optional `labels` (1 = include, 0 = exclude), `box`, `method` (`ai`/`color`), `output` (`mask`/`alpha`). Returns the mask as a PNG |
+| POST | `/api/segment/color` | The same with `method=color`. It uses no model, so in AI Studio it doesn't wait for the GPU |
 | POST | `/api/segment/download` | fetch the auto-select weights (0.9 GB) |
 | POST | `/api/edit` | `image`, `prompt`, optional `mask` file or `selection` JSON, `mask_mode`, `keep_outside` |
 | POST | `/api/controlnet` | `prompt`, `control_type`, one of `control` (ready map) / `source` (image to extract from) / `pose` (keypoints JSON); optional `references[]`, `strength`, `invert`, inpaint `image` + `mask`/`selection` |
@@ -51,6 +52,7 @@ To change the default, set `IMAGE_VARIANT` in `.env` (`QWEN_IMAGE_VARIANT` for t
 | POST | `/api/combine` | `images[]` (2–10), `prompt` |
 | POST | `/api/compose` | `images[]` (the sources), `components` JSON list of `{image, mask?, selection?, label?}` (1–10; `image`/`mask` index into `images[]`/`masks[]`; no mask or selection = whole image), optional `masks[]`, `prompt` |
 | POST | `/api/isolate` | `image`, `mask` file or `selection` JSON, `description`, `method`, `crop`, `clip`, `keep_canvas` |
+| POST | `/api/isolate/mask` | Cuts out exactly what is selected, as with `method=mask`: `image`, `mask` or `selection`, `keep_canvas`. It uses no model, so in AI Studio it doesn't wait for the GPU |
 | POST | `/api/background` | `image` (subject), `background` files, optional `mask`/`selection`, `prompt`, `method` (`model`/`composite`), `keep_subject` |
 | POST | `/api/upscale` | `image`, one of `scale` / `width` / `height` (width and height together fit the image inside both), `model`, `enhance`, `prompt`, `tile` |
 | GET | `/api/upscale/models` | super-resolution models and their download state |

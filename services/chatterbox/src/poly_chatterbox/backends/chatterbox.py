@@ -64,7 +64,7 @@ class ChatterboxBackend(Backend):
         except ImportError as e:
             raise BackendError(
                 "The Chatterbox backend needs the 'chatterbox' extra: `uv sync --extra chatterbox` "
-                "(or `pip install poly-chatterbox[chatterbox]`). Use --backend mock to try the app without it."
+                "(or `pip install .[chatterbox]`). Use --backend mock to try the app without it."
             ) from e
         self.settings = settings
         self._models: OrderedDict[str, Any] = OrderedDict()
@@ -171,6 +171,10 @@ class ChatterboxBackend(Backend):
             return None
         free, total = torch.cuda.mem_get_info()
         return {"free_gb": round(free / 1024**3, 2), "total_gb": round(total / 1024**3, 2)}
+
+    def free_memory(self) -> None:
+        with self._lock:
+            self._free_memory()
 
     @staticmethod
     def _free_memory() -> None:
@@ -389,6 +393,6 @@ class ChatterboxBackend(Backend):
 
         info: dict[str, Any] = {"backend": self.name, "device": self.device, "loaded": [*self._models, *self._aux],
                                 "cuda": torch.cuda.is_available()}
-        if torch.cuda.is_available():
+        if torch.cuda.is_initialized():  # see vram()
             info["gpu"] = torch.cuda.get_device_name(0)
         return info

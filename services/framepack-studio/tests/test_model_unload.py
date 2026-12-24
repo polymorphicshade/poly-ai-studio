@@ -62,6 +62,7 @@ def studio(tmp_path, monkeypatch):
 @pytest.fixture()
 def client(studio, tmp_path):
     api = create_api(studio.job_queue, None, Settings(), [], toolbox=FakeToolbox(tmp_path),
+                     loaded_models=lambda: model_unload.loaded_models(studio),
                      unload_models=lambda wait=False, also_busy=lambda: False: model_unload.unload_models(studio, wait, also_busy))
     app = FastAPI()
     app.mount("/api", api)
@@ -79,7 +80,7 @@ def test_unload_drops_the_transformer_and_moves_the_rest_to_ram(studio):
     assert model_unload.unload_models(studio)["unloaded"] == []
 
 
-def test_unload_covers_the_helper_models(studio, monkeypatch):
+def test_unload_covers_the_helper_models(studio, client, monkeypatch):
     helpers = {}
     for name, unload in (("llm_enhancer", "unload_enhancing_model"), ("llm_captioner", "unload_captioning_model")):
         helpers[name] = module = types.ModuleType(name)
@@ -87,13 +88,16 @@ def test_unload_covers_the_helper_models(studio, monkeypatch):
         setattr(module, unload, lambda module=module: setattr(module, "model", None))
         monkeypatch.setitem(sys.modules, f"modules.{name}", module)
     upscaler = types.SimpleNamespace(upsamplers={"RealESRGAN_x2plus": {}}, face_enhancer=object())
-    upscaler.unload_all_models = upscaler.upsamplers.clear
+    upscaler.unload_all_models = lambda: (upscaler.upsamplers.clear(), setattr(upscaler, "face_enhancer", None))
     rife = types.SimpleNamespace(rife_model=object())
     rife.unload_model = lambda: setattr(rife, "rife_model", None)
     toolbox = types.ModuleType("toolbox_app")
     toolbox.tb_processor = types.SimpleNamespace(esrgan_upscaler=upscaler, rife_handler=rife)
     monkeypatch.setitem(sys.modules, "modules.toolbox_app", toolbox)
+    assert client.get("/api/health").json()["loaded"][:2] == ["Original", "text encoder 2"]
+    loaded = model_unload.loaded_models(studio)
     names = model_unload.unload_models(studio)["unloaded"]
+    assert names == loaded and client.get("/api/health").json()["loaded"] == model_unload.loaded_models(studio) == []
     assert names[3:] == ["prompt enhancer", "captioner", "RealESRGAN_x2plus", "GFPGAN", "RIFE"]
     assert helpers["llm_enhancer"].model is helpers["llm_captioner"].model is rife.rife_model is None and not upscaler.upsamplers
 

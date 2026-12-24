@@ -185,7 +185,7 @@ export class Selection {
 
   private async segment(auto: Auto): Promise<Blob> {
     const ask = (image: { image: File } | { image_id: string }) =>
-      request(`${API}/segment`, { method: "POST", body: form({ ...image, points: auto.points, labels: auto.labels, method: this.method, output: "alpha" }) })
+      request(`${API}/segment${this.method === "color" ? "/color" : ""}`, { method: "POST", body: form({ ...image, points: auto.points, labels: auto.labels, output: "alpha" }) })
     let response: Response
     try {
       response = await ask(this.imageId ? { image_id: this.imageId } : { image: this.file! })

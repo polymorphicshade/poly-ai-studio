@@ -59,7 +59,7 @@ def test_a_voice_file_with_a_description():
 
 def test_qwen_tts_understands_the_marks():
     """Its own parser, which needs nothing but pydantic."""
-    folder = Path(__file__).parents[2] / "poly-qwen-tts" / "src" / "poly_tts"
+    folder = Path(__file__).parents[2] / "qwen-tts" / "src" / "poly_tts"
     spec = importlib.util.spec_from_file_location("qwen_controls", folder / "controls.py")
     controls = importlib.util.module_from_spec(spec)
     sys.modules["qwen_controls"] = controls

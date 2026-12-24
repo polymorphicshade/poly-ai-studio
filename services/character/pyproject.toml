@@ -1,5 +1,5 @@
 [project]
-name = "poly-character"
+name = "ai-studio-character"
 version = "0.1.0"
 description = "Characters to chat with: personality, memory and a voice that follows their mood, on top of a chat model and speech services."
 requires-python = ">=3.10"
@@ -13,7 +13,7 @@ dependencies = [
 ]
 
 [project.scripts]
-poly-character = "poly_character.cli:main"
+character = "poly_character.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

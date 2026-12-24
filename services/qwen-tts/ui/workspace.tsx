@@ -30,6 +30,7 @@ const DEFAULTS = {
   cloneSource: "upload", // of cross-lingual and styled clones
   cloneVoiceId: "",
   transcript: "",
+  heard: false, // whether the transcript came from Whisper, so that it belongs to a clip
   embeddingOnly: false,
   sourceLanguage: "Auto",
   targetLanguage: "French",
@@ -70,23 +71,28 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
     setTranscribing(true)
     try {
       const { text } = await send<{ text: string }>("POST", `${API}/transcribe`, form({ audio: of.file, language: mode === "cross" ? s.sourceLanguage : s.language }))
-      if (latest.current.clip === of && (replace || !latest.current.s.transcript.trim())) set({ transcript: text })
+      if (latest.current.clip === of && (replace || !latest.current.s.transcript.trim())) set({ transcript: text, heard: true })
     } catch (e) {
       toast.error(`The clip could not be transcribed: ${message(e)}`)
     } finally {
-      setTranscribing(false)
+      if (latest.current.clip === of) setTranscribing(false)
     }
   }
   const asked = useRef<Clip | null>(null)
   const takeClip = (picked: Clip | null) => {
+    // What Whisper heard in the previous clip isn't what this one says.
+    const now = s.heard ? { ...s, transcript: "", heard: false } : s
+    if (s.heard) set({ transcript: "", heard: false })
     setClip(picked)
+    latest.current = { clip: picked, s: now }
+    setTranscribing(false)
     const wanted = mode === "clone" || mode === "cross"
-    if (picked && picked !== asked.current && wanted && info.transcription.auto_transcribe && !s.transcript.trim() && !s.embeddingOnly) {
+    if (picked && picked !== asked.current && wanted && info.transcription.auto_transcribe && !now.transcript.trim() && !s.embeddingOnly) {
       asked.current = picked
-      latest.current = { clip: picked, s }
       transcribe(picked, false)
     }
   }
+  const transcriptShown = mode !== "styled" && !s.embeddingOnly
 
   const makeJob = (take: number): Job<Speech> => {
     if (!s.text.trim()) throw new Error("Write what should be said")
@@ -156,7 +162,7 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
     }
   }
   const saveVoice = async (name: string) => {
-    const voice = await send<Voice>("POST", `${API}/voices`, form({ name, ref_audio: clip?.file, ref_text: s.transcript.trim(), language: mode === "cross" ? s.sourceLanguage : s.language }))
+    const voice = await send<Voice>("POST", `${API}/voices`, form({ name, ref_audio: clip?.file, ref_text: transcriptShown || s.heard ? s.transcript.trim() : undefined, language: mode === "cross" ? s.sourceLanguage : s.language }))
     await reload()
     set({ voiceId: voice.id, cloneVoiceId: voice.id })
     toast.success(`Saved "${voice.name}" to the library`)
@@ -197,14 +203,14 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
       )}
       {usesClip && mode !== "styled" && (
         <>
-          {!s.embeddingOnly && (
+          {transcriptShown && (
             <TextArea
               label="What the clip says"
               hint="Left empty, Whisper fills it in"
               readOnly={transcribing}
               placeholder={transcribing ? "Transcribing…" : "Exactly what is said in the clip"}
               value={s.transcript}
-              onChange={(transcript) => set({ transcript })}
+              onChange={(transcript) => set(transcript.trim() ? { transcript } : { transcript, heard: false })}
               action={
                 clip && (
                   <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" disabled={transcribing} onClick={() => transcribe(clip, true)}>
@@ -277,7 +283,8 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
 
   const useAsReference = ({ result }: Entry<Speech>) => {
     if (!result?.audio) return
-    set({ mode: mode === "cross" || mode === "styled" ? mode : "clone", cloneSource: "upload", transcript: "" })
+    set({ mode: mode === "cross" || mode === "styled" ? mode : "clone", cloneSource: "upload", transcript: "", heard: false })
+    setTranscribing(false)
     setClip({ file: new File([result.audio], `${result.meta.mode ?? "result"}.wav`, { type: "audio/wav" }), seconds: result.meta.duration ?? null })
   }
 
@@ -307,9 +314,9 @@ function Meta({ meta }: { meta: Speech["meta"] }) {
   const text = (key: string) => (typeof meta[key] === "string" && meta[key] ? (meta[key] as string) : null)
   return (
     <>
-      <Facts items={[...timing(meta), text("model"), text("converter"), meta.seed != null && `seed ${meta.seed}`]} />
+      <Facts items={[...timing(meta), text("converter"), meta.seed != null && `seed ${meta.seed}`]} />
       {text("instruct") && <Facts items={[`Instruction: ${text("instruct")}`]} />}
-      {text("ref_text") && <Facts items={[`Transcript of the clip: ${text("ref_text")}`]} />}
+      {text("ref_text_auto") && <Facts items={[`Transcript of the clip: ${text("ref_text_auto")}`]} />}
     </>
   )
 }

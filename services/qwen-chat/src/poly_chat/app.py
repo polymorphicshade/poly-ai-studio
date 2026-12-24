@@ -522,7 +522,7 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
         search_tool = next((t for t in body.tools or [] if claude_api.is_search(t)), None)
         if search_tool and not count and not search_url():
             return JSONResponse(claude_api.error("Web search isn't set up. Enter the address of a SearXNG server on the settings page of "
-                                                 "Qwen Chat, or set POLY_CHAT_SEARXNG_URL.", 400), 400)
+                                                 "Qwen Chat, or set CHAT_SEARXNG_URL.", 400), 400)
 
         async def send(request: dict[str, Any]) -> AsyncIterator[dict[str, Any]]:
             async with engine.request(request, "/v1/messages") as response:

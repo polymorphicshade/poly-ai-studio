@@ -87,6 +87,8 @@ class Job:
 
 # The parameters that are images, kept as files next to the queue, and the ends of those files' names.
 IMAGES = {"input_image": "input", "end_frame_image": "end_frame"}
+# What the copies in input_files/ start with: generate_timestamp(), or the 8 characters an imported queue gets.
+OWN_COPY = re.compile(r"\d{6}_\d{6}_\d{3}_\d{1,4}_|[0-9a-f]{8}_")
 # What a job read back from a file starts from; anything else in the file is ignored.
 PARAMS = {
     "model_type": "Original", "input_image": None, "end_frame_image": None, "end_frame_strength": 1.0, "prompt_text": "",
@@ -285,16 +287,23 @@ class VideoJobQueue:
             traceback.print_exc()
 
     def _clean_up(self, records):
-        """Delete the images and videos of jobs that are finished."""
+        """Delete the images and videos that only finished jobs were made from."""
         for file in self.images_dir.glob("*.png"):
             if file.name.split("_")[0] not in records:
                 file.unlink(missing_ok=True)
         if not self.files_dir.is_dir():
             return
-        used = {os.path.basename(str(r.get("input_video"))) for r in records.values()}
-        for file in self.files_dir.glob("*.mp4"):
+        used = set()
+        for record in records.values():
+            given = record.get("params") if isinstance(record.get("params"), dict) else record
+            for path in [record.get("input_video"), record.get("input_image_path"), *(given.get("sequence_image_paths") or [])]:
+                used.add(re.split(r"[\\/]", str(path))[-1])
+        for file in self.files_dir.iterdir():
+            # Only copies made for a job: the folder is a setting, so there could be something else in it.
+            if not OWN_COPY.match(file.name) or file.name in used or not file.is_file():
+                continue
             # A new file may belong to a job that is just being added.
-            if file.name not in used and time.time() - file.stat().st_ctime > 600:
+            if time.time() - file.stat().st_ctime > 600:
                 file.unlink(missing_ok=True)
 
     def _read_saved(self) -> dict:

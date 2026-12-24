@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import asyncio
 import logging
+from contextlib import suppress
 from dataclasses import dataclass, field
-from typing import Any, Optional
+from typing import Any, Optional, Sequence
 
-from .mind import Unreadable, read_answer, reply_request, summary_request, to_summarize
+from .mind import Unreadable, read_answer, reply_request, room_for_chat, summary_request, to_summarize
 from .models import Part, Voice
 from .speech import speakable
 from .store import NotFound, Store
@@ -58,7 +59,7 @@ class Rooms:
         return message_id
 
     async def answer(self, character_id: str, speak: bool, utc_offset: int) -> None:
-        """Answers your last message, instead of the reply there is, if there is one."""
+        """Answers your last message. The reply there is, if there is one, stays until the new one can take its place."""
         room = self._room(character_id)
         async with room.lock:
             await self._cancel(room)
@@ -66,10 +67,7 @@ class Rooms:
             mine = max((m["id"] for m in messages if m["role"] == "user"), default=None)
             if mine is None:
                 raise Nothing("There is no message to answer yet")
-            for message in messages:
-                if message["id"] > mine:
-                    self.store.delete_message(character_id, message["id"], forget=True)
-            self._start(character_id, room, speak, utc_offset)
+            self._start(character_id, room, speak, utc_offset, [m["id"] for m in messages if m["id"] > mine])
 
     async def stop(self, character_id: str) -> None:
         room = self._rooms.get(character_id)
@@ -114,18 +112,19 @@ class Rooms:
             await asyncio.wait({task})
             room.state, room.task = "idle", None  # one that hadn't begun yet didn't do it itself
 
-    def _start(self, character_id: str, room: Room, speak: bool, utc_offset: int) -> None:
+    def _start(self, character_id: str, room: Room, speak: bool, utc_offset: int, replaces: Sequence[int] = ()) -> None:
         room.speak, room.utc_offset, room.error = speak, utc_offset, None
         if room.task is None:
             room.state = "thinking"
-            room.task = asyncio.create_task(self._work(character_id, room))
+            room.task = asyncio.create_task(self._work(character_id, room, replaces))
 
-    async def _work(self, character_id: str, room: Room) -> None:
+    async def _work(self, character_id: str, room: Room, replaces: Sequence[int]) -> None:
         try:
             # Messages that arrive while the character speaks are answered after that.
-            while (last := self.store.last(character_id)) and last["role"] == "user":
+            while replaces or ((last := self.store.last(character_id)) and last["role"] == "user"):
                 room.state = "thinking"
-                message_id = await self._reply(character_id, room.utc_offset)
+                message_id = await self._reply(character_id, room.utc_offset, replaces)
+                replaces = ()
                 character = self.store.get(character_id)
                 if room.speak and character["voice"] and _parts(self.store.message(character_id, message_id)):
                     room.state = "speaking"
@@ -143,17 +142,22 @@ class Rooms:
         finally:
             room.state, room.task = "idle", None
 
-    async def _reply(self, character_id: str, utc_offset: int) -> int:
+    async def _reply(self, character_id: str, utc_offset: int, replaces: Sequence[int]) -> int:
+        """``replaces``: the messages that make way for this one. The character doesn't know about them."""
         character = self.store.get(character_id)
         summary, upto = self.store.summary(character_id)
-        messages = self.store.messages(character_id, after=upto)
-        if old := to_summarize(messages):
+        messages = [m for m in self.store.messages(character_id, after=upto) if m["id"] not in replaces]
+        memories = self.store.memories(character_id, without=replaces)
+        full = room_for_chat(await self.studio.context(), character, memories, summary)
+        while old := to_summarize(messages, full):
             summary = read_text(await self.studio.chat(summary_request(character, summary, old))) or summary
             self.store.set_summary(character_id, summary, old[-1]["id"])
             messages = messages[len(old):]
-        memories = self.store.memories(character_id)
         answer = read_answer(await self.studio.chat(reply_request(character, memories, summary, messages, utc_offset)))
         message_id = self.store.add_message(character_id, "character", answer.text, answer.parts, answer.thought)
+        for replaced in replaces:
+            with suppress(NotFound):  # you may have deleted it in the meantime
+                self.store.delete_message(character_id, replaced, forget=True)
         known = {m["text"].casefold() for m in memories}
         learned = {m["id"] for m in memories if m["learned"]}  # what you wrote yourself stays
         for item in answer.remember:

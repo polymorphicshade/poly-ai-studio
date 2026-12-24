@@ -3,9 +3,14 @@
 from __future__ import annotations
 
 import functools
+import logging
 import threading
 from contextlib import contextmanager
 from typing import Iterator
+
+from .backends import BackendError
+
+log = logging.getLogger(__name__.removeprefix("poly_"))
 
 
 class BusyError(RuntimeError):
@@ -41,9 +46,17 @@ class Activity:
 
 
 def uses_models(method):
-    """Decorator for engine methods that run models: counts the call in ``self.activity``."""
+    """Decorator for engine methods that run models: counts the call in ``self.activity``, and says so when the GPU is full."""
     @functools.wraps(method)
     def wrapper(self, *args, **kwargs):
         with self.activity.running():
-            return method(self, *args, **kwargs)
+            try:
+                return method(self, *args, **kwargs)
+            except Exception as e:
+                if type(e).__name__ != "OutOfMemoryError":  # torch's, which isn't imported here
+                    raise
+                log.warning("%s ran out of GPU memory: %s", method.__name__, e)
+            # Only here is what the failed call held on the GPU gone, along with the exception that led to it.
+            self.backend.free_memory()
+            raise BackendError("The GPU ran out of memory. Try a shorter text or clip, or free the GPU and try again.")
     return wrapper

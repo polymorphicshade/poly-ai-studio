@@ -1,4 +1,4 @@
-"""The poly-character command."""
+"""The character command."""
 
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from .config import Settings
 
 
 def main(argv: Optional[list[str]] = None) -> None:
-    parser = argparse.ArgumentParser(prog="poly-character", description="Characters to chat with. GATEWAY_URL says where AI Studio is.")
+    parser = argparse.ArgumentParser(prog="character", description="Characters to chat with. GATEWAY_URL says where AI Studio is.")
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve", help="run the API")
     serve.add_argument("--host", default="127.0.0.1", help="0.0.0.0 to allow other machines (default: %(default)s)")

@@ -1,6 +1,6 @@
 import re
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Dict, List, Optional, Tuple
 
 
 @dataclass
@@ -131,6 +131,44 @@ def parse_timestamped_prompt(prompt_text: str, total_duration: float, latent_win
         return reversed_sections
     
     return sections
+
+
+class PromptBlend:
+    """Which prompt each section of the video gets, in the order they are generated. When the prompt changes, the new one
+    comes in over ``blend_sections`` sections: with 4, the first has 25% of it, the second 50% and the fourth all of it."""
+
+    def __init__(self, sections: List[PromptSection], blend_sections: object):
+        self.sections = sections
+        try:
+            self.length = max(1, int(blend_sections))
+        except (TypeError, ValueError):
+            self.length = 1
+        self.prompt: Optional[str] = None
+        self.done = self.length               # sections since the last change
+        self.before: Dict[str, float] = {}    # the mix at that moment, which may be from an earlier change
+
+    def _prompt_at(self, seconds: float) -> str:
+        for section in self.sections:
+            if section.start_time <= seconds and (section.end_time is None or seconds < section.end_time):
+                return section.prompt
+        return self.sections[0].prompt
+
+    def at(self, seconds: float) -> Tuple[str, Dict[str, float]]:
+        """The prompt at this time, and the share of every prompt in the mix. To be called once for each section."""
+        prompt = self._prompt_at(seconds)
+        if self.prompt is not None and prompt != self.prompt:
+            self.before, self.done = self._mix(), 0
+        self.prompt = prompt
+        self.done = min(self.done + 1, self.length)
+        return prompt, self._mix()
+
+    def _mix(self) -> Dict[str, float]:
+        share = self.done / self.length
+        if share == 1:
+            return {self.prompt: 1.0}
+        mix = {prompt: weight * (1 - share) for prompt, weight in self.before.items()}
+        mix[self.prompt] = mix.get(self.prompt, 0.0) + share
+        return mix
 
 
 def get_section_boundaries(latent_window_size: int = 9, count: int = 10) -> str:

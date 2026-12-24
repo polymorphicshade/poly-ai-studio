@@ -75,14 +75,14 @@ export function Composer({ chats, files, presets, settings, preset, onPreset, op
     if (sent.some((a) => !a.id)) return toast.error("Wait for the attachments to upload, or remove the ones that failed.")
     await attempt(() =>
       onSend(text, sent.map((a) => a.id!), () => {
-        setText("")
+        setText((now) => (now === text ? "" : now)) // it may have waited for the GPU, and you wrote on
         files.remove(sent.map((a) => a.key))
       }),
     )
   }
   const stop = async () => {
     setStopping(true)
-    await attempt(() => call("POST", `${API}/chats/${openId}/stop`))
+    await attempt(() => chats.stop(openId!))
     setStopping(false)
   }
 

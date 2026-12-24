@@ -41,13 +41,13 @@ COPY --from=build /opt/venv /opt/venv
 
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
-    POLY_CHAT_ENGINE=llama \
-    POLY_CHAT_LLAMA_DIR=/app \
-    POLY_CHAT_PYTHON=/usr/bin/python3 \
-    POLY_CHAT_DATA_DIR=/data/chats \
-    POLY_CHAT_CACHE_DIR=/data/cache \
-    POLY_CHAT_MODELS_DIR=/models \
-    POLY_CHAT_SERVE_ARGS=""
+    CHAT_ENGINE=llama \
+    CHAT_LLAMA_DIR=/app \
+    CHAT_PYTHON=/usr/bin/python3 \
+    CHAT_DATA_DIR=/data/chats \
+    CHAT_CACHE_DIR=/data/cache \
+    CHAT_MODELS_DIR=/models \
+    CHAT_SERVE_ARGS=""
 
 USER app
 WORKDIR /data
@@ -57,6 +57,6 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"
 
-# POLY_CHAT_SERVE_ARGS: extra `serve` flags. Everything else is a POLY_CHAT_* variable.
+# CHAT_SERVE_ARGS: extra `serve` flags. Everything else is a CHAT_* variable.
 ENTRYPOINT []
-CMD ["sh", "-c", "exec poly-chat serve --host 0.0.0.0 --port 8000 $POLY_CHAT_SERVE_ARGS"]
+CMD ["sh", "-c", "exec qwen-chat serve --host 0.0.0.0 --port 8000 $CHAT_SERVE_ARGS"]

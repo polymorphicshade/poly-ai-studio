@@ -1,5 +1,6 @@
 """Unloading the models to free the GPU (POST /api/unload)."""
 
+import sys
 import threading
 
 import pytest
@@ -77,3 +78,34 @@ def test_a_failed_request_does_not_block_unloading(engine):
 def test_cli_unload_needs_a_server(engine, capsys):
     assert main(["--backend", "mock", "unload"]) != 0
     assert "--server" in capsys.readouterr().err
+
+
+def test_running_out_of_gpu_memory(client, engine, monkeypatch):
+    class OutOfMemoryError(RuntimeError):
+        pass
+
+    def full(*args, **kwargs):
+        raise OutOfMemoryError("CUDA out of memory. Tried to allocate 2.00 GiB")
+
+    freed = []
+    monkeypatch.setattr(engine.backend, "synthesize", full)
+    monkeypatch.setattr(engine.backend, "free_memory", lambda: freed.append(1))
+    res = client.post("/api/tts/turbo", data={"text": "Hello"})
+    assert res.status_code == 503 and "ran out of memory" in res.json()["detail"] and freed == [1]
+    assert engine.unload()["unloaded"] == []  # nothing counts as running any more
+
+
+def test_the_status_does_not_touch_the_gpu(monkeypatch):
+    """A process that asks CUDA for the GPU's name takes a few hundred MB of it, and the gateway asks every few seconds."""
+    import types
+
+    from poly_chatterbox.backends.chatterbox import ChatterboxBackend
+
+    def refuse(*args):
+        raise AssertionError("claims GPU memory")
+
+    cuda = types.SimpleNamespace(is_available=lambda: True, is_initialized=lambda: False, get_device_name=refuse, mem_get_info=refuse)
+    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=cuda))
+    backend = object.__new__(ChatterboxBackend)
+    backend._models, backend._aux, backend.settings = {}, {}, types.SimpleNamespace(device="cuda")
+    assert backend.status()["loaded"] == [] and backend.vram() is None

@@ -224,6 +224,7 @@ def create_api(
     enhance_prompt: Callable[[str], str] | None = None,
     caption_image: Callable[[np.ndarray], str] | None = None,
     loaded_model: Callable[[], str | None] = lambda: None,
+    loaded_models: Callable[[], list[str]] = list,
     unload_models: Callable[..., dict] | None = None,
     rescan_loras: Callable[[], None] | None = None,
 ) -> FastAPI:
@@ -420,7 +421,7 @@ def create_api(
     def health():
         jobs = job_queue.get_all_jobs()
         counts = {s: sum(queue_status(j) == s for j in jobs) for s in ("queued", "running")}
-        return {"ok": True, "version": APP_VERSION, "loaded": loaded_model(), "offline": network.is_offline(), "queue": counts, "memory": memory_report()}
+        return {"ok": True, "version": APP_VERSION, "loaded": loaded_models(), "offline": network.is_offline(), "queue": counts, "memory": memory_report()}
 
     @app.get("/options", summary="Choices, defaults and ranges for the operation fields")
     def options():
@@ -637,6 +638,8 @@ def create_api(
             _bad("'images' needs at least one image")
         model_type = GENERATE_MODELS[model]
         values = resolve(model_type, opts)
+        await remember(model_type, opts, {f"batch_image_{i}": f for i, f in enumerate(frames, 1)},
+                       model=model, batch=True, random_seeds=random_seeds)
         job_ids = []
         for i, img in enumerate(frames):
             seed = random.randint(0, 2**31 - 1) if random_seeds and i else values["seed"] + (0 if random_seeds else i)
@@ -1018,7 +1021,7 @@ def create_api(
             "files": {name: f"{API_BASE_URL}/last-state/files/{name}" if f else None for name, f in state["media"].items()},
         }
 
-    @app.get("/last-state/files/{name}", summary="An input of the last state: 'input_image', 'input_video', 'end_frame_image' or 'sequence_image_N'")
+    @app.get("/last-state/files/{name}", summary="An input of the last state: 'input_image', 'input_video', 'end_frame_image', 'sequence_image_N' or 'batch_image_N'")
     def get_last_state_file(name: str, download: bool = False):
         state = last_state.load()
         path = last_state.media_path(state, name) if state else None

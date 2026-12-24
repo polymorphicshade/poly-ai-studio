@@ -63,10 +63,10 @@ ENV PATH=/opt/venv/bin:$PATH \
     TORCH_HOME=/data/cache/torch \
     XDG_CACHE_HOME=/data/cache \
     HF_HUB_DISABLE_TELEMETRY=1 \
-    POLY_TTS_DATA_DIR=/data/library \
-    POLY_TTS_SEED_VC_DIR=/opt/vendor/seed-vc \
-    POLY_TTS_OPENVOICE_DIR=/opt/vendor/OpenVoice \
-    POLY_TTS_SERVE_ARGS=""
+    TTS_DATA_DIR=/data/library \
+    TTS_SEED_VC_DIR=/opt/vendor/seed-vc \
+    TTS_OPENVOICE_DIR=/opt/vendor/OpenVoice \
+    TTS_SERVE_ARGS=""
 
 USER app
 WORKDIR /data
@@ -76,5 +76,5 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"
 
-# POLY_TTS_SERVE_ARGS: extra `serve` flags. Everything else is a POLY_TTS_* variable.
-CMD ["sh", "-c", "exec poly-tts serve --host 0.0.0.0 --port 8000 $POLY_TTS_SERVE_ARGS"]
+# TTS_SERVE_ARGS: extra `serve` flags. Everything else is a TTS_* variable.
+CMD ["sh", "-c", "exec qwen-tts serve --host 0.0.0.0 --port 8000 $TTS_SERVE_ARGS"]

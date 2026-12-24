@@ -5,8 +5,8 @@ installing them this script:
 
 1. installs the dependencies their model code actually needs (``uv sync --extra qwen --extra vc``),
 2. checks out each repository at the tested commit into its vendor directory
-   (``<data dir>/vendor/seed-vc`` and ``<data dir>/vendor/OpenVoice``, or ``POLY_TTS_SEED_VC_DIR`` /
-   ``POLY_TTS_OPENVOICE_DIR``), from where the app imports it,
+   (``<data dir>/vendor/seed-vc`` and ``<data dir>/vendor/OpenVoice``, or ``TTS_SEED_VC_DIR`` /
+   ``TTS_OPENVOICE_DIR``), from where the app imports it,
 3. checks that the app can use them (``--load`` also downloads the weights and loads the models).
 
 Usage (from the repository root):
@@ -59,7 +59,7 @@ def checkout(name: str, url: str, commit: str, dest: Path, marker: str) -> None:
         sys.exit("error: git not found on PATH.")
     if dest.exists() and not (dest / ".git").exists():
         if any(dest.iterdir()):
-            sys.exit(f"error: {dest} exists but is not a git checkout; move it away or set its POLY_TTS_*_DIR.")
+            sys.exit(f"error: {dest} exists but is not a git checkout; move it away or set its TTS_*_DIR.")
     if (dest / ".git").exists():
         if run(git, "rev-parse", "-q", "--verify", "HEAD", cwd=dest, check=False, quiet=True) == commit:
             print("  already at the tested commit")
@@ -114,7 +114,7 @@ def main() -> None:
     args = parser.parse_args()
     sys.stdout.reconfigure(line_buffering=True)  # keep our lines in order with the verify subprocess's output
 
-    os.chdir(ROOT)  # the default data dir (./data) is relative to the repository root, as for `poly-tts serve`
+    os.chdir(ROOT)  # the default data dir (./data) is relative to the repository root, as for `qwen-tts serve`
     names = [args.only] if args.only else list(CONVERTERS)
     if not args.no_sync:
         sync()
@@ -126,7 +126,7 @@ def main() -> None:
         if cls.name in names:
             checkout(cls.name, cls.repo_url, cls.commit, dest.resolve(), cls.marker)
     verify(names, args.load)
-    print("Done. Styled Clone is ready (web UI mode, `poly-tts styled-clone`, POST /api/tts/styled-clone).")
+    print("Done. Styled Clone is ready (web UI mode, `qwen-tts styled-clone`, POST /api/tts/styled-clone).")
 
 
 if __name__ == "__main__":

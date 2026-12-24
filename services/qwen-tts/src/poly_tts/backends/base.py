@@ -93,6 +93,9 @@ class Backend(ABC):
         """Free every loaded model and its VRAM; returns their names. They load again when next used."""
         return []
 
+    def free_memory(self) -> None:
+        """Give memory that no model uses any more back to the GPU."""
+
     def vram(self) -> Optional[dict[str, float]]:
         """Free and total memory of the GPU in GB, counting every process on it (None: no GPU in use)."""
         return None

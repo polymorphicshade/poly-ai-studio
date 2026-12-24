@@ -1,4 +1,4 @@
-# poly-chatterbox
+# Chatterbox
 
 This is one of the services of [AI Studio](../../README.md), which has its web UI (the `ui` folder here), starts it with `docker-compose.yml` and passes requests on to it. Paths below are the service's own: AI Studio serves `/api/…` as `http://<host>:8080/api/chatterbox/…`, and `http://<host>:8080/docs` documents them all.
 
@@ -6,23 +6,23 @@ A toolkit around [Chatterbox](https://github.com/resemble-ai/chatterbox) with a 
 
 | Feature | Web UI mode | API | CLI |
 |---|---|---|---|
-| Chatterbox-Turbo (English, 350M) with paralinguistic tags | Turbo | `POST /api/tts/turbo` | `poly-chatterbox turbo` |
-| Chatterbox-Nano (English, 110M, CPU-friendly) | Nano | `POST /api/tts/nano` | `poly-chatterbox nano` |
-| Chatterbox Multilingual v3 / v2 (23 languages) | Multilingual | `POST /api/tts/multilingual` | `poly-chatterbox multilingual` |
-| Original Chatterbox (English, 500M) with exaggeration and CFG/pace | Original | `POST /api/tts/original` | `poly-chatterbox original` |
-| Emotion presets (mood bundles of generation options) | "Emotion preset" under the text | `GET /api/presets`, `preset` on each TTS endpoint | `poly-chatterbox presets`, `--emotion` |
-| Dialog translation, on the fly or on its own | "Translate from" in every TTS mode | `POST /api/translate`, `translate_from` on each TTS endpoint | `poly-chatterbox translate`, `--translate-from` |
-| Background-noise removal for reference clips (AI speech enhancement) | Clean Audio, and "Remove background noise" on a reference clip | `POST /api/denoise`, `denoise` on `POST /api/voices` | `poly-chatterbox denoise`, `voices add --denoise` |
-| Translate a recording (speech in, translated speech out) | Speech Translation | `POST /api/translate/speech` | `poly-chatterbox translate-speech` |
-| Vocal isolation (extract voices from a music track) | Isolate Vocals | `POST /api/vocals` | `poly-chatterbox vocals` |
+| Chatterbox-Turbo (English, 350M) with paralinguistic tags | Turbo | `POST /api/tts/turbo` | `chatterbox turbo` |
+| Chatterbox-Nano (English, 110M, CPU-friendly) | Nano | `POST /api/tts/nano` | `chatterbox nano` |
+| Chatterbox Multilingual v3 / v2 (23 languages) | Multilingual | `POST /api/tts/multilingual` | `chatterbox multilingual` |
+| Original Chatterbox (English, 500M) with exaggeration and CFG/pace | Original | `POST /api/tts/original` | `chatterbox original` |
+| Emotion presets (mood bundles of generation options) | "Emotion preset" under the text | `GET /api/presets`, `preset` on each TTS endpoint | `chatterbox presets`, `--emotion` |
+| Dialog translation, on the fly or on its own | "Translate from" in every TTS mode | `POST /api/translate`, `translate_from` on each TTS endpoint | `chatterbox translate`, `--translate-from` |
+| Background-noise removal for reference clips (AI speech enhancement) | Clean Audio, and "Remove background noise" on a reference clip | `POST /api/denoise`, `denoise` on `POST /api/voices` | `chatterbox denoise`, `voices add --denoise` |
+| Translate a recording (speech in, translated speech out) | Speech Translation | `POST /api/translate/speech` | `chatterbox translate-speech` |
+| Vocal isolation (extract voices from a music track) | Isolate Vocals | `POST /api/vocals` | `chatterbox vocals` |
 | Zero-shot voice cloning (≥ 5 s clip) | every TTS mode | `ref_audio` / `voice_id` on each endpoint | `--ref-audio` / `--voice` |
 | Re-cloning: repeat a clone N times, feeding each take back as the reference | "Re-clone passes" in every TTS mode | `iterations` on each TTS endpoint | `--iterations N` |
 | Several takes in a row, and a generation queue | "Takes" next to Generate; "Add to queue" while busy | `count` on each TTS endpoint (returns a ZIP) | `--count N` |
-| Voice conversion | Voice Conversion | `POST /api/vc` | `poly-chatterbox convert` |
-| Live voice conversion from a microphone (e.g. into Discord) | – (runs on your PC) | `POST /api/vc` per phrase | `poly-chatterbox stream` |
-| Voice library (built-in, 24 demo voices, your saved clones) | voice picker in every mode | `GET/POST/DELETE /api/voices` | `poly-chatterbox voices` |
-| Perth watermark detection | Watermark | `POST /api/watermark` | `poly-chatterbox watermark` |
-| Speech to text with Whisper | Transcribe | `POST /api/transcribe` | `poly-chatterbox transcribe` |
+| Voice conversion | Voice Conversion | `POST /api/vc` | `chatterbox convert` |
+| Live voice conversion from a microphone (e.g. into Discord) | – (runs on your PC) | `POST /api/vc` per phrase | `chatterbox stream` |
+| Voice library (built-in, 24 demo voices, your saved clones) | voice picker in every mode | `GET/POST/DELETE /api/voices` | `chatterbox voices` |
+| Perth watermark detection | Watermark | `POST /api/watermark` | `chatterbox watermark` |
+| Speech to text with Whisper | Transcribe | `POST /api/transcribe` | `chatterbox transcribe` |
 
 Multilingual languages: Arabic, Danish, German, Greek, English, Spanish, Finnish, French, Hebrew, Hindi, Italian, Japanese, Korean, Malay, Dutch, Norwegian, Polish, Portuguese, Russian, Swedish, Swahili, Turkish and Chinese.
 
@@ -45,18 +45,18 @@ Tips from upstream:
 
 * `[pause]` inserts 0.5 s of silence. `[pause 800ms]`, `[pause 1.5s]` and `[pause 2]` set an explicit length. Other bracketed text (such as Turbo's tags) goes to the model unchanged.
 * `[settings name=value …]…[/settings]` gives just that span its own [generation options](#generation-options), for example `Calm. [settings exaggeration=0.9 cfg_weight=0.3]I can't believe it![/settings] Anyway…`. Options you don't name keep the request's values, and `seed` can't be set per span.
-* `[voice: id]…[/voice]` has a library voice (see `poly-chatterbox voices list`, or `default` for the built-in voice) speak just that span. The voice uploaded or chosen for the request speaks everything else.
+* `[voice: id]…[/voice]` has a library voice (see `chatterbox voices list`, or `default` for the built-in voice) speak just that span. The voice uploaded or chosen for the request speaks everything else.
 * Spans can be nested and mixed; inner `[settings]` add to or override outer ones. They work in every TTS mode through the API and CLI, since they are part of the text. Options a model doesn't use are ignored with a warning, as usual.
 * In the web UI, change some sliders or generation options, highlight text and click **Wrap selection in settings** to wrap it with your changed values. Pick a voice next to **Wrap selection in voice** to do the same for a voice. With nothing highlighted, an empty pair is inserted at the cursor.
-* One Chatterbox call produces at most about 40 seconds of audio, so longer text is split at sentence boundaries (then clauses, then words) into chunks of at most `POLY_CHATTERBOX_MAX_CHUNK_CHARS` characters and joined back together.
+* One Chatterbox call produces at most about 40 seconds of audio, so longer text is split at sentence boundaries (then clauses, then words) into chunks of at most `CHATTERBOX_MAX_CHUNK_CHARS` characters and joined back together.
 
 ## Voice library
 
 * **`default`**: each model's built-in voice.
 * **24 demo voices**: `podcast` (the upstream Turbo demo's podcast host) and one native speaker per multilingual language (`sample_fr`, `sample_ja`, …), from the upstream demo apps. Each is downloaded on first use into `data/samples/`.
-* **Your clones**: save one with `poly-chatterbox voices add`, `POST /api/voices` or the UI. They are stored in `data/voices/`.
+* **Your clones**: save one with `chatterbox voices add`, `POST /api/voices` or the UI. They are stored in `data/voices/`.
 
-Any voice works with any model and as a voice conversion target. `poly-chatterbox voices list` lists every voice.
+Any voice works with any model and as a voice conversion target. `chatterbox voices list` lists every voice.
 
 ### Re-cloning (repeating a clone)
 
@@ -68,16 +68,16 @@ Re-cloning moves the voice away from the reference, not toward a voice you have 
 * `[voice]` spans aren't allowed with re-cloning, since the other voices would end up in the fed-back reference. `[pause]` and `[settings]` work as usual, and a seed or preset applies to every pass.
 
 ```sh
-poly-chatterbox turbo "$(cat paragraph.txt)" --ref-audio me.wav --iterations 3 --seed 5 -o pass3.wav
+chatterbox turbo "$(cat paragraph.txt)" --ref-audio me.wav --iterations 3 --seed 5 -o pass3.wav
 curl -X POST localhost:8080/api/chatterbox/tts/original -F text="$(cat paragraph.txt)" -F voice_id=podcast -F iterations=4 -o pass4.wav
 ```
 
 ## Live voice conversion (Discord and other apps)
 
-`poly-chatterbox stream` listens to your microphone, cuts your speech into phrases at the pauses, converts each one with Chatterbox voice conversion and plays it on an output device. Point that output at a **virtual audio cable** and any app (Discord, OBS, a game, a call) can use the cable as its microphone, so it hears the converted voice instead of yours.
+`chatterbox stream` listens to your microphone, cuts your speech into phrases at the pauses, converts each one with Chatterbox voice conversion and plays it on an output device. Point that output at a **virtual audio cable** and any app (Discord, OBS, a game, a call) can use the cable as its microphone, so it hears the converted voice instead of yours.
 
 ```
-your mic ──► poly-chatterbox stream ──► virtual cable (output) ═══► Discord (input)
+your mic ──► chatterbox stream ──► virtual cable (output) ═══► Discord (input)
                   │
         Chatterbox voice conversion (your GPU, or a --server)
 ```
@@ -111,18 +111,18 @@ The Windows steps below were tested end to end. The macOS and Linux setups use e
 
 3. **Save the voice you want to sound like.** Use a clean clip of at least 5 seconds (about 10 s of one speaker works best; WAV, FLAC, OGG or MP3):
    ```
-   uv run poly-chatterbox voices add "Target" --ref-audio C:\path\to\target_voice.mp3 -l en
+   uv run chatterbox voices add "Target" --ref-audio C:\path\to\target_voice.mp3 -l en
    ```
-   This stores it in the voice library as `target`. To try things first without your own clip, use a demo voice such as `podcast` or `sample_de` (`uv run poly-chatterbox voices list` shows them all).
+   This stores it in the voice library as `target`. To try things first without your own clip, use a demo voice such as `podcast` or `sample_de` (`uv run chatterbox voices list` shows them all).
 
 4. **Find your devices** (optional but useful):
    ```
-   uv run poly-chatterbox stream --list-devices
+   uv run chatterbox stream --list-devices
    ```
 
 5. **Start streaming.** `--input` is your microphone and `--output` is the cable; both take a device number or part of its name:
    ```
-   uv run poly-chatterbox stream --input "Shure" --output "CABLE Input" --voice target
+   uv run chatterbox stream --input "Shure" --output "CABLE Input" --voice target
    ```
    Stay quiet for the one-second background-noise measurement. When it prints "Listening", talk, pause, and the converted phrase plays on the cable. Each phrase's timing is printed. Press Ctrl+C to stop. The first run downloads the model.
 
@@ -134,7 +134,7 @@ The Windows steps below were tested end to end. The macOS and Linux setups use e
 
 1. `brew install uv blackhole-2ch` (restart after installing BlackHole), then `xcode-select --install` if git is missing.
 2. `uv sync --extra chatterbox --extra stream`, then save a voice as in step 3 above.
-3. `uv run poly-chatterbox stream --input "MacBook" --output "BlackHole" --voice target` (use `--list-devices` for your mic's name).
+3. `uv run chatterbox stream --input "MacBook" --output "BlackHole" --voice target` (use `--list-devices` for your mic's name).
 4. In Discord, choose **BlackHole 2ch** as the Input Device. To hear the output yourself, create a Multi-Output Device in Audio MIDI Setup that includes your headphones and BlackHole, and select it as `--output` instead.
 
 ### Linux
@@ -147,7 +147,7 @@ The Windows steps below were tested end to end. The macOS and Linux setups use e
    ```
 3. Send the output to that sink and start streaming:
    ```
-   PULSE_SINK=chatterbox uv run poly-chatterbox stream --input default --output pulse --voice target
+   PULSE_SINK=chatterbox uv run chatterbox stream --input default --output pulse --voice target
    ```
    If `--input default` isn't accepted, give your microphone's number or name from `--list-devices`.
 4. In Discord, choose **ChatterboxMic** as the Input Device.
@@ -172,7 +172,7 @@ More options: `--target-audio clip.wav` (use a clip directly instead of a librar
 Chatterbox samples, so the same text can come out differently each time and it is often worth generating a few takes and keeping the best. `count` on `/api/tts/original`, `/turbo`, `/nano` and `/multilingual` (1-20) generates that many takes one after another. With `count` above 1, the response is `application/zip` with `take-01.wav`, `take-02.wav`, … and a `metadata.json` that lists each take's metadata (`file`, `take`, `seed`, …). The `X-TTS-Metadata` header then holds a summary (`count`, total `duration` and `elapsed`). In the CLI, `--count N` writes `OUTPUT-1.wav` … `OUTPUT-N.wav`; with `--json` it prints one metadata line per take. Everywhere, a set `seed` becomes seed + *i* for take *i* (counting from 0).
 
 ```sh
-poly-chatterbox turbo "Hi there [chuckle]" --voice podcast --count 5 --seed 10 -o hi.wav   # hi-1.wav … hi-5.wav
+chatterbox turbo "Hi there [chuckle]" --voice podcast --count 5 --seed 10 -o hi.wav   # hi-1.wav … hi-5.wav
 curl -X POST localhost:8080/api/chatterbox/tts/turbo -F text="Hi there [chuckle]" -F count=5 -o takes.zip
 ```
 
@@ -182,35 +182,35 @@ A prompt is a name, the text (with any markup), and optionally the mode, languag
 
 * **Web UI:** above the text box, pick a prompt and click **Load**, or click **Save…** to store the current text, mode, language, voice and the generation options you've changed. A voice from an uploaded clip isn't stored: save the clip to the voice library first.
 * **API:** `GET /api/prompts`, `GET /api/prompts/{id}`, `POST /api/prompts` (JSON: `name`, `text`, and optional `mode`, `language`, `version`, `voice_id`, `generation`; 201 when created, 200 when replaced) and `DELETE /api/prompts/{id}`.
-* **CLI:** `poly-chatterbox prompts list|show|save|remove`, and `--prompt ID` on `original`, `turbo`, `nano` and `multilingual` to speak a saved prompt. Its text, voice, language and generation options are the defaults; anything you pass explicitly wins.
+* **CLI:** `chatterbox prompts list|show|save|remove`, and `--prompt ID` on `original`, `turbo`, `nano` and `multilingual` to speak a saved prompt. Its text, voice, language and generation options are the defaults; anything you pass explicitly wins.
 
 ```sh
-poly-chatterbox prompts save "Dramatic intro" "Welcome. [settings exaggeration=0.9]It begins tonight.[/settings]" --mode original --voice podcast
-poly-chatterbox original --prompt dramatic_intro -o intro.wav
+chatterbox prompts save "Dramatic intro" "Welcome. [settings exaggeration=0.9]It begins tonight.[/settings]" --mode original --voice podcast
+chatterbox original --prompt dramatic_intro -o intro.wav
 ```
 
 ## CLI
 
 ```sh
-poly-chatterbox turbo "Hi there [chuckle], got a minute to chat?" --ref-audio me.wav -o hi.wav
-poly-chatterbox nano "Running on the CPU." --device cpu --voice podcast
-poly-chatterbox multilingual "Bonjour à tous !" -l fr                    # French demo speaker
-poly-chatterbox multilingual "你好，今天天气真不错。" -l zh --voice me --cfg-weight 0
-poly-chatterbox original "This is incredible!" --exaggeration 0.8 --cfg-weight 0.3
-poly-chatterbox convert speech.wav --target-audio someone.wav -o converted.wav
-poly-chatterbox voices add "Me" --ref-audio me.wav -l en
-poly-chatterbox watermark converted.wav
-poly-chatterbox transcribe speech.wav -l en
-echo "Text from a pipe" | poly-chatterbox turbo --voice podcast -o - > out.wav
+chatterbox turbo "Hi there [chuckle], got a minute to chat?" --ref-audio me.wav -o hi.wav
+chatterbox nano "Running on the CPU." --device cpu --voice podcast
+chatterbox multilingual "Bonjour à tous !" -l fr                    # French demo speaker
+chatterbox multilingual "你好，今天天气真不错。" -l zh --voice me --cfg-weight 0
+chatterbox original "This is incredible!" --exaggeration 0.8 --cfg-weight 0.3
+chatterbox convert speech.wav --target-audio someone.wav -o converted.wav
+chatterbox voices add "Me" --ref-audio me.wav -l en
+chatterbox watermark converted.wav
+chatterbox transcribe speech.wav -l en
+echo "Text from a pipe" | chatterbox turbo --voice podcast -o - > out.wav
 ```
 
 Common options: `--ref-audio` or `--voice`, `-o/--output` (`-` writes to stdout), `--json` (prints metadata), `--text-file`, and the generation options below (each command shows only the options its model uses).
 
-By default the CLI loads models in-process. For scripting many calls, add `--server http://<host>:8080/api/chatterbox` (or set `POLY_CHATTERBOX_SERVER`) so the models stay loaded between calls.
+By default the CLI loads models in-process. For scripting many calls, add `--server http://<host>:8080/api/chatterbox` (or set `CHATTERBOX_SERVER`) so the models stay loaded between calls.
 
 ## Generation options
 
-Leave them unset to use the model defaults. The web UI shows this advice next to each control, `poly-chatterbox <command> --help` prints it, and `GET /api/info` returns it as `generation_options`.
+Leave them unset to use the model defaults. The web UI shows this advice next to each control, `chatterbox <command> --help` prints it, and `GET /api/info` returns it as `generation_options`.
 
 | option | models | default | what it does |
 |---|---|---|---|
@@ -233,10 +233,10 @@ Chatterbox has no emotion switch, so the presets set the controls that move the 
 * **Web UI:** pick one under *Emotion preset*; it fills in the sliders and options for the current model, which you can keep adjusting. (Turbo and Nano have no exaggeration or CFG, so for them a preset only changes the sampling.) It also works with *Wrap selection in settings* to give just one line a mood.
 * **Markup:** `[settings preset=sad]…[/settings]` gives a span a preset; options in the same tag win over it, e.g. `[settings preset=angry temperature=0.6]`.
 * **API:** `GET /api/presets` lists them with their options; the `preset` form field on `/api/tts/*` applies one. Options in `generation` win over the preset.
-* **CLI:** `poly-chatterbox presets` lists them, and `--emotion NAME` applies one on `original`, `turbo`, `nano` and `multilingual`; explicit options like `--temperature` win.
+* **CLI:** `chatterbox presets` lists them, and `--emotion NAME` applies one on `original`, `turbo`, `nano` and `multilingual`; explicit options like `--temperature` win.
 
 ```sh
-poly-chatterbox original "I can't believe you did that." --emotion angry --seed 4
+chatterbox original "I can't believe you did that." --emotion angry --seed 4
 curl -X POST localhost:8080/api/chatterbox/tts/original -F text="We won!" -F preset=excited -o won.wav
 ```
 
@@ -257,11 +257,11 @@ curl -X POST localhost:8080/api/chatterbox/transcribe -F audio=@speech.wav -F la
 
 ## Watermarking
 
-Every clip Chatterbox generates carries Resemble AI's [Perth](https://github.com/resemble-ai/perth) watermark, an imperceptible neural watermark that survives MP3 compression and common edits. The Watermark mode, `POST /api/watermark` and `poly-chatterbox watermark` report whether a clip carries it.
+Every clip Chatterbox generates carries Resemble AI's [Perth](https://github.com/resemble-ai/perth) watermark, an imperceptible neural watermark that survives MP3 compression and common edits. The Watermark mode, `POST /api/watermark` and `chatterbox watermark` report whether a clip carries it.
 
 ## Whisper transcription
 
-The Transcribe mode is a plain speech-to-text tool: upload or record audio, optionally pick the spoken language (otherwise it is detected), and copy the transcript. `POST /api/transcribe` (multipart `audio`, optional `language`) returns `{"text", "segments": [{"start", "end", "text"}], "language", "duration", "elapsed"}`, and `poly-chatterbox transcribe FILE [-l LANG] [--json]` does the same from the shell. The checkpoint (`openai/whisper-large-v3-turbo` by default, about 1.6 GB) is downloaded on first use and set with `POLY_CHATTERBOX_WHISPER_MODEL`; it stays loaded next to the TTS models without counting toward `MAX_LOADED_MODELS`.
+The Transcribe mode is a plain speech-to-text tool: upload or record audio, optionally pick the spoken language (otherwise it is detected), and copy the transcript. `POST /api/transcribe` (multipart `audio`, optional `language`) returns `{"text", "segments": [{"start", "end", "text"}], "language", "duration", "elapsed"}`, and `chatterbox transcribe FILE [-l LANG] [--json]` does the same from the shell. The checkpoint (`openai/whisper-large-v3-turbo` by default, about 1.6 GB) is downloaded on first use and set with `CHATTERBOX_WHISPER_MODEL`; it stays loaded next to the TTS models without counting toward `MAX_LOADED_MODELS`.
 
 ## Translation
 
@@ -269,12 +269,12 @@ Dialog can be translated between any two of the 23 supported languages and spoke
 
 * **Web UI:** every TTS mode has a *Translate from* menu. Pick the language your text is written in and it is translated into the spoken language when you generate: English for Turbo, Nano and Original, or the *Language* above for Multilingual. *Translate text now* swaps the text for its translation instead, so you can read and fix it before generating.
 * **API:** `POST /api/translate` (form fields `text`, `source`, `target`; returns `{"text", "source", "target", "elapsed"}`), and a `translate_from` form field on `/api/tts/original`, `/turbo`, `/nano` and `/multilingual`. The result metadata then has `translated_from`.
-* **CLI:** `poly-chatterbox translate "Hello" --from en --to ja`, and `--translate-from LANG` on `original`, `turbo`, `nano` and `multilingual`.
+* **CLI:** `chatterbox translate "Hello" --from en --to ja`, and `--translate-from LANG` on `original`, `turbo`, `nano` and `multilingual`.
 
 `[pause]`, `[settings]`, `[voice]` and `[laugh]`-style tags are left where they are and only the text between them is translated. Multilingual doesn't understand the Turbo tags, so don't expect `[laugh]` to be acted on there.
 
 ```sh
-poly-chatterbox multilingual "Good morning, everyone. [pause 400ms] Let's begin." -l ja --translate-from en --voice me -o ja.wav
+chatterbox multilingual "Good morning, everyone. [pause 400ms] Let's begin." -l ja --translate-from en --voice me -o ja.wav
 curl -X POST localhost:8080/api/chatterbox/tts/multilingual -F text="Good morning" -F language=ja -F translate_from=en -F voice_id=me -o ja.wav
 ```
 
@@ -286,10 +286,10 @@ Speech Translation chains the three models: Whisper transcribes the recording, N
 
 * **Web UI:** the *Speech Translation* mode. *Spoken in* is detected unless you set it, which helps with short or noisy clips.
 * **API:** `POST /api/translate/speech` with `source_audio`, `language` (the language to speak), and optionally `source_language`, one of `ref_audio` / `voice_id` / `keep_voice=true`, `version`, `generation` and `preset`. It returns `audio/wav`; the metadata has `source_language`, `transcript` and `translation` (each cut to 400 characters, since it travels in a header; use `POST /api/transcribe` and `POST /api/translate` for the full text).
-* **CLI:** `poly-chatterbox translate-speech talk.wav -l ja [--source-language en] [--voice ID | --ref-audio clip.wav | --keep-voice]`, which also prints what was heard and said.
+* **CLI:** `chatterbox translate-speech talk.wav -l ja [--source-language en] [--voice ID | --ref-audio clip.wav | --keep-voice]`, which also prints what was heard and said.
 
 ```sh
-poly-chatterbox translate-speech talk.wav -l ja --voice me -o talk_ja.wav
+chatterbox translate-speech talk.wav -l ja --voice me -o talk_ja.wav
 curl -X POST localhost:8080/api/chatterbox/translate/speech -F source_audio=@talk.wav -F language=ja -F keep_voice=true -o talk_ja.wav
 ```
 
@@ -301,13 +301,13 @@ A reference clip recorded in a noisy room clones the noise along with the voice.
 
 * **Web UI:** the *Clean Audio* mode cleans a recording and lets you download it or click *Use as reference clip*. Anywhere you upload a reference clip there is also a *Remove background noise* button that replaces your clip with the cleaned one (you can listen to it before generating or saving).
 * **API:** `POST /api/denoise` (multipart `audio`) returns the cleaned `audio/wav`; `denoise=true` on `POST /api/voices` cleans the clip before saving it to the library.
-* **CLI:** `poly-chatterbox denoise noisy.wav -o clean.wav`, and `poly-chatterbox voices add "Me" --ref-audio noisy.wav --denoise`.
+* **CLI:** `chatterbox denoise noisy.wav -o clean.wav`, and `chatterbox voices add "Me" --ref-audio noisy.wav --denoise`.
 
-The model works at 16 kHz, so cleaned clips are 16 kHz mono with their original loudness. Long clips are processed in 15 s windows and cross-faded. It is trained for speech against everyday noise (fans, traffic, chatter, room tone). Music or very loud noise can leave artifacts, and a second voice talking in the background may be kept, so use the cleanest 10 seconds you have. Set another SpeechBrain enhancement checkpoint with `POLY_CHATTERBOX_DENOISE_MODEL`.
+The model works at 16 kHz, so cleaned clips are 16 kHz mono with their original loudness. Long clips are processed in 15 s windows and cross-faded. It is trained for speech against everyday noise (fans, traffic, chatter, room tone). Music or very loud noise can leave artifacts, and a second voice talking in the background may be kept, so use the cleanest 10 seconds you have. Set another SpeechBrain enhancement checkpoint with `CHATTERBOX_DENOISE_MODEL`.
 
 ```sh
-poly-chatterbox denoise noisy_room.wav -o clean.wav
-poly-chatterbox voices add "Narrator" --ref-audio noisy_room.wav --denoise -l en
+chatterbox denoise noisy_room.wav -o clean.wav
+chatterbox voices add "Narrator" --ref-audio noisy_room.wav --denoise -l en
 curl -X POST localhost:8080/api/chatterbox/denoise -F audio=@noisy_room.wav -o clean.wav
 ```
 
@@ -317,13 +317,13 @@ The noise remover is built for speech against everyday noise and is unreliable a
 
 * **Web UI:** the *Isolate Vocals* mode. Download the result, or click *Use as reference clip* to clone from it.
 * **API:** `POST /api/vocals` (multipart `audio`) returns the vocals as `audio/wav`. Uploads are limited to 25 MB, so send long lossless tracks as FLAC or MP3.
-* **CLI:** `poly-chatterbox vocals song.mp3 -o vocals.wav`.
+* **CLI:** `chatterbox vocals song.mp3 -o vocals.wav`.
 
 The result is 44.1 kHz mono with the input's loudness. Backing vocals and reverb can bleed into it in either direction, and it keeps whoever is singing or speaking, so for a reference clip choose a part with a single voice and, if some noise is left, run it through *Clean Audio* afterwards. Long tracks are processed in 10 s windows and cross-faded; expect them to be slow on CPU.
 
 ```sh
-poly-chatterbox vocals song.mp3 -o vocals.wav
-poly-chatterbox voices add "Singer" --ref-audio vocals.wav -l en --denoise
+chatterbox vocals song.mp3 -o vocals.wav
+chatterbox voices add "Singer" --ref-audio vocals.wav -l en --denoise
 curl -X POST localhost:8080/api/chatterbox/vocals -F audio=@song.mp3 -o vocals.wav
 ```
 
@@ -333,24 +333,24 @@ curl -X POST localhost:8080/api/chatterbox/vocals -F audio=@song.mp3 -o vocals.w
 
 | variable | default |
 |---|---|
-| `POLY_CHATTERBOX_BACKEND` | `chatterbox` (`mock` for placeholder tones) |
-| `POLY_CHATTERBOX_DEVICE` | `auto` (CUDA, then MPS, then CPU; or `cuda:1`, `cpu`, …) |
-| `POLY_CHATTERBOX_MULTILINGUAL_VERSION` | `v3` (`v2` for the previous checkpoint) |
-| `POLY_CHATTERBOX_MAX_LOADED_MODELS` | `3` (least recently used model is unloaded first; 3 fits a 16 GB GPU) |
-| `POLY_CHATTERBOX_WHISPER_MODEL` | `openai/whisper-large-v3-turbo` (any Hugging Face Whisper checkpoint) |
-| `POLY_CHATTERBOX_TRANSLATION_MODEL` | `facebook/nllb-200-distilled-600M` (any NLLB-200 checkpoint) |
-| `POLY_CHATTERBOX_DENOISE_MODEL` | `speechbrain/sepformer-dns4-16k-enhancement` (any SpeechBrain SepFormer enhancement checkpoint) |
-| `POLY_CHATTERBOX_DATA_DIR` | `./data` |
-| `POLY_CHATTERBOX_PROMPTS_DIR` | `<data dir>/prompts` |
-| `POLY_CHATTERBOX_MIN_REF_SECONDS` / `_MAX_REF_SECONDS` | `5` / `60` |
-| `POLY_CHATTERBOX_MAX_CHUNK_CHARS` | `300` |
+| `CHATTERBOX_BACKEND` | `chatterbox` (`mock` for placeholder tones) |
+| `CHATTERBOX_DEVICE` | `auto` (CUDA, then MPS, then CPU; or `cuda:1`, `cpu`, …) |
+| `CHATTERBOX_MULTILINGUAL_VERSION` | `v3` (`v2` for the previous checkpoint) |
+| `CHATTERBOX_MAX_LOADED_MODELS` | `3` (least recently used model is unloaded first; 3 fits a 16 GB GPU) |
+| `CHATTERBOX_WHISPER_MODEL` | `openai/whisper-large-v3-turbo` (any Hugging Face Whisper checkpoint) |
+| `CHATTERBOX_TRANSLATION_MODEL` | `facebook/nllb-200-distilled-600M` (any NLLB-200 checkpoint) |
+| `CHATTERBOX_DENOISE_MODEL` | `speechbrain/sepformer-dns4-16k-enhancement` (any SpeechBrain SepFormer enhancement checkpoint) |
+| `CHATTERBOX_DATA_DIR` | `./data` |
+| `CHATTERBOX_PROMPTS_DIR` | `<data dir>/prompts` |
+| `CHATTERBOX_MIN_REF_SECONDS` / `_MAX_REF_SECONDS` | `5` / `60` |
+| `CHATTERBOX_MAX_CHUNK_CHARS` | `300` |
 | `HF_TOKEN` | unset (optional Hugging Face token) |
 
 ## Development
 
 ```sh
 uv run pytest                                   # uses the mock backend; no GPU needed
-uv run poly-chatterbox --backend mock serve     # the API with placeholder tones, on port 8000
+uv run chatterbox --backend mock serve     # the API with placeholder tones, on port 8000
 uv sync --extra chatterbox                      # the real models
 ```
 

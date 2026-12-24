@@ -4,13 +4,13 @@ One web UI and one REST API for text, audio, image and video models on your own 
 
 | Tab | Tool | What it does |
 |---|---|---|
-| Chat | [Qwen Chat](services/poly-qwen-chat/README.md) | Chat about text, images, video and documents, with web search. OpenAI- and Anthropic-compatible APIs |
-| Chat | [Character](services/poly-character/README.md) | Characters of your own to chat with: personality, memory, and a voice that changes with their mood |
-| Audio | [Chatterbox](services/poly-chatterbox/README.md) | Text to speech, voice cloning and conversion, translation, transcription, audio clean-up |
-| Audio | [Qwen TTS](services/poly-qwen-tts/README.md) | Voices from a description, emotion control, cloning across languages |
-| Image | [Qwen Image](services/poly-qwen-image/README.md) | Generation, editing, ControlNet, combining images, cutouts, upscaling |
-| Image | [Stable Diffusion](services/poly-stable-diffusion-webui/README.md) | The Stable Diffusion WebUI, with ControlNet and other extensions |
-| Video | [Framepack](services/poly-framepack-studio/README.md) | Image to video, keyframe sequences, extending, comparing settings side by side, and post-processing videos |
+| Chat | [Qwen Chat](services/qwen-chat/README.md) | Chat about text, images, video and documents, with web search. OpenAI- and Anthropic-compatible APIs |
+| Chat | [Character](services/character/README.md) | Characters of your own to chat with: personality, memory, and a voice that changes with their mood |
+| Audio | [Chatterbox](services/chatterbox/README.md) | Text to speech, voice cloning and conversion, translation, transcription, audio clean-up |
+| Audio | [Qwen TTS](services/qwen-tts/README.md) | Voices from a description, emotion control, cloning across languages |
+| Image | [Qwen Image](services/qwen-image/README.md) | Generation, editing, ControlNet, combining images, cutouts, upscaling |
+| Image | [Stable Diffusion](services/stable-diffusion-webui/README.md) | The Stable Diffusion WebUI, with ControlNet and other extensions |
+| Video | [Framepack](services/framepack-studio/README.md) | Image to video, keyframe sequences, extending, comparing settings side by side, and post-processing videos |
 
 The tools share the GPU by themselves. When a request needs another tool's model, it waits until the running work is done, the other tools' models are unloaded, and then it starts. **Unload models** at the top right frees the GPU for other programs.
 
@@ -169,7 +169,7 @@ The WebUI's Python packages are in a volume, so that those of extensions you ins
 ## Development
 
 ```
-services/poly-<name>/    everything of one tool: its server, tests, Dockerfile,
+services/<name>/         everything of one tool: its server, tests, Dockerfile,
     ui/                    its part of the web UI,
     service.json           and how the gateway reaches it
 gateway/                 the front door: proxy, turns on the GPU, status, API documentation, password, https
@@ -185,7 +185,7 @@ cd gateway && uv run python -m gateway                         # http://localhos
 npm run dev                                                    # the web UI with live reload, against that gateway
 
 # A service with a stand-in for its model, and the gateway told where it is:
-cd services/poly-chatterbox && uv run poly-chatterbox --backend mock serve --port 8101
+cd services/chatterbox && uv run chatterbox --backend mock serve --port 8101
 CHATTERBOX_URL=http://127.0.0.1:8101 uv run python -m gateway  # in gateway/
 ```
 
@@ -196,7 +196,7 @@ Tests, none of which need a GPU:
 ```bash
 npm test && npm run typecheck
 cd gateway && uv run pytest                      # also checks docker-compose.yml, .env.example and the Dockerfiles
-cd services/poly-chatterbox && uv run pytest     # the same for poly-qwen-tts, poly-qwen-chat and poly-character; the others: see their README
+cd services/chatterbox && uv run pytest          # the same for qwen-tts, qwen-chat and character; the others: see their README
 ```
 
 **When a service's API changes**, save its new description over `openapi.json`: that copy documents the service in `/docs` while it isn't running. New endpoints that don't use the GPU belong in `light` in `service.json`; every other `POST` waits for its turn and unloads the other tools.

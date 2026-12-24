@@ -1,7 +1,7 @@
-"""Command-line interface: ``poly-chatterbox <command> ...`` (also ``python -m poly_chatterbox``).
+"""Command-line interface: ``chatterbox <command> ...`` (also ``python -m poly_chatterbox``).
 
 Every core feature has a subcommand. By default models run in-process; pass ``--server URL``
-(or set ``POLY_CHATTERBOX_SERVER``) to send requests to a running ``poly-chatterbox serve``
+(or set ``CHATTERBOX_SERVER``) to send requests to a running ``chatterbox serve``
 instead, which avoids reloading models on every call.
 """
 
@@ -76,7 +76,7 @@ def _add_tts(p: argparse.ArgumentParser, models: tuple[str, ...]) -> None:
                         "(English for the English models, -l for multilingual). [tags] and markup are kept.")
     voice = p.add_mutually_exclusive_group()
     voice.add_argument("--ref-audio", type=Path, help="Reference clip of the voice to clone, >= 5 s (WAV/FLAC/OGG/MP3).")
-    voice.add_argument("--voice", help="Library voice id (see `poly-chatterbox voices list`).")
+    voice.add_argument("--voice", help="Library voice id (see `chatterbox voices list`).")
     p.add_argument("--iterations", type=int, default=1, metavar="N",
                    help="Re-clone N times (1-10, default 1): each pass after the first is cloned from the previous pass's "
                         "output, so the voice drifts further from the reference each time. The text must give >= 5 s "
@@ -106,13 +106,13 @@ def _add_generation_options(g, models: tuple[str, ...]) -> None:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="poly-chatterbox",
+    parser = argparse.ArgumentParser(prog="chatterbox",
                                      description="Chatterbox TTS: voice cloning in English and 23 languages, voice conversion.")
-    parser.add_argument("--server", default=os.environ.get("POLY_CHATTERBOX_SERVER"),
+    parser.add_argument("--server", default=os.environ.get("CHATTERBOX_SERVER"),
                         help="Use a running Chatterbox server (e.g. http://127.0.0.1:8000, or AI Studio: http://HOST:8080/api/chatterbox) instead of loading models locally.")
     parser.add_argument("--insecure", action="store_true",
                         help="With --server: don't verify the TLS certificate (AI Studio makes its own).")
-    parser.add_argument("--backend", choices=["chatterbox", "mock"], help="Local backend (default: chatterbox; env POLY_CHATTERBOX_BACKEND).")
+    parser.add_argument("--backend", choices=["chatterbox", "mock"], help="Local backend (default: chatterbox; env CHATTERBOX_BACKEND).")
     parser.add_argument("--device", help="Local device, e.g. cuda, cuda:1, mps or cpu (default: auto).")
     parser.add_argument("-v", "--verbose", action="store_true", help="Show model loading logs.")
     sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
@@ -130,7 +130,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_tts(p, (MULTILINGUAL,))
     p.add_argument("-l", "--language", help=f"Language of the text, code or name ({', '.join(LANGUAGES)}). "
                                             "Required unless --prompt has one.")
-    p.add_argument("--model-version", choices=MULTILINGUAL_VERSIONS, help="Checkpoint (default: v3, or POLY_CHATTERBOX_MULTILINGUAL_VERSION).")
+    p.add_argument("--model-version", choices=MULTILINGUAL_VERSIONS, help="Checkpoint (default: v3, or CHATTERBOX_MULTILINGUAL_VERSION).")
 
     p = sub.add_parser("convert", help="Voice conversion: re-voice a recording with another voice.")
     p.add_argument("source", type=Path, help="Speech to convert (WAV/FLAC/OGG/MP3).")
@@ -267,9 +267,9 @@ def _client(args):
 
 def _apply_local_settings(args) -> None:
     if args.backend:
-        os.environ["POLY_CHATTERBOX_BACKEND"] = args.backend
+        os.environ["CHATTERBOX_BACKEND"] = args.backend
     if args.device:
-        os.environ["POLY_CHATTERBOX_DEVICE"] = args.device
+        os.environ["CHATTERBOX_DEVICE"] = args.device
 
 
 def run(args) -> int:

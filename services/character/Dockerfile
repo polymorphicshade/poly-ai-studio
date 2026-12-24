@@ -26,8 +26,8 @@ COPY --from=build /opt/venv /opt/venv
 
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \
-    POLY_CHARACTER_DATA_DIR=/data/characters \
-    POLY_CHARACTER_OUTPUTS_DIR=/data/outputs
+    CHARACTER_DATA_DIR=/data/characters \
+    CHARACTER_OUTPUTS_DIR=/data/outputs
 
 USER app
 WORKDIR /data
@@ -37,4 +37,4 @@ EXPOSE 8000
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=4)"
 
-CMD ["sh", "-c", "exec poly-character serve --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "exec character serve --host 0.0.0.0 --port 8000"]

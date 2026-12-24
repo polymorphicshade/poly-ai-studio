@@ -171,6 +171,10 @@ class Upscalers:
                 self._models[spec.name] = (d.model, d.scale, d.supports_half, d.supports_bfloat16)
             return self._models[spec.name]
 
+    @property
+    def loaded(self) -> list[str]:
+        return list(self._models)
+
     def unload(self) -> list[str]:
         """Drop every model; returns the names of those that were loaded."""
         with self._lock:

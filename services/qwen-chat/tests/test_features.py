@@ -337,9 +337,9 @@ def test_search_settings(settings, monkeypatch):
         assert client.post("/api/settings/test-search").status_code == 400
         assert client.patch("/api/settings", json={"searxng_url": None}).json()["searxng_url_from_env"]
     assert tried == ["http://me:secret@box:8080", "http://other:99"]
-    assert Settings.from_env({"POLY_CHAT_SEARXNG_URL": "box:8080/"}).searxng_url == "http://box:8080"
-    with pytest.raises(ValueError, match="POLY_CHAT_SEARXNG_URL"):
-        Settings.from_env({"POLY_CHAT_SEARXNG_URL": "ftp://box"})
+    assert Settings.from_env({"CHAT_SEARXNG_URL": "box:8080/"}).searxng_url == "http://box:8080"
+    with pytest.raises(ValueError, match="CHAT_SEARXNG_URL"):
+        Settings.from_env({"CHAT_SEARXNG_URL": "ftp://box"})
 
 
 # ---------------------------------------------------------------------------- long chats
@@ -374,7 +374,7 @@ def test_messages_too_long_to_summarize_whole(small, monkeypatch):
     assert reply["status"] == "done", reply["error"]
     assert small.get(f"/api/chats/{chat}").json()["messages"][2]["summary"]
     reply = say(small, chat, "word " * 500, tools=False)  # this can't be helped
-    assert reply["status"] == "error" and "raise POLY_CHAT_CONTEXT" in reply["error"]
+    assert reply["status"] == "error" and "raise CHAT_CONTEXT" in reply["error"]
 
 
 def test_old_tool_results_make_room(small, monkeypatch):

@@ -90,6 +90,14 @@ def transparent_prompt(prompt: str) -> str:
     return f"This is an RGBA image with transparency. {body}. The image has alpha channel and the background is transparent."
 
 
+def _in_shape_of(image: Image.Image, opts: Options) -> Options:
+    """For a result that goes back into ``image``: any other shape would be squeezed to fit. About as many pixels as asked for."""
+    if opts.width is None and opts.height is None:
+        return opts
+    width, height = output_dims(opts.width, opts.height, [image], opts.resolution)
+    return Options(**{**opts.__dict__, "width": None, "height": None, "resolution": round(math.sqrt(width * height))})
+
+
 def _rgb_if_opaque(img: Image.Image) -> Image.Image:
     return img.convert("RGB") if "A" in img.getbands() and not sel.has_transparency(img) else img
 
@@ -154,15 +162,23 @@ class Engine:
             self.variant = None
             _free_memory()
 
+    @property
+    def loaded(self) -> list[str]:
+        """Every model that takes up memory, on the GPU or next to it."""
+        variant = self.variant
+        names = [variant.name] if variant is not None else []
+        if self.control_branch is not None:
+            names.append("controlnet")
+        if self.segmenter.loaded:
+            names.append("auto-select")
+        return names + self.annotators.loaded + self.upscalers.loaded
+
     def unload(self) -> dict:
         """Drop every loaded model, e.g. so another app can use the GPU. They load again when next used."""
         with self._lock:
-            names = [self.variant.name] if self.pipe is not None else []
-            if self.control_branch is not None:
-                names.append("controlnet")
-            if self.segmenter.unload():
-                names.append("auto-select")
-            names += self.annotators.unload() + self.upscalers.unload()
+            names = self.loaded
+            for helper in (self.segmenter, self.annotators, self.upscalers):
+                helper.unload()
             self.pipe = self.variant = self.control_branch = None
             return {"unloaded": names, "vram": _free_memory()}
 
@@ -308,6 +324,8 @@ class Engine:
             full = transparent_prompt(full)
         # Without an explicit size the pipeline follows the last condition image's aspect ratio,
         # which is the input (or its same-sized mask), and the result is scaled back to the input size.
+        if has_mask and keep_outside:
+            opts = _in_shape_of(image, opts)
         imgs, seed = self._run(full, inputs, opts, hooks, variant)
         out = []
         for img in imgs:
@@ -390,6 +408,8 @@ class Engine:
         # Output size: explicit, else the aspect of whatever defines the layout, and with
         # Auto the result is returned at that input's exact size.
         final_size = None
+        if inpaint_image is not None:
+            opts = _in_shape_of(inpaint_image, opts)
         if opts.width or opts.height:
             width, height = output_dims(opts.width, opts.height, None, opts.resolution)
         else:
@@ -439,11 +459,8 @@ class Engine:
             if final_size is not None:
                 img = _match_size(img, final_size)
             if inpaint is not None and keep_outside:
-                if final_size is not None:
-                    # Composite against the full-resolution original, not the 32 px-grid copy.
-                    img = sel.composite_inside(inpaint_image, img, mask.resize(final_size, Image.Resampling.NEAREST), feather_px)
-                else:
-                    img = sel.composite_inside(inpaint, img, region, feather_px)
+                # Composite against the full-resolution original, not the 32 px-grid copy.
+                img = sel.composite_inside(inpaint_image, img, mask.resize(inpaint_image.size, Image.Resampling.NEAREST), feather_px)
             out.append(img if opts.transparent else _rgb_if_opaque(img))
         if cmap is not None and final_size is not None:
             cmap = _match_size(cmap, final_size)
@@ -500,6 +517,8 @@ class Engine:
         if opts.transparent:
             full = transparent_prompt(full)
         target_img = sel.annotate(image, mask) if has_mask else image
+        if has_mask and keep_outside:
+            opts = _in_shape_of(image, opts)
         imgs, seed = self._run(full, [face_ref, target_img], opts, hooks, variant)
         out = []
         for img in imgs:

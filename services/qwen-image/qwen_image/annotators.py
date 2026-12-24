@@ -168,6 +168,10 @@ class Annotators:
                 self._models[name] = factory()
             return self._models[name]
 
+    @property
+    def loaded(self) -> list[str]:
+        return list(self._models)
+
     def unload(self) -> list[str]:
         """Drop every model; returns the names of those that were loaded."""
         with self._lock:

@@ -54,6 +54,10 @@ class VoiceConverter(ABC):
     def load(self) -> None:
         """Load the model now (raises BackendError if it can't be loaded)."""
 
+    @property
+    def loaded(self) -> bool:
+        return False
+
     def unload(self) -> bool:
         """Drop the model if it is loaded; returns whether it was."""
         return False
@@ -101,6 +105,10 @@ class _CheckoutConverter(VoiceConverter):
     def load(self) -> None:
         with self._lock:
             self._ensure_loaded()
+
+    @property
+    def loaded(self) -> bool:
+        return self._loaded
 
     def unload(self) -> bool:
         with self._lock:

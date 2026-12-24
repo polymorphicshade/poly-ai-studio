@@ -11,7 +11,7 @@ import { form, message, request } from "@/lib/api"
 import { useSettings } from "@/lib/hooks"
 import { useQueue } from "@/lib/queue"
 import { type Job, runJob, useModels } from "./api"
-import { type Control, controlFields, ControlStage, NO_CONTROL } from "./control-stage"
+import { type Control, controlFields, ControlStage, NO_CONTROL, withSource } from "./control-stage"
 import { ASPECTS, CONTROL_TYPES, MAX_IMAGES, MODES, UPSCALERS, upscaleTarget } from "./modes"
 import { ModelsDialog } from "./models-dialog"
 import { type Made, Results } from "./results"
@@ -87,7 +87,7 @@ export function Workspace({ storageKey, report, openWith, initial }: WorkspacePr
 
   const setSlot = (slot: Slot, file: File | null) => {
     setSlots((now) => ({ ...now, [slot]: file }))
-    if (slot === "control") setControl((now) => ({ ...now, map: null })) // it was made from the old source
+    if (slot === "control") setControl((now) => withSource(now, file))
   }
   const open = async (files: File[]) => {
     setError("")
@@ -201,11 +201,12 @@ export function Workspace({ storageKey, report, openWith, initial }: WorkspacePr
         ...(await fields()),
       })
       const { id, label } = mode
+      const path = id === "isolate" && s.isolateMethod === "mask" ? "isolate/mask" : id // which needs no turn on the GPU
       queue.add([{
         label,
         text: s.prompt.trim(),
         run: async (signal, progress) => {
-          const job = await runJob(id, body, progress, signal)
+          const job = await runJob(path, body, progress, signal)
           const images = await Promise.all(job.images.map(async (url, i) => new File([await (await request(url)).blob()], `${job.kind}-${job.id}-${i + 1}.png`, { type: "image/png" })))
           return { job, images }
         },
@@ -307,7 +308,7 @@ export function Workspace({ storageKey, report, openWith, initial }: WorkspacePr
           }
         />
         <Row>
-          {!is(...OWN_SHAPE) && <SelectField label="Shape" hint="Automatic: like the input image, or square" value={aspect} onChange={(a) => set({ aspects: { ...s.aspects, [mode.id]: a } })} options={[{ value: "auto", label: "Automatic" }, ...Object.keys(ASPECTS).map((a) => ({ value: a, label: a }))]} />}
+          {!is(...OWN_SHAPE) && <SelectField label="Shape" hint={is("edit") && s.keepOutside ? "Automatic: like the input image. With a selection it always is, so that the rest fits around it" : "Automatic: like the input image, or square"} value={aspect} onChange={(a) => set({ aspects: { ...s.aspects, [mode.id]: a } })} options={[{ value: "auto", label: "Automatic" }, ...Object.keys(ASPECTS).map((a) => ({ value: a, label: a }))]} />}
           <SelectField label="Resolution" hint="As the side of a square. Larger is sharper but slower" value={s.resolution} onChange={(resolution) => set({ resolution })} options={RESOLUTIONS.map((r) => ({ value: r, label: r }))} />
           <NumberField label="Steps" hint="More can add detail but take longer. Turbo models always use 8" integer min={1} max={100} placeholder="40" value={s.steps} onChange={(steps) => set({ steps })} />
           <NumberField label="CFG" hint="How strictly to follow the prompt. 1 is off; higher, such as 4, takes twice as long" min={1} max={15} placeholder="1" value={s.cfg} onChange={(cfg) => set({ cfg })} />

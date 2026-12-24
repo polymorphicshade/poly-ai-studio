@@ -1,4 +1,4 @@
-"""Turns POLY_CHAT_MODEL into files llama.cpp can load: finds, downloads and converts them."""
+"""Turns CHAT_MODEL into files llama.cpp can load: finds, downloads and converts them."""
 
 from __future__ import annotations
 
@@ -221,7 +221,7 @@ class Resolver:
     # ---------------------------------------------------------------- Hugging Face
 
     def _client(self) -> httpx.AsyncClient:
-        headers = {"user-agent": "poly-chat"}
+        headers = {"user-agent": "qwen-chat"}
         if self.settings.hf_token:
             headers["authorization"] = f"Bearer {self.settings.hf_token}"  # httpx drops it when redirected elsewhere
         return httpx.AsyncClient(headers=headers, follow_redirects=True, transport=self.transport,
@@ -268,31 +268,49 @@ class Resolver:
         return await self._convert(root / folder, name, report)
 
     async def _listing(self, client: httpx.AsyncClient, ref: HubRef, root: Path) -> dict[str, int]:
-        """The repo's files and their sizes. Without a connection, the list from last time."""
+        """The repo's files and their sizes. When Hugging Face can't be asked, or no longer has the model (or not for you),
+        the list from last time, so that what is on disk goes on working."""
         saved = root / ".files.json"
+
+        def from_last_time() -> dict[str, int]:
+            if saved.exists():
+                return json.loads(saved.read_text(encoding="utf-8"))
+            return {p: size for p, size in _sizes(root).items() if not p.endswith(".part") and not p.startswith("revision-")}
+
+        if self.settings.offline:
+            if known := from_last_time():
+                return known
+            raise ModelError(f"{ref.repo} is not on disk, and OFFLINE=1 keeps it from being downloaded")
         url: Optional[str] = f"{HUB}/api/models/{ref.repo}/tree/{quote(ref.revision, safe='')}?recursive=true"
         sizes: dict[str, int] = {}
         try:
             while url:
                 r = await client.get(url)
                 if r.status_code in (401, 403, 404):
+                    if known := from_last_time():
+                        return known
                     raise ModelError(f"Hugging Face has no model {ref.repo} (revision {ref.revision}), or it is private or gated "
                                      "and needs HF_TOKEN")
                 r.raise_for_status()
                 sizes |= {f["path"]: f["size"] for f in r.json() if f["type"] == "file"}
                 url = r.links.get("next", {}).get("url")
         except httpx.HTTPError as e:
-            if saved.exists():
-                return json.loads(saved.read_text(encoding="utf-8"))
+            if known := from_last_time():
+                return known
             raise ModelError(f"Could not reach Hugging Face: {e or type(e).__name__}") from e
         root.mkdir(parents=True, exist_ok=True)
         saved.write_text(json.dumps(sizes), encoding="utf-8")
         return sizes
 
     async def _download(self, client: httpx.AsyncClient, ref: HubRef, root: Path, files: dict[str, int], report: Report) -> None:
-        missing = {p: size for p, size in files.items() if not (root / p).exists() or (root / p).stat().st_size != size}
-        if not missing:
+        # Only whole files get their final name, so a file of another size is from before the repo was updated. That is no
+        # reason to download a model again, unless a part of it is missing: old and new parts don't go together.
+        if all((root / p).exists() for p in files):
             return
+        missing = {p: size for p, size in files.items() if not (root / p).exists() or (root / p).stat().st_size != size}
+        if self.settings.offline:
+            raise ModelError(f"{', '.join(PurePosixPath(p).name for p in missing)} of {ref.repo} is not on disk, and OFFLINE=1 "
+                             "keeps it from being downloaded")
         parts = {p: root / (p + ".part") for p in missing}
         done = sum(part.stat().st_size for part in parts.values() if part.exists())
         total = sum(missing.values())
@@ -326,6 +344,8 @@ class Resolver:
                 async with client.stream("GET", url, headers={"range": f"bytes={have}-"} if have else {}) as r:
                     if r.status_code in (401, 403):
                         raise ModelError("Hugging Face refused the download: accept the model's terms on its page and set HF_TOKEN")
+                    if r.status_code == 404:
+                        raise ModelError(f"Hugging Face no longer has {part.name.removesuffix('.part')}")
                     r.raise_for_status()
                     if have and r.status_code != 206:  # it starts over from the beginning
                         progress(-have)
@@ -373,7 +393,7 @@ class Resolver:
         quant = self.settings.quantize
         if not script or not (quantizer or quant in UNQUANTIZED):
             raise ModelError("Converting safetensors needs llama.cpp's convert_hf_to_gguf.py and llama-quantize in "
-                             "POLY_CHAT_LLAMA_DIR (the Docker image has both). Or use a GGUF version of the model.")
+                             "CHAT_LLAMA_DIR (the Docker image has both). Or use a GGUF version of the model.")
         out, source = self._converted_dir(folder, name), _fingerprint(folder)
         out.mkdir(parents=True, exist_ok=True)
         for leftover in out.glob("tmp-*"):  # from a conversion that was killed; it can be over 100 GB

@@ -1,4 +1,4 @@
-"""Runtime settings, read from ``POLY_TTS_*`` environment variables."""
+"""Runtime settings, read from ``TTS_*`` environment variables."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 def _env(name: str, default: str) -> str:
-    return os.environ.get(f"POLY_TTS_{name}", default)
+    return os.environ.get(f"TTS_{name}", default)
 
 
 @dataclass
@@ -33,7 +33,7 @@ class Settings:
     auto_transcribe: bool = field(default_factory=lambda: _env("AUTO_TRANSCRIBE", "1").lower() not in ("0", "false", "no", "off"))
     asr_model: str = field(default_factory=lambda: _env("ASR_MODEL", "openai/whisper-large-v3-turbo"))
     # Styled Clone voice conversion: "auto" (Seed-VC, else OpenVoice), "seed-vc" or "openvoice".
-    voice_converter: str = field(default_factory=lambda: _env("VC", "auto"))
+    voice_converter: str = field(default_factory=lambda: _env("VOICE_CONVERTER", "auto"))
     # Source checkouts of the converters (default: <data_dir>/vendor/seed-vc and <data_dir>/vendor/OpenVoice).
     seed_vc_path: str = field(default_factory=lambda: _env("SEED_VC_DIR", ""))
     openvoice_path: str = field(default_factory=lambda: _env("OPENVOICE_DIR", ""))

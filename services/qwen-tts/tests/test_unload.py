@@ -97,3 +97,44 @@ def test_seed_vc_can_load_twice(monkeypatch):
     SeedVCConverter._stub_dac()
     SeedVCConverter._stub_dac()  # the stand-in has no __spec__, which find_spec() rejects
     assert sys.modules["dac.nn.quantize"].VectorQuantize
+
+
+def test_running_out_of_gpu_memory(client, engine, monkeypatch):
+    class OutOfMemoryError(RuntimeError):
+        pass
+
+    def full(*args, **kwargs):
+        raise OutOfMemoryError("CUDA out of memory. Tried to allocate 2.00 GiB")
+
+    freed = []
+    monkeypatch.setattr(engine.backend, "custom_voice", full)
+    monkeypatch.setattr(engine.backend, "free_memory", lambda: freed.append(1))
+    res = client.post("/api/tts/voice", json={"text": "Hello", "voice_id": "aiden"})
+    assert res.status_code == 503 and "ran out of memory" in res.json()["detail"] and freed == [1]
+    assert engine.unload()["unloaded"] == []  # nothing counts as running any more
+
+
+def test_the_status_does_not_touch_the_gpu(monkeypatch):
+    """A process that asks CUDA for the GPU's name takes a few hundred MB of it, and the gateway asks every few seconds."""
+    import types
+
+    from poly_tts.backends.qwen import QwenBackend
+
+    def refuse(*args):
+        raise AssertionError("claims GPU memory")
+
+    cuda = types.SimpleNamespace(is_available=lambda: True, is_initialized=lambda: False, get_device_name=refuse, mem_get_info=refuse)
+    monkeypatch.setitem(sys.modules, "torch", types.SimpleNamespace(cuda=cuda))
+    backend = object.__new__(QwenBackend)
+    backend._models, backend._model_ids = {}, {}
+    assert backend.status()["loaded"] == [] and backend.vram() is None
+
+
+def test_whisper_and_converters_count_as_loaded(client, engine, monkeypatch):
+    assert client.get("/api/info").json()["backend"]["loaded"] == [] and engine._transcriber is None  # asking loads nothing
+    speak(engine)
+    whisper, seed_vc = engine.transcriber, engine.converters["seed-vc"]
+    for helper in (whisper, seed_vc):
+        monkeypatch.setattr(type(helper), "loaded", property(lambda self: self in (whisper, seed_vc)))
+    loaded = client.get("/api/info").json()["backend"]["loaded"]
+    assert loaded[:3] == [MODEL, whisper.name, seed_vc.name]

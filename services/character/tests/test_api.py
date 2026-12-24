@@ -1,4 +1,5 @@
 import io
+import json
 
 from conftest import WAV, answer, part, wav
 from PIL import Image
@@ -114,6 +115,30 @@ def test_another_reply_forgets_what_the_first_one_learned(client, gateway):
     assert client.get(f"/api/characters/{mara}/memories").json() == []
 
 
+def test_the_old_reply_stays_until_there_is_another(client, gateway):
+    mara = client.make()
+    gateway.answers = [answer("Hi Sam", remember=[("The other person is called Sam.", 0)])]
+    client.say(mara, "I'm Sam")
+    texts = lambda chat: [m["text"] for m in chat["messages"]]
+    # It fails.
+    gateway.answers = ['{"thought": "nothing else"}']
+    chat = client.post(f"/api/characters/{mara}/reply", json={"wait": True}).json()
+    assert "no reply in it" in chat["error"] and texts(chat) == ["I'm Sam", "Hi Sam"]
+    # You stop it.
+    gateway.hold = {"qwen-chat"}
+    assert client.post(f"/api/characters/{mara}/reply", json={}).json()["state"] == "thinking"
+    chat = client.post(f"/api/characters/{mara}/stop").json()
+    assert chat["state"] == "idle" and texts(chat) == ["I'm Sam", "Hi Sam"]
+    assert [m["text"] for m in client.get(f"/api/characters/{mara}/memories").json()] == ["The other person is called Sam."]
+    # It works, and the new one is written without knowing the old one.
+    gateway.hold = set()
+    gateway.answers = [answer("Sam? Nice", remember=[("The other person is called Sam.", 0)])]
+    chat = client.post(f"/api/characters/{mara}/reply", json={"wait": True}).json()
+    assert texts(chat) == ["I'm Sam", "Sam? Nice"] and chat["messages"][1]["learned"] == ["The other person is called Sam."]
+    sent = json.dumps(gateway.chats[-1]["messages"])
+    assert "Hi Sam" not in sent and "is called Sam" not in sent
+
+
 def test_memories(client, gateway):
     mara = client.make()
     [own] = client.post(f"/api/characters/{mara}/memories", json={"text": "They met in Lisbon."}).json()
@@ -195,6 +220,7 @@ def test_messages(client):
 
 def test_a_long_conversation_is_summarized(client, gateway):
     mara = client.make()
+    gateway.context = 19_000
     gateway.answers = [answer("x" * 7000) for _ in range(5)]
     for _ in range(5):
         client.say(mara, "y" * 2000)
@@ -202,7 +228,7 @@ def test_a_long_conversation_is_summarized(client, gateway):
     assert client.say(mara, "And now?")["messages"][-1]["text"] == "Fine"
     asked, reply = gateway.chats[-2:]
     assert "response_format" not in asked and "Mara: xxx" in asked["messages"][1]["content"]
-    assert "They talked about x and y." in reply["messages"][0]["content"] and len(reply["messages"]) < 6
+    assert "They talked about x and y." in reply["messages"][0]["content"] and len(reply["messages"]) < 10
     client.say(mara, "Go on")
     assert len(gateway.chats) == 8  # not summarized again
 

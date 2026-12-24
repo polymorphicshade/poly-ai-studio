@@ -1,8 +1,8 @@
-# poly-character
+# Character
 
 This is one of the services of [AI Studio](../../README.md), which has its web UI (the `ui` folder here), starts it with `docker-compose.yml` and passes requests on to it. Paths below are the service's own: AI Studio serves `/api/…` as `http://<host>:8080/api/character/…`, and `http://<host>:8080/docs` documents them all.
 
-Characters to chat with, like people in a chat room. It has no models: [Qwen Chat](../poly-qwen-chat/README.md) writes what they say, and [Qwen TTS](../poly-qwen-tts/README.md) or [Chatterbox](../poly-chatterbox/README.md) speaks it.
+Characters to chat with, like people in a chat room. It has no models: [Qwen Chat](../qwen-chat/README.md) writes what they say, and [Qwen TTS](../qwen-tts/README.md) or [Chatterbox](../chatterbox/README.md) speaks it.
 
 - Each character has a personality, a backstory, a way of talking, a situation, a picture and a first message. Only the name is needed.
 - Characters remember. They note what is worth knowing for good, and you can add, change and delete memories.
@@ -11,7 +11,7 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 - New voice messages play by themselves. The speaker button turns the voice off, which is faster.
 - The microphone button turns speech into text (Whisper).
 - A character can have a chat model of its own.
-- Replies go on when you close the page. You can stop one, or ask for another one.
+- Replies go on when you close the page. You can stop one, or ask for another one: the old reply stays until the new one is there.
 
 ## How a reply is made
 
@@ -29,7 +29,7 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 
 With Qwen TTS, the native speakers follow directions directly. For any other voice file it uses Styled Clone: another voice says the text the way it is meant, and is then given the sound of the file. That takes longer.
 
-**Long conversations.** When a conversation is over about 40,000 characters, the oldest part is replaced with a summary for the model. You still see all of it.
+**Long conversations.** When a conversation takes more than about 24,000 tokens, or more than fits in Qwen Chat's context (`CHAT_CONTEXT`), the oldest part is replaced with a summary for the model. The character's thoughts and directions count too. You still see all of it.
 
 ## Speed
 
@@ -62,7 +62,7 @@ Characters, conversations, memories and pictures are in `CONFIG_DIR/character`, 
 
 ```bash
 uv run pytest                 # with stand-ins for the other services
-GATEWAY_URL=http://127.0.0.1:8080 uv run poly-character serve --port 8103
+GATEWAY_URL=http://127.0.0.1:8080 uv run character serve --port 8103
 ```
 
 Layout: `src/poly_character/` contains `mind.py` (what the chat model is told and what is made of its answer), `speech.py` (parts to speech requests), `rooms.py` (replies in the making), `studio.py` (the other services), `store.py` (SQLite) and `app.py` (FastAPI).

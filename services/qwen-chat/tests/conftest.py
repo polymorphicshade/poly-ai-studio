@@ -39,7 +39,7 @@ def read_events(response):
 
 @pytest.fixture()
 def settings(tmp_path, monkeypatch):
-    monkeypatch.setenv("POLY_CHAT_MOCK_DELAY", "0.001")
+    monkeypatch.setenv("CHAT_MOCK_DELAY", "0.001")
     return Settings(engine="mock", data_dir=tmp_path / "data", cache_dir=tmp_path / "cache", models_dir=tmp_path / "models")
 
 

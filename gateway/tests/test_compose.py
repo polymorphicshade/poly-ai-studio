@@ -72,7 +72,7 @@ def test_settings_reach_their_service():
         folder = context(name) if name != "gateway" else ROOT / "gateway" / "src"
         code = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in [*folder.rglob("*.py")] if ".venv" not in p.parts) + dockerfile(name)
         for variable in service.get("environment", {}):
-            short = re.sub(r"^POLY_(CHATTERBOX|TTS)_", "", variable)  # these read theirs with a prefix
+            short = re.sub(r"^(CHATTERBOX|TTS)_", "", variable)  # these read theirs with a prefix
             assert short in code or variable in {"HF_TOKEN", "HF_HUB_OFFLINE"}, f"{name}: {variable}"
 
 
@@ -102,10 +102,12 @@ def test_containers(name):
 
 
 def test_nothing_visible_carries_the_internal_name():
-    """"poly" is only for folders and internals, never for what people see."""
-    visible = [ROOT / ".env.example", ROOT / "web" / "index.html", *(SERVICES.glob("*/service.json")),
+    """"poly" is only in the names of Python modules, never in what people see or set."""
+    visible = [ROOT / ".env.example", ROOT / "docker-compose.yml", ROOT / "web" / "index.html", *(SERVICES.glob("*/service.json")),
                *(p for folder in (ROOT / "web", *SERVICES.glob("*/ui")) for p in folder.rglob("*.ts*"))]
     for path in visible:
         for line in path.read_text(encoding="utf-8").splitlines():
-            # Imports name folders. A polygon is a polygon.
-            assert not re.search(r"\bpoly\b|poly[-_ ](?!gon)", re.sub(r"@services/poly-[\w-]+|services/poly-[\w-]+", "", line), re.I), f"{path}: {line}"
+            # A polygon is a polygon.
+            assert not re.search(r"\bpoly\b|poly[-_ ](?!gon)", line, re.I), f"{path}: {line}"
+    for path in (*SERVICES.glob("*/Dockerfile"), *SERVICES.glob("*/pyproject.toml"), *SERVICES.glob("*/README.md"), *SERVICES.glob("*/src/*/config.py")):
+        assert not re.search(r"\bpoly-|\bPOLY_", path.read_text(encoding="utf-8")), path

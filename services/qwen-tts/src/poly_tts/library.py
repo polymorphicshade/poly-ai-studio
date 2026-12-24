@@ -22,6 +22,11 @@ def _slug(name: str) -> str:
     return s[:40] or "voice"
 
 
+def _key(some_id: str) -> str:
+    """An ID as it is on disk. Only what can't be one is turned into one: that also keeps paths inside the folder."""
+    return some_id if re.fullmatch(r"[a-z0-9_]+", some_id) else _slug(some_id)
+
+
 class VoiceLibrary:
     def __init__(self, voices_dir: Path):
         self.dir = Path(voices_dir)
@@ -59,14 +64,14 @@ class VoiceLibrary:
         voice = get_builtin_voice(voice_id)
         if voice:
             return voice
-        meta = self._meta(_slug(voice_id)) if voice_id else None
+        meta = self._meta(_key(voice_id)) if voice_id else None
         if meta:
             return self._voice_from_meta(meta)
-        raise LookupError(f"Unknown voice {voice_id!r}. List voices with `poly-tts voices list` or GET /api/voices.")
+        raise LookupError(f"Unknown voice {voice_id!r}. List voices with `qwen-tts voices list` or GET /api/voices.")
 
     def reference(self, voice_id: str) -> tuple[Audio, Optional[str]]:
         """Reference audio and transcript of a cloned voice."""
-        meta = self._meta(_slug(voice_id))
+        meta = self._meta(_key(voice_id))
         if not meta:
             raise LookupError(f"{voice_id!r} is not a saved cloned voice.")
         return load_audio(self.dir / meta["id"] / "reference.wav"), meta.get("ref_text") or None
@@ -94,7 +99,7 @@ class VoiceLibrary:
     def set_ref_text(self, voice_id: str, ref_text: str) -> None:
         """Store a transcript for a saved voice (e.g. one produced by auto-transcription)."""
         with self._lock:
-            meta = self._meta(_slug(voice_id))
+            meta = self._meta(_key(voice_id))
             if not meta:
                 raise LookupError(f"{voice_id!r} is not a saved cloned voice.")
             meta["ref_text"] = ref_text
@@ -103,7 +108,7 @@ class VoiceLibrary:
     def remove(self, voice_id: str) -> None:
         if get_builtin_voice(voice_id):
             raise ValueError("Built-in voices cannot be removed.")
-        folder = self.dir / _slug(voice_id)
+        folder = self.dir / _key(voice_id)
         if not (folder / "meta.json").is_file():
             raise LookupError(f"Unknown cloned voice {voice_id!r}.")
         shutil.rmtree(folder)

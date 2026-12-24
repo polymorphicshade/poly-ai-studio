@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { getJson, message as reason, request, send } from "@/lib/api"
 import { useLatest, useVisible } from "@/lib/hooks"
@@ -21,6 +21,7 @@ export function useChats() {
   const [jump, setJump] = useState<number | null>(null)
   const visible = useVisible()
   const latest = useLatest({ query, openId, live })
+  const waiting = useRef(new Map<string, AbortController>()) // the requests that have no answer yet
 
   const refreshList = useCallback(async () => {
     const { query } = latest.current
@@ -65,7 +66,7 @@ export function useChats() {
 
   /** Shows a reply as it arrives. ``accepted`` runs once the server has taken the message. */
   const receive = useCallback(
-    async (id: string, ask: () => Promise<Response>, accepted?: () => void) => {
+    async (id: string, ask: (signal: AbortSignal) => Promise<Response>, accepted?: () => void) => {
       let now: Live = { message: null, status: "" }
       let timer: ReturnType<typeof setTimeout> | undefined
       const show = () => {
@@ -79,12 +80,17 @@ export function useChats() {
         setLive(({ [id]: _, ...rest }) => rest)
       }
       show()
+      const control = new AbortController()
+      waiting.current.set(id, control)
       let response: Response
       try {
-        response = await ask()
+        response = await ask(control.signal)
       } catch (e) {
         forget()
+        if (control.signal.aborted) return
         throw e
+      } finally {
+        waiting.current.delete(id)
       }
       accepted?.()
       if (response.status === 204) {
@@ -110,7 +116,7 @@ export function useChats() {
       if (now.message?.status === "running") {
         await new Promise((r) => setTimeout(r, 2000))
         try {
-          return await receive(id, () => request(`${API}/chats/${id}/stream`))
+          return await receive(id, (signal) => request(`${API}/chats/${id}/stream`, { signal }))
         } catch (e) {
           toast.error(`The connection was lost. Reload the page to see the rest of the reply. (${reason(e)})`)
         }
@@ -128,7 +134,7 @@ export function useChats() {
       (opened) => {
         if (left) return
         setChat(opened)
-        if (opened.running && !latest.current.live[openId]) receive(openId, () => request(`${API}/chats/${openId}/stream`)).catch((e) => toast.error(reason(e)))
+        if (opened.running && !latest.current.live[openId]) receive(openId, (signal) => request(`${API}/chats/${openId}/stream`, { signal })).catch((e) => toast.error(reason(e)))
       },
       (e) => {
         if (left) return
@@ -140,6 +146,18 @@ export function useChats() {
       left = true
     }
   }, [openId, go, latest, receive])
+
+  /** Stops the reply of a chat. A message that still waits for its turn on the GPU is taken back. */
+  const stop = useCallback(
+    async (id: string) => {
+      const control = waiting.current.get(id)
+      control?.abort()
+      // Also then: the server may have taken the message just now.
+      const { stopped } = await send<{ stopped: Message | null }>("POST", `${API}/chats/${id}/stop`)
+      if (control && stopped) await reload(id)
+    },
+    [reload],
+  )
 
   const showVersion = useCallback(
     async (messageId: number) => {
@@ -154,7 +172,7 @@ export function useChats() {
   const current = chat?.id === openId ? chat : null
   const reply = openId ? live[openId] : undefined
   return {
-    query, setQuery, chats, refreshList, openId, go, live, jump, setJump, receive, reload, showVersion,
+    query, setQuery, chats, refreshList, openId, go, live, jump, setJump, receive, stop, reload, showVersion,
     /** The open chat with the reply being written in it; null for a new one, or while it loads. */
     chat: current && reply?.message ? { ...current, messages: current.messages.map((m) => (m.id === reply.message!.id ? reply.message! : m)) } : current,
     reply,

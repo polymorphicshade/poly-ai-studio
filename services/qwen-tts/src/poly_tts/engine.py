@@ -96,7 +96,7 @@ class Engine:
             raise ValueError("A voice description is required for voice design.")
         base = join_instructions(description, controls.to_instruct() if controls else None)
         return self._run("voice_design", text, language, None, lambda lang, segs, warn: self._design(
-            segs, lang, base, params or GenerationParams()), instruct=base)
+            segs, lang, base, params or GenerationParams()), instruct=base, params=params)
 
     @uses_models
     def control(self, text: str, language: str = "Auto", voice_id: Optional[str] = None,
@@ -109,10 +109,10 @@ class Engine:
         if voice_description:
             base = join_instructions(voice_description, extra)
             return self._run("control", text, language, None, lambda lang, segs, warn: self._design(
-                segs, lang, base, params or GenerationParams()), instruct=base)
+                segs, lang, base, params or GenerationParams()), instruct=base, params=params)
         voice = self.library.get(voice_id)
         return self._run("control", text, language, voice.id, lambda lang, segs, warn: self._with_voice(
-            voice, segs, lang, extra, params or GenerationParams(), warn), instruct=extra or None)
+            voice, segs, lang, extra, params or GenerationParams(), warn), instruct=extra or None, params=params)
 
     @uses_models
     def clone(self, text: str, ref_audio: Audio, ref_text: Optional[str] = None, language: str = "Auto",
@@ -127,7 +127,7 @@ class Engine:
             nonlocal auto_text
             prompt, auto_text = self._adhoc_prompt(ref_audio, ref_text, x_vector_only, warn, lang)
             return self._clone(segs, lang, prompt, params or GenerationParams(), warn)
-        result = self._run("clone", text, language, None, synth)
+        result = self._run("clone", text, language, None, synth, params=params)
         result.ref_text_auto = auto_text
         return result
 
@@ -159,7 +159,7 @@ class Engine:
                 prompt, auto_text = self._adhoc_prompt(ref_audio, ref_text, x_vector_only, warn, source)
                 return self._clone(segs, lang, prompt, p, warn)
 
-        result = self._run("cross_lingual", text, target, voice_id and voice_id.lower(), synth)
+        result = self._run("cross_lingual", text, target, voice_id and voice_id.lower(), synth, params=params)
         result.ref_text_auto = auto_text
         if source and source == target:
             result.warnings.append(f"Source and target language are both {target}; this is a same-language clone.")
@@ -171,7 +171,7 @@ class Engine:
         """1.5 — speak with a voice from the library."""
         voice = self.library.get(voice_id)
         return self._run("voice", text, language, voice.id, lambda lang, segs, warn: self._with_voice(
-            voice, segs, lang, "", params or GenerationParams(), warn))
+            voice, segs, lang, "", params or GenerationParams(), warn), params=params)
 
     @uses_models
     def style(self, text: str, voice_id: str, instruct: str, language: str = "Auto",
@@ -181,7 +181,7 @@ class Engine:
             raise ValueError("A style instruction is required.")
         voice = self.library.get(voice_id)
         return self._run("style", text, language, voice.id, lambda lang, segs, warn: self._with_voice(
-            voice, segs, lang, instruct, params or GenerationParams(), warn), instruct=instruct.strip())
+            voice, segs, lang, instruct, params or GenerationParams(), warn), instruct=instruct.strip(), params=params)
 
     @uses_models
     def styled_clone(self, text: str, language: str = "Auto", ref_audio: Optional[Audio] = None,
@@ -232,8 +232,8 @@ class Engine:
             return (A.peak_normalize(wav) if wav.size and np.max(np.abs(wav)) > 0.99 else wav), sr
 
         result = self._run("styled_clone", text, language, target.id if target else None, synth,
-                           instruct=extra if performer else join_instructions(description, extra))
-        result.details = {"performer": performer_label, "converter": vc.name}
+                           instruct=extra if performer else join_instructions(description, extra), params=params)
+        result.details |= {"performer": performer_label, "converter": vc.name}
         return result
 
     # ================================================================ library management
@@ -276,8 +276,13 @@ class Engine:
         with self._prompt_lock:
             self._prompts.pop(f"voice:{voice_id.lower()}", None)
 
+    def _helpers(self) -> list[Any]:
+        """The models next to Qwen3-TTS itself, as far as they were ever used: Whisper and the voice converters."""
+        return [h for h in (self._transcriber, *(self._converters or {}).values()) if h is not None]
+
     def info(self) -> dict[str, Any]:
-        return self.backend.status()
+        status = self.backend.status()
+        return {**status, "loaded": [*status.get("loaded", []), *(h.name for h in self._helpers() if h.loaded)]}
 
     def unload(self, wait: bool = False) -> dict[str, Any]:
         """Free every loaded model and its VRAM, e.g. for another app on the same GPU.
@@ -285,8 +290,7 @@ class Engine:
         While requests are running: ``wait`` for them, or raise ``BusyError``.
         """
         with self.activity.idle(wait):
-            helpers = [self._transcriber, *(self._converters or {}).values()]
-            unloaded = [h.name for h in helpers if h is not None and h.unload()]
+            unloaded = [h.name for h in self._helpers() if h.unload()]
             with self._prompt_lock:
                 self._prompts.clear()  # voice-clone prompts are GPU tensors
             # Last, because it also empties the CUDA cache that the models above leave behind.
@@ -295,6 +299,7 @@ class Engine:
     def transcription_info(self) -> dict[str, Any]:
         return {"auto_transcribe": self.settings.auto_transcribe,
                 "model": "mock" if self.settings.backend == "mock" else self.settings.asr_model}
+
     def voice_conversion_info(self) -> dict[str, Any]:
         converters = {}
         for name in CONVERTERS:
@@ -312,7 +317,7 @@ class Engine:
 
     def _run(self, mode: str, text: str, language: str, voice_id: Optional[str],
              synth: Callable[[str, list[Segment], list[str]], tuple[np.ndarray, int]],
-             instruct: Optional[str] = None) -> SynthesisResult:
+             instruct: Optional[str] = None, params: Optional[GenerationParams] = None) -> SynthesisResult:
         if not text or not text.strip():
             raise ValueError("Text is required.")
         lang = normalize_language(language)
@@ -323,6 +328,7 @@ class Engine:
         return SynthesisResult(
             audio=wav, sample_rate=sr, mode=mode, language=lang, voice_id=voice_id, instruct=instruct or None,
             segments=sum(1 for s in segments if s.text), elapsed=time.perf_counter() - t0, warnings=warnings,
+            details={"seed": params.seed} if params and params.seed is not None else {},
         )
 
     @staticmethod

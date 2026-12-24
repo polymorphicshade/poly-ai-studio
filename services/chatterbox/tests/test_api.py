@@ -143,6 +143,19 @@ def test_prompts_crud(client):
     assert client.get("/api/prompts/dramatic_intro").status_code == 404
 
 
+def test_prompts_with_similar_names_are_kept_apart(client):
+    names = ["Intro", "Intro!", "こんにちは", "さようなら", "A" * 45 + " one", "A" * 45 + " two"]
+    ids = [client.post("/api/prompts", json={"name": n, "text": f"text of {n}"}).json()["id"] for n in names]
+    assert len(set(ids)) == len(names)
+    assert {p["name"]: p["text"] for p in client.get("/api/prompts").json()} == {n: f"text of {n}" for n in names}
+    for name, prompt_id in zip(names, ids):  # each can be found, replaced and removed on its own
+        assert client.get(f"/api/prompts/{prompt_id}").json()["name"] == name
+        res = client.post("/api/prompts", json={"name": name.lower(), "text": "new"})
+        assert res.status_code == 200 and res.json()["id"] == prompt_id
+    assert client.delete(f"/api/prompts/{ids[5]}").status_code == 204
+    assert ids[4] in [p["id"] for p in client.get("/api/prompts").json()]
+
+
 def test_prompts_validation(client):
     ok = {"name": "x", "text": "hi"}
     assert client.post("/api/prompts", json={**ok, "mode": "bogus"}).status_code == 422

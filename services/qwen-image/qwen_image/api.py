@@ -152,7 +152,7 @@ def create_app(engine: Engine | None = None, output_dir: str | Path = "outputs")
 
     @app.get("/api/health")
     def health():
-        return {"ok": True, "version": __version__, "loaded": engine.variant.name if engine.variant else None}
+        return {"ok": True, "version": __version__, "loaded": engine.loaded}
 
     @app.get("/api/models")
     async def models():
@@ -265,21 +265,38 @@ def create_app(engine: Engine | None = None, output_dir: str | Path = "outputs")
 
     # ------------------------------------------------------------------ auto selection
 
+    seg_f = dict(
+        image=File(None, description="Image to select in (or pass image_id)"),
+        image_id=Form(None, description="Reuse an image sent before (the X-Image-Id response header) instead of uploading it again"),
+        points=Form("[]", description="JSON [[x, y], ...] in image pixels"),
+        labels=Form(None, description="JSON [1, 0, ...]: 1 = part of the object, 0 = not part of it (default: all 1)"),
+        tolerance=Form(32, description="color: maximum per-channel difference from the clicked pixel"),
+        output=Form("mask", description="'mask' (white on black) or 'alpha' (white on transparent)"),
+    )
+
     @app.post("/api/segment", summary="Auto-select: the mask of the object at a clicked point")
     async def segment(
-        image: UploadFile | None = File(None, description="Image to select in (or pass image_id)"),
-        image_id: str | None = Form(None, description="Reuse an image sent before (the X-Image-Id response header) instead of uploading it again"),
-        points: str = Form("[]", description="JSON [[x, y], ...] in image pixels"),
-        labels: str | None = Form(None, description="JSON [1, 0, ...]: 1 = part of the object, 0 = not part of it (default: all 1)"),
+        image: UploadFile | None = seg_f["image"], image_id: str | None = seg_f["image_id"],
+        points: str = seg_f["points"], labels: str | None = seg_f["labels"],
         box: str | None = Form(None, description="JSON [x0, y0, x1, y1]: optional box around the object"),
         method: str = Form("ai", description="'ai' (SAM 2.1: understands objects) or 'color' (magic wand: similar colours)"),
-        tolerance: int = Form(32, description="color: maximum per-channel difference from the clicked pixel"),
-        output: str = Form("mask", description="'mask' (white on black) or 'alpha' (white on transparent)"),
+        tolerance: int = seg_f["tolerance"], output: str = seg_f["output"],
     ):
         from .segment import METHODS
 
         if method not in METHODS:
             raise HTTPException(400, f"method must be one of {', '.join(METHODS)}")
+        return await find_segment(image, image_id, points, labels, box, method, tolerance, output)
+
+    @app.post("/api/segment/color", summary="Auto-select by colour: /api/segment with method=color, which needs no turn on the GPU")
+    async def segment_color(
+        image: UploadFile | None = seg_f["image"], image_id: str | None = seg_f["image_id"],
+        points: str = seg_f["points"], labels: str | None = seg_f["labels"],
+        tolerance: int = seg_f["tolerance"], output: str = seg_f["output"],
+    ):
+        return await find_segment(image, image_id, points, labels, None, "color", tolerance, output)
+
+    async def find_segment(image, image_id, points, labels, box, method, tolerance, output) -> Response:
         if output not in ("mask", "alpha"):
             raise HTTPException(400, "output must be 'mask' or 'alpha'")
         if image is not None and image.filename:
@@ -548,6 +565,30 @@ def create_app(engine: Engine | None = None, output_dir: str | Path = "outputs")
         job = jobs.submit(
             "isolate", params,
             lambda hooks: engine.isolate(img, m, description, method, crop, keep_canvas, clip, restore_pixels, opts, hooks, v),
+        )
+        return await respond(job, wait)
+
+    @app.post("/api/isolate/mask", status_code=202, summary="Cut out exactly what is selected: /api/isolate with method=mask, which needs no turn on the GPU")
+    async def isolate_mask(
+        image: UploadFile = File(...),
+        mask: UploadFile | None = File(None, description="Selection mask (white/opaque = selected)"),
+        selection: str | None = Form(None, description='JSON: {"polygons": [[[x,y],...]], "boxes": [[x0,y0,x1,y1]]}. Not "points": finding what is there takes a model'),
+        keep_canvas: bool = Form(False, description="Return a full-size canvas instead of a trimmed cutout"),
+        wait: bool = f["wait"],
+    ):
+        img = _read_image(image, "image")
+        try:
+            by_model = bool(selection) and bool(sel.parse_selection_json(selection)["points"])
+        except ValueError as e:
+            raise HTTPException(400, f"Invalid selection: {e}") from e
+        if by_model:
+            raise HTTPException(400, "Points need the auto-select model: use /api/isolate")
+        m = await selection_mask(img, mask, selection)
+        if sel.is_empty(m):
+            raise HTTPException(400, "isolate needs a selection: upload 'mask' or pass 'selection'")
+        job = jobs.submit(
+            "isolate", {"method": "mask", "keep_canvas": keep_canvas},
+            lambda hooks: engine.isolate(img, m, method="mask", keep_canvas=keep_canvas, hooks=hooks),
         )
         return await respond(job, wait)
 

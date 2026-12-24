@@ -15,5 +15,5 @@
   "routes": {
     "/api/qwen-image": "/api"
   },
-  "light": "/api/(unload|(.+/)?download|controlnet/pose/render)"
+  "light": "/api/(unload|(.+/)?download|controlnet/pose/render|isolate/mask|segment/color)"
 }

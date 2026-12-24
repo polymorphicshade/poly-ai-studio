@@ -58,16 +58,17 @@ services:
   # ------------------------------------------------------------------------------------------------------------ chat
   qwen-chat:
     <<: *service
-    build: ./services/poly-qwen-chat
+    build: ./services/qwen-chat
     image: ai-studio-qwen-chat
     environment:
-      POLY_CHAT_MODEL: ${CHAT_MODEL:-unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS}
-      POLY_CHAT_CONTEXT: ${CHAT_CONTEXT:-65536}
-      POLY_CHAT_QUANTIZE: ${CHAT_QUANTIZE:-Q4_K_M}
-      POLY_CHAT_SEARXNG_URL: ${CHAT_SEARXNG_URL:-}
-      POLY_CHAT_ENGINE_ARGS: ${CHAT_ENGINE_ARGS:-}
-      POLY_CHAT_SERVE_ARGS: ${CHAT_SERVE_ARGS:-}
+      CHAT_MODEL: ${CHAT_MODEL:-unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS}
+      CHAT_CONTEXT: ${CHAT_CONTEXT:-65536}
+      CHAT_QUANTIZE: ${CHAT_QUANTIZE:-Q4_K_M}
+      CHAT_SEARXNG_URL: ${CHAT_SEARXNG_URL:-}
+      CHAT_ENGINE_ARGS: ${CHAT_ENGINE_ARGS:-}
+      CHAT_SERVE_ARGS: ${CHAT_SERVE_ARGS:-}
       HF_TOKEN: ${HF_TOKEN:-}
+      HF_HUB_OFFLINE: ${OFFLINE:-0}
     extra_hosts:
       - host.docker.internal:host-gateway   # so CHAT_SEARXNG_URL can name this machine
     volumes:
@@ -78,7 +79,7 @@ services:
   # Has no models: the text comes from qwen-chat, the voices from qwen-tts or chatterbox.
   character:
     <<: *container
-    build: ./services/poly-character
+    build: ./services/character
     image: ai-studio-character
     environment:
       GATEWAY_URL: http://gateway:8090   # where the other services are
@@ -89,13 +90,13 @@ services:
   # ----------------------------------------------------------------------------------------------------------- audio
   chatterbox:
     <<: *service
-    build: ./services/poly-chatterbox
+    build: ./services/chatterbox
     image: ai-studio-chatterbox
     environment:
-      POLY_CHATTERBOX_MAX_LOADED_MODELS: ${CHATTERBOX_MAX_LOADED_MODELS:-3}
-      POLY_CHATTERBOX_MULTILINGUAL_VERSION: ${CHATTERBOX_MULTILINGUAL_VERSION:-v3}
-      POLY_CHATTERBOX_MAX_CHUNK_CHARS: ${CHATTERBOX_MAX_CHUNK_CHARS:-300}
-      POLY_CHATTERBOX_SERVE_ARGS: ${CHATTERBOX_SERVE_ARGS:-}
+      CHATTERBOX_MAX_LOADED_MODELS: ${CHATTERBOX_MAX_LOADED_MODELS:-3}
+      CHATTERBOX_MULTILINGUAL_VERSION: ${CHATTERBOX_MULTILINGUAL_VERSION:-v3}
+      CHATTERBOX_MAX_CHUNK_CHARS: ${CHATTERBOX_MAX_CHUNK_CHARS:-300}
+      CHATTERBOX_SERVE_ARGS: ${CHATTERBOX_SERVE_ARGS:-}
       HF_TOKEN: ${HF_TOKEN:-}
       HF_HUB_OFFLINE: ${OFFLINE:-0}
     volumes:
@@ -105,13 +106,13 @@ services:
 
   qwen-tts:
     <<: *service
-    build: ./services/poly-qwen-tts
+    build: ./services/qwen-tts
     image: ai-studio-qwen-tts
     environment:
-      POLY_TTS_MAX_LOADED_MODELS: ${TTS_MAX_LOADED_MODELS:-3}
-      POLY_TTS_AUTO_TRANSCRIBE: ${TTS_AUTO_TRANSCRIBE:-1}
-      POLY_TTS_VC: ${TTS_VOICE_CONVERTER:-auto}
-      POLY_TTS_SERVE_ARGS: ${TTS_SERVE_ARGS:-}
+      TTS_MAX_LOADED_MODELS: ${TTS_MAX_LOADED_MODELS:-3}
+      TTS_AUTO_TRANSCRIBE: ${TTS_AUTO_TRANSCRIBE:-1}
+      TTS_VOICE_CONVERTER: ${TTS_VOICE_CONVERTER:-auto}
+      TTS_SERVE_ARGS: ${TTS_SERVE_ARGS:-}
       HF_TOKEN: ${HF_TOKEN:-}
       HF_HUB_OFFLINE: ${OFFLINE:-0}
     volumes:
@@ -121,7 +122,7 @@ services:
   # ----------------------------------------------------------------------------------------------------------- image
   qwen-image:
     <<: *service
-    build: ./services/poly-qwen-image
+    build: ./services/qwen-image
     image: ai-studio-qwen-image
     environment:
       QWEN_IMAGE_VARIANT: ${IMAGE_VARIANT:-gguf-q4_k_m}
@@ -135,7 +136,7 @@ services:
 
   stable-diffusion:
     <<: *service
-    build: ./services/poly-stable-diffusion-webui
+    build: ./services/stable-diffusion-webui
     image: ai-studio-stable-diffusion
     environment:
       COMMANDLINE_ARGS: --skip-load-model-at-start ${SD_ARGS---xformers}
@@ -152,7 +153,7 @@ services:
   framepack:
     <<: *service
     build:
-      context: ./services/poly-framepack-studio
+      context: ./services/framepack-studio
       args:
         ATTENTION: ${FRAMEPACK_ATTENTION:-flash}
         TORCH_CUDA_ARCH_LIST: ${FRAMEPACK_CUDA_ARCHS:-8.6}

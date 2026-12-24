@@ -30,7 +30,7 @@ class QwenBackend(Backend):
         except ImportError as e:
             raise BackendError(
                 "The Qwen backend needs the 'qwen' extra: `uv sync --extra qwen` "
-                "(or `pip install poly-qwen-tts[qwen]`). Use --backend mock to try the app without it."
+                "(or `pip install .[qwen]`). Use --backend mock to try the app without it."
             ) from e
         self.settings = settings
         self._models: OrderedDict[str, Any] = OrderedDict()
@@ -98,6 +98,10 @@ class QwenBackend(Backend):
             return None
         free, total = torch.cuda.mem_get_info()
         return {"free_gb": round(free / 1024**3, 2), "total_gb": round(total / 1024**3, 2)}
+
+    def free_memory(self) -> None:
+        with self._lock:
+            self._free_memory()
 
     @staticmethod
     def _free_memory() -> None:
@@ -176,6 +180,6 @@ class QwenBackend(Backend):
             "loaded": list(self._models),
             "cuda": torch.cuda.is_available(),
         }
-        if torch.cuda.is_available():
+        if torch.cuda.is_initialized():  # see vram()
             info["gpu"] = torch.cuda.get_device_name(0)
         return info

@@ -17,5 +17,5 @@ class Settings:
         def get(name: str, default: object) -> str:
             return (env.get(name) or "").strip() or str(default)
 
-        return cls(get("GATEWAY_URL", cls.gateway_url).rstrip("/"), Path(get("POLY_CHARACTER_DATA_DIR", cls.data_dir)),
-                   Path(get("POLY_CHARACTER_OUTPUTS_DIR", cls.outputs_dir)))
+        return cls(get("GATEWAY_URL", cls.gateway_url).rstrip("/"), Path(get("CHARACTER_DATA_DIR", cls.data_dir)),
+                   Path(get("CHARACTER_OUTPUTS_DIR", cls.outputs_dir)))

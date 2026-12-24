@@ -257,6 +257,41 @@
     }
    }
   },
+  "/api/segment/color": {
+   "post": {
+    "summary": "Auto-select by colour: /api/segment with method=color, which needs no turn on the GPU",
+    "operationId": "segment_color_api_segment_color_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_segment_color_api_segment_color_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/segment/download": {
    "post": {
     "summary": "Download the auto-select (SAM 2.1) weights",
@@ -581,6 +616,42 @@
       "multipart/form-data": {
        "schema": {
         "$ref": "#/components/schemas/Body_isolate_api_isolate_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/isolate/mask": {
+   "post": {
+    "summary": "Cut out exactly what is selected: /api/isolate with method=mask, which needs no turn on the GPU",
+    "operationId": "isolate_mask_api_isolate_mask_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_isolate_mask_api_isolate_mask_post"
        }
       }
      },
@@ -2492,6 +2563,57 @@
     ],
     "title": "Body_isolate_api_isolate_post"
    },
+   "Body_isolate_mask_api_isolate_mask_post": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image"
+     },
+     "mask": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mask",
+      "description": "Selection mask (white/opaque = selected)"
+     },
+     "selection": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Selection",
+      "description": "JSON: {\"polygons\": [[[x,y],...]], \"boxes\": [[x0,y0,x1,y1]]}. Not \"points\": finding what is there takes a model"
+     },
+     "keep_canvas": {
+      "type": "boolean",
+      "title": "Keep Canvas",
+      "description": "Return a full-size canvas instead of a trimmed cutout",
+      "default": false
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Block until the job finishes",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "image"
+    ],
+    "title": "Body_isolate_mask_api_isolate_mask_post"
+   },
    "Body_load_model_api_models_load_post": {
     "properties": {
      "variant": {
@@ -2588,6 +2710,67 @@
     },
     "type": "object",
     "title": "Body_segment_api_segment_post"
+   },
+   "Body_segment_color_api_segment_color_post": {
+    "properties": {
+     "image": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image",
+      "description": "Image to select in (or pass image_id)"
+     },
+     "image_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image Id",
+      "description": "Reuse an image sent before (the X-Image-Id response header) instead of uploading it again"
+     },
+     "points": {
+      "type": "string",
+      "title": "Points",
+      "description": "JSON [[x, y], ...] in image pixels",
+      "default": "[]"
+     },
+     "labels": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Labels",
+      "description": "JSON [1, 0, ...]: 1 = part of the object, 0 = not part of it (default: all 1)"
+     },
+     "tolerance": {
+      "type": "integer",
+      "title": "Tolerance",
+      "description": "color: maximum per-channel difference from the clicked pixel",
+      "default": 32
+     },
+     "output": {
+      "type": "string",
+      "title": "Output",
+      "description": "'mask' (white on black) or 'alpha' (white on transparent)",
+      "default": "mask"
+     }
+    },
+    "type": "object",
+    "title": "Body_segment_color_api_segment_color_post"
    },
    "Body_segment_download_api_segment_download_post": {
     "properties": {

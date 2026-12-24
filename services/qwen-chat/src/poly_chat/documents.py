@@ -45,7 +45,7 @@ def estimate_tokens(text: str) -> int:
 def _check_size(tokens: int, limit: int) -> None:
     if tokens > limit:
         raise DocumentError(f"This document is too long: about {tokens:,} tokens, and a chat can take {limit:,} at once. "
-                            "Attach a part of it, or raise POLY_CHAT_CONTEXT.")
+                            "Attach a part of it, or raise CHAT_CONTEXT.")
 
 
 # ---------------------------------------------------------------------------- text

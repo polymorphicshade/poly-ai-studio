@@ -39,6 +39,7 @@ class Gateway(httpx.AsyncBaseTransport):
         self.chats, self.speech, self.transcribed = [], [], []
         self.down = set()
         self.loaded = {"qwen-tts": [], "chatterbox": []}
+        self.context = 65536
         self.hold = set()           # services that don't answer until they are taken out
 
     async def handle_async_request(self, request):
@@ -51,6 +52,8 @@ class Gateway(httpx.AsyncBaseTransport):
         if path == "/api/status":
             rows = [{"id": i, "state": "offline" if i in self.down else "online", "loaded": n} for i, n in self.loaded.items()]
             return httpx.Response(200, json={"services": rows})
+        if path == "/api/qwen-chat/health":
+            return httpx.Response(200, json={"ok": True, "context": self.context})
         if path == "/v1/chat/completions":
             self.chats.append(json.loads(body))
             text = self.answers.pop(0) if self.answers else answer(f"Reply {len(self.chats)}")

@@ -1,4 +1,4 @@
-"""Runtime settings, read from ``POLY_CHATTERBOX_*`` environment variables."""
+"""Runtime settings, read from ``CHATTERBOX_*`` environment variables."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 
 def _env(name: str, default: str) -> str:
-    return os.environ.get(f"POLY_CHATTERBOX_{name}", default)
+    return os.environ.get(f"CHATTERBOX_{name}", default)
 
 
 @dataclass

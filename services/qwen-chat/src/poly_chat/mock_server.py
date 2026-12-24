@@ -14,7 +14,7 @@ import re
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-DELAY = float(os.environ.get("POLY_CHAT_MOCK_DELAY") or 0.02)  # seconds per word
+DELAY = float(os.environ.get("CHAT_MOCK_DELAY") or 0.02)  # seconds per word
 
 
 def text_of(message: dict) -> str:

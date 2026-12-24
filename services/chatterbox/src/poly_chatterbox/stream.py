@@ -1,6 +1,6 @@
 """Live voice conversion: speak into a microphone and hear (or stream) the converted voice.
 
-``poly-chatterbox stream`` runs on the machine that has the audio devices (your PC). It listens to the
+``chatterbox stream`` runs on the machine that has the audio devices (your PC). It listens to the
 mic, cuts your speech into phrases at the pauses, converts each phrase with Chatterbox voice
 conversion (in-process, or on a ``--server``) and plays the result to an output device, typically a
 virtual audio cable that Discord or another app uses as its microphone.

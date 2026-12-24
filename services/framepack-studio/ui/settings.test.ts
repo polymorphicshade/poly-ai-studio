@@ -20,6 +20,10 @@ test("a sequence and a plot come back as they were made", () => {
   const plot = fromState(DEFAULTS, { generation_type: "F1", settings: { plot: { x: { axis: "steps", values: [10, 20] }, y: { axis: "prompt_add", values: ["big, red", "blue"] } } } })
   expect(plot).toMatchObject({ mode: "plot", model: "f1", axes: [{ axis: "steps", values: "10, 20" }, { axis: "prompt_add", values: "big, red\nblue" }] })
 })
+test("a batch comes back as a batch", () => {
+  const batch = fromState(DEFAULTS, { generation_type: "F1", settings: { prompt: "x", batch: true, random_seeds: true } })
+  expect(batch).toMatchObject({ mode: "batch", model: "f1", random_seeds: true })
+})
 test("the settings of a file without a type leave the mode alone", () => {
   expect(fromState({ ...DEFAULTS, mode: "batch" }, { generation_type: null, settings: { prompt: "x" } }).mode).toBeUndefined()
 })

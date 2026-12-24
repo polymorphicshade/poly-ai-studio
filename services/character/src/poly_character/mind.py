@@ -19,8 +19,9 @@ from .models import Delivery, Emotion, Intensity, Pace, Part
 MAX_PARTS = 6               # of a reply, each said in its own way
 MAX_PAUSE = 3.0             # seconds
 MAX_LEARNED = 3             # new memories per reply
-FULL_CHARS = 40_000         # with more conversation than this, the oldest part is summarized ...
-KEEP_CHARS = 16_000         # ... down to this much
+MAX_TOKENS = 2000           # of a reply
+FULL_TOKENS = 24_000        # with more conversation than this, or than the model has room for, the oldest part is summarized ...
+KEEP = 0.4                  # ... down to this much of it
 PAUSE = 45 * 60             # seconds of silence after which the character is told what time it is
 
 HOW = ("emotion", "intensity", "delivery", "pace", "direction", "pause")
@@ -158,7 +159,7 @@ def reply_request(character: dict[str, Any], memories: list[dict[str, Any]], sum
     return {
         **_model(character),
         "messages": [{"role": "system", "content": system_prompt(character, memories, summary)}, *conversation(messages, utc_offset)],
-        "reasoning_effort": "off", "max_tokens": 2000, "temperature": 0.9, "top_p": 0.95,
+        "reasoning_effort": "off", "max_tokens": MAX_TOKENS, "temperature": 0.9, "top_p": 0.95,
         "response_format": {"type": "json_schema", "json_schema": {"name": "message", "strict": True, "schema": SCHEMA}},
     }
 
@@ -219,16 +220,36 @@ def _load(text: str) -> Any:
         return None
 
 
-def to_summarize(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-    """The oldest messages, once all of them together are too long to be read for every reply."""
-    if sum(len(m["text"]) for m in messages) <= FULL_CHARS:
+def tokens(text: str) -> int:
+    """About how many tokens the model reads this as, rather too many than too few."""
+    plain = len(text.encode("ascii", "ignore"))
+    return plain // 3 + len(text) - plain + 1
+
+
+def room_for_chat(context: int, character: dict[str, Any], memories: list[dict[str, Any]], summary: str) -> int:
+    """How many tokens of conversation fit next to the instructions and the reply."""
+    return max(500, min(FULL_TOKENS, (context - MAX_TOKENS - tokens(system_prompt(character, memories, summary))) * 9 // 10))
+
+
+def to_summarize(messages: list[dict[str, Any]], full: int = FULL_TOKENS) -> list[dict[str, Any]]:
+    """The oldest messages, once all of them together are too long to be read for every reply. At most as many as fit in one
+    request: ask again without them."""
+    # As they are sent: a reply is several times longer with its thought and its directions than its words are.
+    sizes = [tokens(conversation([m])[-1]["content"]) for m in messages]
+    if len(messages) < 2 or sum(sizes) <= full:
         return []
-    kept = 0
+    kept, end = 0, 1
     for i in range(len(messages) - 1, 0, -1):
-        kept += len(messages[i]["text"])
-        if kept > KEEP_CHARS:
-            return messages[:min(i + 1, len(messages) - 1)]
-    return []
+        kept += sizes[i]
+        if kept > full * KEEP:
+            end = min(i + 1, len(messages) - 1)
+            break
+    taken = 0
+    for i in range(end):
+        taken += tokens(messages[i]["text"])
+        if i and taken > full:
+            return messages[:i]
+    return messages[:end]
 
 
 def summary_request(character: dict[str, Any], summary: str, messages: list[dict[str, Any]]) -> dict[str, Any]:

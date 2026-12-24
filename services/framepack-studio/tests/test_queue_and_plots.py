@@ -277,3 +277,27 @@ def test_jobs_run_in_order_and_a_broken_worker_call_does_not_block(env, tmp_path
     wait_until(lambda: env.queue.get_job(good[-1]).status == JobStatus.COMPLETED)
     assert seen == [2, 3, 4] and env.queue.get_job(bad).status == JobStatus.FAILED and "nonsense" in env.queue.get_job(bad).error
     assert isinstance(env.queue.get_job(bad), Job)
+
+
+def test_input_files_go_with_their_jobs(env, tmp_path, monkeypatch):  # noqa: F811
+    files = tmp_path / "input_files"
+    files.mkdir()
+    name = "241224_101500_123_4567_"
+    old = [name + "clip.mp4", name + "clip.mov", name + "clip.webm", name + "keyframe_1.png", "0123abcd_clip.mkv", "241224_101500_123_9_keyframe_1.png"]
+    used = [name + "used.mov", "241224_101500_123_1_keyframe_1.png", "241224_101500_123_1_keyframe_2.png"]
+    others = ["my holiday.mp4", "notes.txt"]  # the folder is a setting: it may hold more than our copies
+    for file in (*old, *used, *others):
+        (files / file).write_bytes(b"x")
+    queue = stopped(env, tmp_path)
+    queue.add_job(params(tmp_path, model_type="Video", input_image=str(files / used[0])))
+    queue.add_job(params(tmp_path, model_type="Sequence", input_image=None, sequence_image_paths=[str(files / f) for f in used[1:]]))
+    queue.save()
+    assert len(list(files.iterdir())) == 11  # new files may belong to a job that is being added
+
+    now = time.time()
+    monkeypatch.setattr("modules.video_queue.time.time", lambda: now + 700)
+    queue.save()
+    assert {f.name for f in files.iterdir()} == {*used, *others}
+    # The same after a restart, before the queue is resumed.
+    stopped(env, tmp_path).save()
+    assert {f.name for f in files.iterdir()} == {*used, *others}

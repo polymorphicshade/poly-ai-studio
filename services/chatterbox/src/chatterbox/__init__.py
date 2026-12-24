@@ -3,7 +3,7 @@ try:
 except ImportError:
     from importlib_metadata import PackageNotFoundError, version  # For Python <3.8
 
-# Vendored into poly-chatterbox: the distribution is "poly-chatterbox", not "chatterbox-tts".
+# Vendored: the distribution is "ai-studio-chatterbox", not "chatterbox-tts".
 try:
     __version__ = version("chatterbox-tts")
 except PackageNotFoundError:

@@ -11,6 +11,7 @@ import httpx
 from .models import Part, Voice
 from .speech import chatterbox_requests, join_wavs, qwen_request
 
+CONTEXT = 65536  # what Qwen Chat uses unless it is set up otherwise
 ENGINES = {"qwen-tts": "Qwen TTS", "chatterbox": "Chatterbox"}
 
 
@@ -62,6 +63,13 @@ class Studio:
             return (await self._send(who, method, path, **options)).json()
         except ValueError as e:
             raise StudioError(f"{who} gave an answer that can't be read") from e
+
+    async def context(self) -> int:
+        """How many tokens the chat model reads at most."""
+        try:
+            return int((await self._json("Qwen Chat", "GET", "/api/qwen-chat/health"))["context"])
+        except (StudioError, KeyError, TypeError, ValueError):
+            return CONTEXT  # if something is wrong with the service, the request for the reply says so
 
     async def chat(self, request: dict[str, Any]) -> str:
         """Streamed, so that hanging up makes the model stop at once."""

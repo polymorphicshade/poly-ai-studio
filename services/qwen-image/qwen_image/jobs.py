@@ -29,7 +29,7 @@ class Job:
     id: str
     kind: str
     params: dict
-    run: Callable[[Hooks], Result | None] = field(repr=False)
+    run: Callable[[Hooks], Result | None] | None = field(repr=False)  # None once it is over: it holds on to the images it was given
     status: str = "queued"
     step: int = 0
     total: int = 0
@@ -122,47 +122,46 @@ class JobManager:
         job.status = status
         job.error = error
         job.finished = time.time()
+        job.run = job.preview_png = None  # up to max_history jobs stay in the list
         job.done_event.set()
 
     def _loop(self):
         while True:
-            job = self._queue.get()
-            if job.status != "queued":
-                continue
-            job.status = "running"
-            job.started = time.time()
+            self._work(self._queue.get())  # by itself, so that nothing of a job is left here while there is no other one
 
-            def progress(step, total, job=job):
-                job.step, job.total = step, total
+    def _work(self, job: Job):
+        run = job.run
+        if job.status != "queued" or run is None:
+            return
+        job.status = "running"
+        job.started = time.time()
 
-            def status(msg, job=job):
-                job.message = msg
-                log.info("[%s] %s", job.id, msg)
+        def progress(step, total):
+            job.step, job.total = step, total
 
-            def preview(image, step, job=job):
-                buf = io.BytesIO()
-                image.save(buf, "PNG")
-                job.preview_png, job.preview_step = buf.getvalue(), step
+        def status(msg):
+            job.message = msg
+            log.info("[%s] %s", job.id, msg)
 
-            hooks = Hooks(
-                progress=progress,
-                status=status,
-                cancelled=lambda job=job: job.cancel_requested,
-                preview=preview,
-            )
-            try:
-                result = job.run(hooks)
-                if result is not None:
-                    self._store(job, result)
-                job.message = "Done"
-                self._finish(job, "done")
-            except Cancelled:
-                job.message = "Cancelled"
-                self._finish(job, "cancelled")
-            except Exception as e:  # surfaced to the client
-                log.error("Job %s failed:\n%s", job.id, traceback.format_exc())
-                job.message = "Failed"
-                self._finish(job, "error", f"{type(e).__name__}: {e}")
+        def preview(image, step):
+            buf = io.BytesIO()
+            image.save(buf, "PNG")
+            job.preview_png, job.preview_step = buf.getvalue(), step
+
+        hooks = Hooks(progress=progress, status=status, cancelled=lambda: job.cancel_requested, preview=preview)
+        try:
+            result = run(hooks)
+            if result is not None:
+                self._store(job, result)
+            job.message = "Done"
+            self._finish(job, "done")
+        except Cancelled:
+            job.message = "Cancelled"
+            self._finish(job, "cancelled")
+        except Exception as e:  # surfaced to the client
+            log.error("Job %s failed:\n%s", job.id, traceback.format_exc())
+            job.message = "Failed"
+            self._finish(job, "error", f"{type(e).__name__}: {e}")
 
     def _store(self, job: Job, result: Result):
         folder = self.output_dir / job.id

@@ -1,4 +1,4 @@
-# poly-qwen-chat
+# Qwen Chat
 
 This is one of the services of [AI Studio](../../README.md), which has its web UI (the `ui` folder here), starts it with `docker-compose.yml` and passes requests on to it. Paths below are the service's own: AI Studio serves `/api/…` as `http://<host>:8080/api/qwen-chat/…`, and `http://<host>:8080/docs` documents them all. `/v1/…`, the API for programs made for OpenAI or Anthropic, keeps its path. Settings are explained in [.env.example](../../.env.example).
 
@@ -186,6 +186,6 @@ curl -X POST http://localhost:8080/api/qwen-chat/unload
 uv run pytest       # no GPU, model or network needed
 ```
 
-Without `llama-server` on the PATH (or in `POLY_CHAT_LLAMA_DIR`), `uv run poly-chat serve` uses a mock engine with canned answers, to try the API without a GPU.
+Without `llama-server` on the PATH (or in `CHAT_LLAMA_DIR`), `uv run qwen-chat serve` uses a mock engine with canned answers, to try the API without a GPU.
 
 The llama.cpp version is pinned in the `Dockerfile` (`LLAMA_IMAGE`). It must be b13435 or newer, for `--moe-cache-fit`.

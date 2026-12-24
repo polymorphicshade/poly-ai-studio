@@ -153,6 +153,47 @@ def test_download(resolve, hub, settings):
         resolve("unsloth/other")
 
 
+def test_a_downloaded_model_outlives_its_repo(resolve, hub, settings):
+    files = resolve("unsloth/Q-GGUF:UD-Q4_K_XL")
+    hub.log.clear()
+    repo = hub.folder / "unsloth/Q-GGUF"
+    for p in repo.rglob("*.gguf"):  # updated: every file has another size
+        p.write_bytes(p.read_bytes() + b"new")
+    assert resolve("unsloth/Q-GGUF:UD-Q4_K_XL") == files and hub.log == []
+    repo.rename(repo.with_name("gone"))  # deleted, or made private
+    assert resolve("unsloth/Q-GGUF:UD-Q4_K_XL") == files and hub.log == []
+
+
+def test_parts_of_two_versions_are_not_mixed(resolve, hub):
+    files = resolve("unsloth/Q-GGUF:UD-Q4_K_XL")
+    files.model.with_name(files.model.name.replace("00001-of", "00002-of")).unlink()
+    for p in (hub.folder / "unsloth/Q-GGUF/UD-Q4_K_XL").iterdir():
+        p.write_bytes(p.read_bytes() + b"new")
+    hub.log.clear()
+    resolve("unsloth/Q-GGUF:UD-Q4_K_XL")
+    assert sorted(f for f, _ in hub.log) == UNSLOTH[4:6]
+
+
+def test_offline(resolve, hub, settings):
+    with pytest.raises(ModelError, match="unsloth/Q-GGUF is not on disk, and OFFLINE=1"):
+        resolve("unsloth/Q-GGUF:UD-Q4_K_XL", offline=True)
+    files = resolve("unsloth/Q-GGUF:UD-Q4_K_XL", offline=False)
+
+    def nothing(request):
+        raise AssertionError(f"asked for {request.url}")
+
+    online = Resolver(settings, httpx.MockTransport(nothing))
+    settings.offline = True
+    assert asyncio.run(online.prepare(lambda *_, **__: None)) == files
+    (settings.cache_dir / "hub/unsloth--Q-GGUF/.files.json").unlink()  # copied from elsewhere without it
+    assert asyncio.run(online.prepare(lambda *_, **__: None)) == files
+    hub.log.clear()
+    resolve("ggml-org/Q-GGUF:Q2_K", offline=False)
+    with pytest.raises(ModelError, match="Q4_K-00001-of-00003.gguf.* of ggml-org/Q-GGUF is not on disk, and OFFLINE=1"):
+        resolve("ggml-org/Q-GGUF:Q4_K", offline=True)
+    assert Settings.from_env({"HF_HUB_OFFLINE": "1"}).offline and not Settings.from_env({"HF_HUB_OFFLINE": "0"}).offline
+
+
 @pytest.mark.parametrize("model, expected", [
     ("unsloth/Q-GGUF", "UD-IQ4_XS-00001"), ("unsloth/Q-GGUF:ud-iq2_xxs", "UD-IQ2_XXS-00001"), ("unsloth/Q-GGUF:bf16", "BF16-00001"),
     ("ggml-org/Q-GGUF", "Q4_K_M-00001"), ("ggml-org/Q-GGUF:Q4_K", "Q4_K-00001"),
@@ -284,10 +325,10 @@ def test_engine_command(settings):
 
 
 def test_settings():
-    got = Settings.from_env({"POLY_CHAT_MODEL": " ", "POLY_CHAT_CONTEXT": "", "POLY_CHAT_QUANTIZE": "q5_k_m", "POLY_CHAT_ENGINE_ARGS": "-a 'b c'"})
+    got = Settings.from_env({"CHAT_MODEL": " ", "CHAT_CONTEXT": "", "CHAT_QUANTIZE": "q5_k_m", "CHAT_ENGINE_ARGS": "-a 'b c'"})
     assert got.model == DEFAULT_MODEL and got.context == 65536 and got.quantize == "Q5_K_M" and len(got.engine_args) >= 2
     with pytest.raises(ValueError, match="number of tokens"):
-        Settings.from_env({"POLY_CHAT_CONTEXT": "64k"})
+        Settings.from_env({"CHAT_CONTEXT": "64k"})
 
 
 def test_request_to_the_model():

@@ -16,7 +16,7 @@ from diffusers_helper.thread_utils import AsyncStream
 from diffusers_helper.gradio.progress_bar import make_progress_bar_html
 from diffusers_helper.hunyuan import vae_decode
 from modules.video_queue import JobStatus
-from modules.prompt_handler import parse_timestamped_prompt
+from modules.prompt_handler import PromptBlend, parse_timestamped_prompt
 from modules.generators import create_model_generator
 from modules.pipelines.video_tools import combine_videos_sequentially_from_tensors
 from modules import DUMMY_LORA_NAME # Import the constant
@@ -369,13 +369,7 @@ def worker(
             )
             encoded_prompts[prompt] = (llama_vec, llama_attention_mask, clip_l_pooler)
 
-        # PROMPT BLENDING: Build a list of (start_section_idx, prompt) for each prompt
-        prompt_change_indices = []
-        last_prompt = None
-        for idx, section in enumerate(prompt_sections):
-            if section.prompt != last_prompt:
-                prompt_change_indices.append((idx, section.prompt))
-                last_prompt = section.prompt
+        prompt_blend = PromptBlend(prompt_sections, blend_sections)
 
         # Encode negative prompt
         if cfg == 1:
@@ -753,60 +747,14 @@ def worker(
                 if current_time_position < 0:
                     current_time_position = 0.01
 
-            # Find the appropriate prompt for this section
-            current_prompt = prompt_sections[0].prompt  # Default to first prompt
-            for section in prompt_sections:
-                if section.start_time <= current_time_position and (section.end_time is None or current_time_position < section.end_time):
-                    current_prompt = section.prompt
-                    break
-
-            # PROMPT BLENDING: Find if we're in a blend window
-            blend_alpha = None
-            prev_prompt = current_prompt
-            next_prompt = current_prompt
-
-            # Only try to blend if blend_sections > 0 and we have prompt change indices and multiple sections
-            try:
-                blend_sections_int = int(blend_sections)
-            except ValueError:
-                blend_sections_int = 0 # Default to 0 if conversion fails, effectively disabling blending
-                print(f"Warning: blend_sections ('{blend_sections}') is not a valid integer. Disabling prompt blending for this section.")
-            if blend_sections_int > 0 and prompt_change_indices and len(prompt_sections) > 1:
-                for i, (change_idx, prompt) in enumerate(prompt_change_indices):
-                    if section_idx < change_idx:
-                        prev_prompt = prompt_change_indices[i - 1][1] if i > 0 else prompt
-                        next_prompt = prompt
-                        blend_start = change_idx
-                        blend_end = change_idx + blend_sections
-                        if section_idx >= change_idx and section_idx < blend_end:
-                            blend_alpha = (section_idx - change_idx + 1) / blend_sections
-                        break
-                    elif section_idx == change_idx:
-                        # At the exact change, start blending
-                        if i > 0:
-                            prev_prompt = prompt_change_indices[i - 1][1]
-                            next_prompt = prompt
-                            blend_alpha = 1.0 / blend_sections
-                        else:
-                            prev_prompt = prompt
-                            next_prompt = prompt
-                            blend_alpha = None
-                        break
-                else:
-                    # After last change, no blending
-                    prev_prompt = current_prompt
-                    next_prompt = current_prompt
-                    blend_alpha = None
-
-            # Get the encoded prompt for this section
-            if blend_alpha is not None and prev_prompt != next_prompt:
-                # Blend embeddings
-                prev_llama_vec, prev_llama_attention_mask, prev_clip_l_pooler = encoded_prompts[prev_prompt]
-                next_llama_vec, next_llama_attention_mask, next_clip_l_pooler = encoded_prompts[next_prompt]
-                llama_vec = (1 - blend_alpha) * prev_llama_vec + blend_alpha * next_llama_vec
-                llama_attention_mask = prev_llama_attention_mask  # usually same
-                clip_l_pooler = (1 - blend_alpha) * prev_clip_l_pooler + blend_alpha * next_clip_l_pooler
-                print(f"Blending prompts: '{prev_prompt[:30]}...' -> '{next_prompt[:30]}...', alpha={blend_alpha:.2f}")
+            # The prompt for this section, and how much of each prompt goes into it while one changes into the next.
+            current_prompt, weights = prompt_blend.at(current_time_position)
+            if len(weights) > 1:
+                llama_vec = sum(weight * encoded_prompts[prompt][0] for prompt, weight in weights.items())
+                clip_l_pooler = sum(weight * encoded_prompts[prompt][2] for prompt, weight in weights.items())
+                # The longest prompt has to be read to its end.
+                llama_attention_mask = torch.stack([encoded_prompts[prompt][1] for prompt in weights]).any(dim=0)
+                print("Blending prompts: " + ", ".join(f"{weight:.0%} '{prompt[:30]}'" for prompt, weight in weights.items()))
             else:
                 llama_vec, llama_attention_mask, clip_l_pooler = encoded_prompts[current_prompt]
 

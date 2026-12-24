@@ -36,6 +36,10 @@ class Transcriber(ABC):
     def transcribe(self, audio: Audio, language: Optional[str] = None) -> Transcript:
         """Transcribe mono audio. ``language`` is a language name (e.g. "English") or None to auto-detect."""
 
+    @property
+    def loaded(self) -> bool:
+        return False
+
     def unload(self) -> bool:
         """Drop the model if it is loaded; returns whether it was."""
         return False
@@ -74,6 +78,10 @@ class WhisperTranscriber(Transcriber):
             raise BackendError(f"Failed to load {self.model_id}: {e}") from e
         log.info("Loaded %s in %.1fs", self.model_id, time.perf_counter() - t0)
         return self._pipe
+
+    @property
+    def loaded(self) -> bool:
+        return self._pipe is not None
 
     def unload(self) -> bool:
         with self._lock:

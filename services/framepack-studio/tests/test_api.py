@@ -445,3 +445,17 @@ def test_last_state_for_restore(env, tmp_path):
     assert c.get(body["files"]["input_video"]).content == b"video bytes"
     assert c.get("/api/last-state/files/end_frame_image").status_code == 404
     assert c.get("/api/last-state/files/..%2Fstate.json").status_code == 404
+
+
+def test_a_batch_can_be_restored(env):
+    from modules import last_state
+    c = env.client
+    shutil.rmtree(last_state.DEFAULT_DIR, ignore_errors=True)
+    frames = [("images", (f"{i}.png", png(), "image/png")) for i in range(3)]
+    assert c.post("/api/batch", data={"prompt": "a fox", "model": "f1", "steps": 12, "random_seeds": "true"}, files=frames).status_code == 202
+    assert c.get("/api/last-state").status_code == 404  # only when it is asked for
+    assert c.post("/api/batch", data={"prompt": "a fox", "model": "f1", "steps": 12, "random_seeds": "true", "remember": "true"}, files=frames).status_code == 202
+    body = c.get("/api/last-state").json()
+    assert body["generation_type"] == "F1" and list(body["files"]) == ["batch_image_1", "batch_image_2", "batch_image_3"]
+    assert body["settings"].items() >= {"prompt": "a fox", "model": "f1", "steps": 12, "random_seeds": True, "batch": True}.items()
+    assert Image.open(io.BytesIO(c.get(body["files"]["batch_image_3"]).content)).size == Image.open(io.BytesIO(png())).size

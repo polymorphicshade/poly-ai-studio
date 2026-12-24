@@ -76,7 +76,7 @@ def read_vram() -> Optional[dict[str, float]]:
 
 
 def build_command(settings: Settings, files: ModelFiles, port: int) -> list[str]:
-    """The llama-server command. A flag given in POLY_CHAT_ENGINE_ARGS replaces the one set here."""
+    """The llama-server command. A flag given in CHAT_ENGINE_ARGS replaces the one set here."""
     given = {a.split("=", 1)[0] for a in settings.engine_args}
     # Absolute paths, because the server runs in its own folder.
     server = str(Path(settings.tool("llama-server") or "llama-server").resolve())
@@ -376,5 +376,5 @@ def error_message(body: bytes) -> str:
     except (ValueError, KeyError, TypeError):
         message = body.decode("utf-8", "replace")[:500] or "The model server answered with an error"
     if "context size" in message:
-        message += ". Start a new chat, or raise POLY_CHAT_CONTEXT."
+        message += ". Send less text, or raise CHAT_CONTEXT."
     return message

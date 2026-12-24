@@ -116,8 +116,10 @@ export function Studio({ storageKey }: WorkspaceProps) {
     setStart(files.input_image ?? null)
     setEnd(files.end_frame_image ?? null)
     if (files.input_video) setVideo({ file: files.input_video })
-    const keyframes = Array.from({ length: sequence.max_images }, (_, i) => files[`sequence_image_${i + 1}`]).filter(Boolean)
-    if (keyframes.length) setImages(keyframes)
+    // Of a sequence or a batch, by their number: sequence_image_1, sequence_image_2 ...
+    const several = Object.keys(files).filter((name) => /^(sequence|batch)_image_\d+$/.test(name))
+    const place = (name: string) => Number(name.split("_")[2])
+    if (several.length) setImages(several.sort((a, b) => place(a) - place(b)).map((name) => files[name]))
     toast.success("Your last settings are back")
   })
 

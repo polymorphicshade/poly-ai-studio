@@ -1,4 +1,4 @@
-# poly-framepack-studio
+# Framepack
 
 This is one of the services of [AI Studio](../../README.md), which has its web UI (the `ui` folder here), starts it with `docker-compose.yml` and passes requests on to it. Paths below are the service's own: AI Studio serves `/api/…` as `http://<host>:8080/api/framepack/…`, and `http://<host>:8080/docs` documents them all.
 
@@ -60,7 +60,7 @@ Generation jobs share one queue with those of the web UI. Post-processing jobs r
 | GET | `/api/jobs/{id}/videos/0` | the result video (while a generation runs, the video so far); `?download=true` |
 | GET | `/api/jobs/{id}/files/metadata` · `/files/image` | the metadata JSON and start frame of a generation |
 | GET | `/api/jobs/{id}/preview` | latest latent preview (PNG) while a generation runs |
-| GET | `/api/last-state` · `/api/last-state/files/{name}` | the settings of the last generation started in the web UI (what its Restore button loads) · one of its inputs (`input_image`, `input_video`, `end_frame_image`, `sequence_image_N`) |
+| GET | `/api/last-state` · `/api/last-state/files/{name}` | the settings of the last generation started in the web UI (what its Restore button loads) · one of its inputs (`input_image`, `input_video`, `end_frame_image`, `sequence_image_N`, `batch_image_N`) |
 | GET | `/api/health` · `/api/options` · `/api/loras` · `/api/presets` · `/api/models` | status (with RAM and VRAM use, to watch a long queue), field choices and ranges, LoRAs, saved presets, checkpoints and their download state |
 | POST | `/api/metadata` | `file` (the JSON or PNG saved with a video) → the settings it was made with |
 | GET | `/api/size` | `width` and `height`, and with a start image `image_width` and `image_height` → the size the video will have |

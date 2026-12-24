@@ -48,41 +48,57 @@ def _on_gpu(model) -> bool:
     return any(p.is_cuda for p in model.parameters())
 
 
+def _shared(studio) -> dict:
+    return {"text encoder": studio.text_encoder, "text encoder 2": studio.text_encoder_2,
+            "image encoder": studio.image_encoder, "VAE": studio.vae}
+
+
+def _helpers():
+    """The modules of the models that load by themselves (None: not imported, so there is nothing loaded)."""
+    toolbox = sys.modules.get("modules.toolbox_app")
+    return sys.modules.get("modules.llm_enhancer"), sys.modules.get("modules.llm_captioner"), toolbox and toolbox.tb_processor
+
+
+def loaded_models(studio) -> list[str]:
+    """What unload_models() would free: every model that takes up memory, but the shared ones only while they are on the GPU."""
+    generator = studio.current_generator
+    names = [generator.get_model_name()] if getattr(generator, "transformer", None) is not None else []
+    names += [name for name, model in _shared(studio).items() if _on_gpu(model)]
+    enhancer, captioner, toolbox = _helpers()
+    if enhancer is not None and enhancer.model is not None:
+        names.append("prompt enhancer")
+    if captioner is not None and captioner.model is not None:
+        names.append("captioner")
+    if toolbox is not None:
+        names += list(toolbox.esrgan_upscaler.upsamplers)
+        names += ["GFPGAN"] if toolbox.esrgan_upscaler.face_enhancer is not None else []
+        names += ["RIFE"] if toolbox.rife_handler.rife_model is not None else []
+    return names
+
+
 def _unload(studio) -> list[str]:
-    names = []
+    names = loaded_models(studio)
     memory = sys.modules["diffusers_helper.memory"]
 
     generator, studio.current_generator = studio.current_generator, None
     transformer = getattr(generator, "transformer", None)
     if transformer is not None:
-        names.append(generator.get_model_name())
         # Drop it rather than let unload_complete_models() copy it to RAM first.
         memory.gpu_complete_modules[:] = [m for m in memory.gpu_complete_modules if m is not transformer]
     del transformer
     release_generator(generator)
 
-    shared = {"text encoder": studio.text_encoder, "text encoder 2": studio.text_encoder_2,
-              "image encoder": studio.image_encoder, "VAE": studio.vae}
-    names += [name for name, model in shared.items() if _on_gpu(model)]
-    memory.unload_complete_models(*shared.values())
+    memory.unload_complete_models(*_shared(studio).values())
 
-    # These modules are only loaded (and can only hold a model) in the full app.
-    enhancer = sys.modules.get("modules.llm_enhancer")
+    enhancer, captioner, toolbox = _helpers()
     if enhancer is not None and enhancer.model is not None:
-        names.append("prompt enhancer")
         enhancer.unload_enhancing_model()
-    captioner = sys.modules.get("modules.llm_captioner")
     if captioner is not None and captioner.model is not None:
-        names.append("captioner")
         captioner.unload_captioning_model()
-    toolbox = sys.modules.get("modules.toolbox_app")
     if toolbox is not None:
-        upscaler, rife = toolbox.tb_processor.esrgan_upscaler, toolbox.tb_processor.rife_handler
-        names += list(upscaler.upsamplers) + (["GFPGAN"] if upscaler.face_enhancer is not None else [])
-        upscaler.unload_all_models()
-        if rife.rife_model is not None:
-            names.append("RIFE")
-            rife.unload_model()
+        toolbox.esrgan_upscaler.unload_all_models()
+        if toolbox.rife_handler.rife_model is not None:
+            toolbox.rife_handler.unload_model()
 
     release_memory()
     return names

@@ -1,5 +1,5 @@
 [project]
-name = "poly-chatterbox"
+name = "ai-studio-chatterbox"
 version = "0.1.0"
 description = "Chatterbox TTS toolkit: voice cloning with Chatterbox, Turbo, Nano and Multilingual, plus voice conversion — via web UI, REST API and CLI."
 requires-python = ">=3.10"
@@ -37,14 +37,14 @@ chatterbox = [
     "speechbrain>=1.0",  # speech enhancement: removes background noise from reference clips
 ]
 
-# Live voice conversion from a microphone to an audio device (`poly-chatterbox stream`).
+# Live voice conversion from a microphone to an audio device (`chatterbox stream`).
 stream = [
     "sounddevice>=0.5",
     "scipy>=1.11",
 ]
 
 [project.scripts]
-poly-chatterbox = "poly_chatterbox.cli:main"
+chatterbox = "poly_chatterbox.cli:main"
 
 [dependency-groups]
 dev = ["pytest>=8"]

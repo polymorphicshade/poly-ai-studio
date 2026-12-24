@@ -130,7 +130,7 @@ def in_background(work):
 
 
 def test_unload_never_interrupts_a_reply(client, chat, monkeypatch):
-    monkeypatch.setenv("POLY_CHAT_MOCK_DELAY", "0.03")
+    monkeypatch.setenv("CHAT_MOCK_DELAY", "0.03")
     thread, reply = in_background(lambda: say(client, chat, "Take your time"))
     wait_for(lambda: client.get("/api/health").json()["loaded"])
     assert client.get("/api/health").json()["busy"]
@@ -142,7 +142,7 @@ def test_unload_never_interrupts_a_reply(client, chat, monkeypatch):
 
 
 def test_stop_keeps_the_text(client, chat, monkeypatch):
-    monkeypatch.setenv("POLY_CHAT_MOCK_DELAY", "0.05")
+    monkeypatch.setenv("CHAT_MOCK_DELAY", "0.05")
     thread, reply = in_background(lambda: say(client, chat, "A long story please"))
     wait_for(lambda: client.get(f"/api/chats/{chat}").json()["messages"][-1:] and client.get(f"/api/chats/{chat}").json()["messages"][-1]["content"])
     stopped = client.post(f"/api/chats/{chat}/stop").json()["stopped"]
@@ -153,7 +153,7 @@ def test_stop_keeps_the_text(client, chat, monkeypatch):
 
 
 def test_a_second_viewer_gets_the_whole_reply(client, chat, monkeypatch):
-    monkeypatch.setenv("POLY_CHAT_MOCK_DELAY", "0.03")
+    monkeypatch.setenv("CHAT_MOCK_DELAY", "0.03")
     thread, reply = in_background(lambda: say(client, chat, "Hi"))
     wait_for(lambda: client.get(f"/api/chats/{chat}").json()["messages"][-1:] and client.get(f"/api/chats/{chat}").json()["messages"][-1]["content"])
     with client.stream("GET", f"/api/chats/{chat}/stream") as r:
@@ -165,7 +165,7 @@ def test_a_second_viewer_gets_the_whole_reply(client, chat, monkeypatch):
 
 def test_errors_are_kept_with_the_reply(client, chat):
     reply = say(client, chat, "context overflow")
-    assert reply["status"] == "error" and "raise POLY_CHAT_CONTEXT" in reply["error"]
+    assert reply["status"] == "error" and "raise CHAT_CONTEXT" in reply["error"]
     reply = say(client, chat, "engine crash")
     assert reply["status"] == "error" and "exit code 3" in reply["error"]
     health = client.get("/api/health").json()
@@ -215,7 +215,7 @@ def test_another_model_for_one_request(client, chat, settings):
 
 
 def test_a_switch_waits_for_the_running_reply(client, chat, monkeypatch):
-    monkeypatch.setenv("POLY_CHAT_MOCK_DELAY", "0.03")
+    monkeypatch.setenv("CHAT_MOCK_DELAY", "0.03")
     done = []
     first, reply = in_background(lambda: (say(client, chat, "Take your time"), done.append("chat"))[0])
     wait_for(lambda: client.get("/api/health").json()["loaded"])
@@ -266,7 +266,7 @@ def test_the_engine_ends_when_the_app_is_killed(tmp_path):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    env = os.environ | {"POLY_CHAT_ENGINE": "mock", "POLY_CHAT_DATA_DIR": str(tmp_path), "PYTHONUNBUFFERED": "1"}
+    env = os.environ | {"CHAT_ENGINE": "mock", "CHAT_DATA_DIR": str(tmp_path), "PYTHONUNBUFFERED": "1"}
     app = subprocess.Popen([sys.executable, "-m", "poly_chat", "serve", "--port", str(port), "--preload"], env=env,
                            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf8")
     engine = None

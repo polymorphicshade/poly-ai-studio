@@ -1722,7 +1722,7 @@
   },
   "/last-state/files/{name}": {
    "get": {
-    "summary": "An input of the last state: 'input_image', 'input_video', 'end_frame_image' or 'sequence_image_N'",
+    "summary": "An input of the last state: 'input_image', 'input_video', 'end_frame_image', 'sequence_image_N' or 'batch_image_N'",
     "operationId": "get_last_state_file_last_state_files__name__get",
     "parameters": [
      {

@@ -116,3 +116,31 @@ def test_generation_option_descriptions(client):
         assert {"min", "max", "step", "default"} <= set(opt)
     schema = client.get("/openapi.json").json()["components"]["schemas"]["GenerationOptions"]["properties"]
     assert "Default: 0.9." in schema["temperature"]["description"]
+
+
+def test_every_way_to_speak_takes_equally_long_texts(client):
+    clip = {"ref_audio": ("a.wav", make_wav(4), "audio/wav")}
+    long, too_long = "a" * 20_000, "a" * 20_001
+    for path, more in (("voice", {"voice_id": "aiden"}), ("control", {"voice_id": "aiden"}), ("style", {"voice_id": "aiden", "instruct": "Sad"}),
+                       ("design", {"voice_description": "Deep"})):
+        assert [client.post(f"/api/tts/{path}", json={"text": t, **more}).status_code for t in (long, too_long)] == [200, 422], path
+    for path, more in (("clone", {}), ("cross-lingual", {"target_language": "French"}), ("styled-clone", {})):
+        assert [client.post(f"/api/tts/{path}", data={"text": t, **more}, files=clip).status_code for t in (long, too_long)] == [200, 422], path
+
+
+def test_the_answer_names_the_seed(client):
+    import json
+    from urllib.parse import unquote
+
+    def details(**more):
+        res = client.post("/api/tts/voice", json={"text": "Hi", "voice_id": "aiden", **more})
+        return json.loads(unquote(res.headers["x-tts-metadata"]))
+
+    assert details(generation={"seed": 7})["seed"] == 7 and "seed" not in details()
+
+
+def test_voices_with_long_names_are_kept_apart(client):
+    ids = [client.post("/api/voices", data={"name": "A" * 45 + end}, files={"ref_audio": ("a.wav", make_wav(4), "audio/wav")}).json()["id"] for end in (" one", " two")]
+    assert client.get(f"/api/voices/{ids[1]}").json()["name"].endswith("two")
+    assert client.delete(f"/api/voices/{ids[1]}").status_code == 204
+    assert [v["id"] for v in client.get("/api/voices", params={"kind": "cloned"}).json()] == ids[:1]

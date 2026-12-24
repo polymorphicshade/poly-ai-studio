@@ -477,6 +477,7 @@ app.mount("/api", create_api(
     enhance_prompt=lambda prompt: enhance_prompt(prompt, settings.get("enhancer_prompt_template")),
     caption_image=caption_image,
     loaded_model=lambda: current_generator.get_model_name() if current_generator else None,
+    loaded_models=lambda: model_unload.loaded_models(sys.modules[__name__]),
     unload_models=unload_models,
     rescan_loras=lambda: loras.scan(lora_folder_from_settings, lora_names),
 ))

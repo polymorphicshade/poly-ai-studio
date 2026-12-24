@@ -10,9 +10,14 @@ import { type Pose, progressOf, runJob } from "./api"
 import { CONTROL_TYPES } from "./modes"
 import { addFigure, drawPose, hideJoint, JOINTS, jointAt, mirrorFigure, move } from "./pose"
 
-/** What the image has to follow: a map made from the source, or a pose. */
-export type Control = { map: { file: Blob; type: string } | null; pose: Pose | null }
-export const NO_CONTROL: Control = { map: null, pose: null }
+/** What the image has to follow: a map made from the source, or a pose. ``extracted``: the pose was found in the source, not made by hand. */
+export type Control = { map: { file: Blob; type: string } | null; pose: Pose | null; extracted: boolean }
+export const NO_CONTROL: Control = { map: null, pose: null, extracted: false }
+
+/** What is left when there is another source, or none. A pose comes before a source, so one from the old source would go on being used. */
+export function withSource(control: Control, source: File | null): Control {
+  return source && control.extracted ? NO_CONTROL : { ...control, map: null }
+}
 
 export type ControlOptions = { type: string; isMap: boolean; invert: boolean; hands: boolean }
 
@@ -87,7 +92,7 @@ export function ControlStage({ source, control, onChange, options }: { source: F
       const job = await runJob("controlnet/detect", form({ image: source, control_type: type, options: isPose ? { hands, face: hands } : undefined }), (j) => setStatus({ text: progressOf(j), busy: true }))
       const found = job.info?.pose ?? null
       const file = await (await request(job.images[0])).blob()
-      onChange({ map: { file, type }, pose: isPose ? found : latest.current.pose })
+      onChange({ map: { file, type }, ...(isPose ? { pose: found, extracted: true } : { pose: latest.current.pose, extracted: latest.current.extracted }) })
       setSelected(0)
       const count = found?.people.length ?? 0
       setStatus(isPose ? { text: count ? `Found ${count === 1 ? "one figure" : `${count} figures`}. Drag the joints to adjust it.` : "No figure was found. Try another image, or add one by hand.", failed: !count } : null)
