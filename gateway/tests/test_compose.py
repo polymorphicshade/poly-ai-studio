@@ -1,0 +1,107 @@
+"""docker-compose.yml, .env.example, the Dockerfiles and the service manifests have to agree with each other."""
+
+import re
+
+import pytest
+import yaml
+from conftest import SERVICES
+
+from gateway.services import load_services
+
+ROOT = SERVICES.parent
+TEXT = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
+COMPOSE = yaml.safe_load(TEXT)["services"]
+CODE = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("#"))
+MANIFESTS = {s.id: s for s in load_services(SERVICES, {}).values()}
+FOLDERS = {"MODELS_DIR": "models", "OUTPUTS_DIR": "outputs", "CONFIG_DIR": "config"}
+
+
+def dockerfile(name: str) -> str:
+    build = COMPOSE[name]["build"]
+    build = {"context": build} if isinstance(build, str) else build
+    return (ROOT / build["context"] / build.get("dockerfile", "Dockerfile")).read_text(encoding="utf-8")
+
+
+def context(name: str):
+    build = COMPOSE[name]["build"]
+    return ROOT / (build if isinstance(build, str) else build["context"])
+
+
+def test_every_service_is_there():
+    assert set(COMPOSE) == {"gateway", "init", *MANIFESTS}
+
+
+def test_only_the_gateway_is_reachable():
+    assert [name for name, service in COMPOSE.items() if "ports" in service] == ["gateway"]
+    inside = {p.rsplit(":", 1)[1] for p in COMPOSE["gateway"]["ports"]}
+    assert inside <= set(re.search(r"^EXPOSE (.+)$", dockerfile("gateway"), re.M)[1].split())
+
+
+@pytest.mark.parametrize("name", MANIFESTS)
+def test_addresses(name):
+    """The gateway looks for each service under its compose name, on the port its container listens on."""
+    host, port = re.fullmatch(r"http://([\w-]+):(\d+)", MANIFESTS[name].url).groups()
+    text = dockerfile(name)
+    assert host == name and re.search(rf"^EXPOSE {port}$", text, re.M)
+    assert f"--port {port}" in text and f"127.0.0.1:{port}/" in text  # the server and its health check
+
+
+def test_links_go_through_the_gateway():
+    for name, service in COMPOSE.items():
+        if base := service.get("environment", {}).get("API_BASE_URL"):
+            assert MANIFESTS[name].to_internal(base + "/x") == "/api/x"
+    assert COMPOSE["stable-diffusion"]["environment"]["GPU_LEASE_URL"] == "http://gateway:8090/lease/stable-diffusion"
+
+
+def test_the_example_settings():
+    """.env.example has every setting of docker-compose.yml, with the same default, and no other."""
+    used: dict[str, set[str]] = {}
+    for name, default in re.findall(r"\$\{(\w+):?-([^}]*)\}", CODE):
+        used.setdefault(name, set()).add(default)
+    assert len(re.findall(r"(?<!\$)\$\{", CODE)) == len(re.findall(r"\$\{\w+:?-[^}]*\}", CODE)), "a setting without a default"
+    example = dict(re.findall(r"^(\w+)=(.*)$", (ROOT / ".env.example").read_text(encoding="utf-8"), re.M))
+    assert {name: {value} for name, value in example.items()} == used
+
+
+def test_settings_reach_their_service():
+    """A variable that nothing reads is a typo."""
+    for name, service in COMPOSE.items():
+        if name == "init":
+            continue
+        folder = context(name) if name != "gateway" else ROOT / "gateway" / "src"
+        code = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in [*folder.rglob("*.py")] if ".venv" not in p.parts) + dockerfile(name)
+        for variable in service.get("environment", {}):
+            short = re.sub(r"^POLY_(CHATTERBOX|TTS)_", "", variable)  # these read theirs with a prefix
+            assert short in code or variable in {"HF_TOKEN", "HF_HUB_OFFLINE"}, f"{name}: {variable}"
+
+
+def test_init_makes_every_folder():
+    script = COMPOSE["init"]["command"][-1]
+    made = set(re.findall(r"\b(?:models|outputs|config)/[\w/-]+", script))
+    mounted = {f"{FOLDERS[variable]}/{path}" for variable, path in re.findall(r"- \$\{(\w+):-[^}]*\}/([\w/-]+):", CODE)}
+    assert mounted and mounted <= made
+    # Mount points inside another mounted folder: made by Docker, as root, if they are not there yet.
+    assert {"config/framepack/cache", "config/framepack/outputs", "config/framepack/loras",
+            "config/stable-diffusion/models", "config/stable-diffusion/outputs"} <= made
+
+
+@pytest.mark.parametrize("name", [n for n in COMPOSE if n != "init"])
+def test_containers(name):
+    service, text = COMPOSE[name], dockerfile(name)
+    assert service["image"].startswith("ai-studio-") and service["restart"] == "unless-stopped"
+    assert service["deploy"]["resources"]["reservations"]["devices"][0]["driver"] == "nvidia"
+    assert service["depends_on"]["init"]["condition"] == "service_completed_successfully"
+    assert "HEALTHCHECK" in text and "--uid 1000 app" in text and "\nUSER app\n" in text
+    for sources in re.findall(r"^COPY (?!--from)(?:--\S+ )*(.+) \S+$", text, re.M):
+        for source in sources.split():
+            assert (context(name) / source).exists(), source
+
+
+def test_nothing_visible_carries_the_internal_name():
+    """"poly" is only for folders and internals, never for what people see."""
+    visible = [ROOT / ".env.example", ROOT / "web" / "index.html", *(SERVICES.glob("*/service.json")),
+               *(p for folder in (ROOT / "web", *SERVICES.glob("*/ui")) for p in folder.rglob("*.ts*"))]
+    for path in visible:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            # Imports name folders. A polygon is a polygon.
+            assert not re.search(r"\bpoly\b|poly[-_ ](?!gon)", re.sub(r"@services/poly-[\w-]+|services/poly-[\w-]+", "", line), re.I), f"{path}: {line}"

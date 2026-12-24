@@ -1,0 +1,306 @@
+import { cn } from "cn"
+import { BookOpen, Cpu, Loader2, type LucideIcon, AudioLines, Clapperboard, Image, MessageSquareText, Moon, Sun, Unplug } from "lucide-react"
+import { useTheme } from "next-themes"
+import { Component, Suspense, useEffect, useState } from "react"
+import { toast } from "sonner"
+import { confirm } from "./components/dialogs"
+import { Button } from "./components/ui/button"
+import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover"
+import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip"
+import { attempt, message, send } from "./lib/api"
+import { readStored, Visible, writeStored } from "./lib/hooks"
+import { type ServiceStatus, StatusProvider, useStatus } from "./lib/status"
+import { groups, type Tool, tools } from "./tools"
+
+const ICONS: Record<string, LucideIcon> = { Text: MessageSquareText, Audio: AudioLines, Image, Video: Clapperboard }
+
+const fromHash = () => tools.find((t) => t.id === location.hash.slice(1).split("/")[0])
+
+export function App() {
+  return (
+    <StatusProvider>
+      <Shell />
+    </StatusProvider>
+  )
+}
+
+function Shell() {
+  const [current, setCurrent] = useState<Tool>(() => fromHash() ?? tools.find((t) => t.id === readStored("tool", "")) ?? tools[0])
+  // Tools stay mounted once they were opened, so their work goes on while you look at another one.
+  const [opened, setOpened] = useState(() => new Set([current.id]))
+  const [lastOf, setLastOf] = useState<Record<string, string>>({ [current.group]: current.id })
+
+  useEffect(() => {
+    const onHash = () => {
+      const tool = fromHash()
+      if (tool) setCurrent(tool)
+    }
+    addEventListener("hashchange", onHash)
+    return () => removeEventListener("hashchange", onHash)
+  }, [])
+  useEffect(() => {
+    setOpened((now) => (now.has(current.id) ? now : new Set(now).add(current.id)))
+    setLastOf((now) => ({ ...now, [current.group]: current.id }))
+    writeStored("tool", current.id)
+    if (fromHash()?.id !== current.id) history.replaceState(null, "", `#${current.id}`)
+    document.title = `${current.name} · AI Studio`
+  }, [current])
+
+  const open = (tool: Tool) => {
+    location.hash = tool.id
+  }
+  const siblings = tools.filter((t) => t.group === current.group)
+
+  return (
+    <div className="flex h-full flex-col">
+      <header className="bg-card flex flex-wrap items-center gap-x-6 gap-y-2 border-b px-4 py-2">
+        <a href={`#${tools[0].id}`} className="flex items-center gap-2.5 font-semibold tracking-tight">
+          <img src="/favicon.svg" alt="" className="size-7" />
+          <span className="text-base">AI Studio</span>
+        </a>
+        <nav aria-label="Categories" className="flex gap-1">
+          {groups.map((group) => {
+            const Icon = ICONS[group] ?? Image
+            const active = group === current.group
+            return (
+              <button
+                key={group}
+                type="button"
+                aria-current={active ? "page" : undefined}
+                onClick={() => open(tools.find((t) => t.id === lastOf[group]) ?? tools.find((t) => t.group === group)!)}
+                className={cn(
+                  "focus-visible:ring-ring/50 flex items-center gap-2 rounded-md px-3 py-1.5 font-medium outline-none transition-colors focus-visible:ring-[3px]",
+                  active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground",
+                )}
+              >
+                <Icon className={cn("size-4", active && "text-primary")} />
+                {group}
+              </button>
+            )
+          })}
+        </nav>
+        <div className="ml-auto flex items-center gap-1">
+          <GpuMeter />
+          <UnloadButton />
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button asChild variant="ghost" size="icon">
+                <a href="/docs" target="_blank" rel="noreferrer" aria-label="API documentation">
+                  <BookOpen />
+                </a>
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent>API documentation</TooltipContent>
+          </Tooltip>
+          <ThemeButton />
+        </div>
+      </header>
+
+      <nav aria-label={`${current.group} tools`} className="bg-card flex gap-1 border-b px-4">
+        {siblings.map((tool) => (
+          <button
+            key={tool.id}
+            type="button"
+            aria-current={tool === current ? "page" : undefined}
+            title={tool.description}
+            onClick={() => open(tool)}
+            className={cn(
+              "focus-visible:ring-ring/50 -mb-px flex items-center gap-2 rounded-t border-b-2 px-3 py-2 outline-none transition-colors focus-visible:ring-[3px]",
+              tool === current ? "border-primary font-medium" : "text-muted-foreground hover:text-foreground border-transparent",
+            )}
+          >
+            <StateDot id={tool.id} />
+            {tool.name}
+          </button>
+        ))}
+      </nav>
+
+      <main className="relative min-h-0 flex-1">
+        {tools
+          .filter((t) => opened.has(t.id))
+          .map((tool) => (
+            <section key={tool.id} hidden={tool !== current} aria-label={tool.name} className="absolute inset-0">
+              <Visible value={tool === current}>
+                <Boundary name={tool.name}>
+                  <Suspense fallback={<Loading />}>
+                    <tool.Component />
+                  </Suspense>
+                </Boundary>
+              </Visible>
+            </section>
+          ))}
+      </main>
+    </div>
+  )
+}
+
+function Loading() {
+  return (
+    <div className="text-muted-foreground grid h-full place-items-center">
+      <Loader2 className="size-6 animate-spin" />
+    </div>
+  )
+}
+
+/** One tool that breaks doesn't take the others with it. */
+class Boundary extends Component<{ name: string; children: React.ReactNode }, { error: unknown }> {
+  state = { error: null }
+  static getDerivedStateFromError(error: unknown) {
+    return { error }
+  }
+  render() {
+    if (!this.state.error) return this.props.children
+    return (
+      <div className="grid h-full place-items-center p-8 text-center">
+        <div className="space-y-3">
+          <p className="font-medium">{this.props.name} ran into a problem</p>
+          <p className="text-muted-foreground max-w-prose">{message(this.state.error)}</p>
+          <Button variant="outline" onClick={() => this.setState({ error: null })}>
+            Try again
+          </Button>
+        </div>
+      </div>
+    )
+  }
+}
+
+function describeState(s: ServiceStatus | undefined): { text: string; dot: string } {
+  if (!s) return { text: "Checking…", dot: "bg-muted-foreground/40" }
+  if (s.state === "offline") return { text: "Not running", dot: "bg-muted-foreground/40" }
+  if (s.state === "error") return { text: s.error ?? "Error", dot: "bg-warning" }
+  if (s.running) return { text: "Working", dot: "bg-primary animate-pulse" }
+  if (s.waiting) return { text: "Waiting for the GPU", dot: "bg-warning animate-pulse" }
+  if (s.loaded?.length) return { text: `${s.loaded.join(", ")} loaded`, dot: "bg-success" }
+  if (s.vram_gb && s.vram_gb > 0.5) return { text: `${s.vram_gb} GB in use`, dot: "bg-success" }
+  return { text: "Ready, nothing loaded", dot: "border-muted-foreground border" }
+}
+
+function StateDot({ id }: { id: string }) {
+  const { status } = useStatus()
+  const state = describeState(status?.services.find((s) => s.id === id))
+  return <span role="img" aria-label={state.text} title={state.text} className={cn("size-2 shrink-0 rounded-full", state.dot)} />
+}
+
+function GpuMeter() {
+  const { status, reachable } = useStatus()
+  const gpu = status?.gpus[0]
+  const used = gpu ? gpu.used_gb / gpu.total_gb : 0
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="sm" className="gap-2.5" title="GPU memory and loaded models">
+          <Cpu className="text-muted-foreground" />
+          {!reachable ? (
+            <span className="text-destructive">Disconnected</span>
+          ) : gpu ? (
+            <>
+              <span className="bg-muted hidden h-1.5 w-20 overflow-hidden rounded-full sm:block">
+                <span className={cn("block h-full rounded-full", used > 0.9 ? "bg-warning" : "bg-primary")} style={{ width: `${used * 100}%` }} />
+              </span>
+              <span className="tabular-nums">
+                {gpu.used_gb.toFixed(1)} <span className="text-muted-foreground">/ {Math.round(gpu.total_gb)} GB</span>
+              </span>
+            </>
+          ) : (
+            <span className="text-muted-foreground">Services</span>
+          )}
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-96 space-y-3">
+        {status?.gpus.map((g) => (
+          <div key={g.index}>
+            <p className="font-medium">{g.name}</p>
+            <p className="text-muted-foreground text-xs">
+              {g.used_gb} of {g.total_gb} GB used by all programs{g.load_percent != null && ` · ${g.load_percent}% busy`}
+            </p>
+          </div>
+        ))}
+        <ul className="space-y-2">
+          {tools.map((tool) => {
+            const row = status?.services.find((s) => s.id === tool.id)
+            const canUnload = row?.state === "online" && (row.loaded === null ? (row.vram_gb ?? 0) > 0.5 : row.loaded.length > 0)
+            return (
+              <li key={tool.id} className="flex min-h-8 items-center gap-2.5">
+                <StateDot id={tool.id} />
+                <div className="min-w-0 flex-1">
+                  <p>{tool.name}</p>
+                  <p className="text-muted-foreground truncate text-xs">{describeState(row).text}</p>
+                </div>
+                {canUnload && <UnloadOne tool={tool} />}
+              </li>
+            )
+          })}
+        </ul>
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+function UnloadOne({ tool }: { tool: Tool }) {
+  const { refresh } = useStatus()
+  const [busy, setBusy] = useState(false)
+  const unload = async () => {
+    setBusy(true)
+    await attempt(() => send("POST", `/api/services/${tool.id}/unload`))
+    await refresh()
+    setBusy(false)
+  }
+  return (
+    <Button variant="outline" size="sm" disabled={busy} onClick={unload}>
+      {busy && <Loader2 className="animate-spin" />} Unload
+    </Button>
+  )
+}
+
+type Unloaded = { services: { id: string; unloaded: string[]; error?: string; busy?: boolean }[] }
+
+function UnloadButton() {
+  const { refresh } = useStatus()
+  const [busy, setBusy] = useState(false)
+  const nameOf = (id: string) => tools.find((t) => t.id === id)?.name ?? id
+
+  const unload = async (wait: boolean) => {
+    setBusy(true)
+    try {
+      const { services } = await send<Unloaded>("POST", `/api/unload?wait=${wait}`)
+      const names = services.flatMap((s) => (s.unloaded.length ? [nameOf(s.id)] : []))
+      const working = services.filter((s) => s.busy).map((s) => nameOf(s.id))
+      for (const s of services) if (s.error && !s.busy) toast.error(`${nameOf(s.id)}: ${s.error}`)
+      if (names.length) toast.success(`Unloaded ${names.join(", ")}`)
+      else if (!working.length) toast.info("No models were loaded")
+      await refresh()
+      if (working.length) {
+        const ok = await confirm({
+          title: `${working.join(" and ")} ${working.length > 1 ? "are" : "is"} still working`,
+          description: "Unload the models as soon as the current work is done?",
+          action: "Unload when done",
+        })
+        if (ok) await unload(true)
+      }
+    } catch (e) {
+      toast.error(message(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  return (
+    <Button variant="outline" size="sm" disabled={busy} onClick={() => unload(false)} title="Take every model off the GPU. They load again when they are needed.">
+      {busy ? <Loader2 className="animate-spin" /> : <Unplug />} Unload models
+    </Button>
+  )
+}
+
+function ThemeButton() {
+  const { resolvedTheme, setTheme } = useTheme()
+  const next = resolvedTheme === "dark" ? "light" : "dark"
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label={`Switch to the ${next} theme`} onClick={() => setTheme(next)}>
+          {resolvedTheme === "dark" ? <Sun /> : <Moon />}
+        </Button>
+      </TooltipTrigger>
+      <TooltipContent>Switch to the {next} theme</TooltipContent>
+    </Tooltip>
+  )
+}

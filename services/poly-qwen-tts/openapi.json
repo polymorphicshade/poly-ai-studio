@@ -1,0 +1,1450 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Qwen3-TTS",
+  "description": "Voice design, granular emotion/prosody control, zero-shot and cross-lingual voice cloning, a 50-voice library and style instructions, powered by Qwen3-TTS.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "meta"
+    ],
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/info": {
+   "get": {
+    "tags": [
+     "meta"
+    ],
+    "summary": "Info",
+    "operationId": "info_api_info_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "meta"
+    ],
+    "summary": "Unload",
+    "description": "Free every loaded model and its VRAM, so another app can use the GPU. Models load again when next used.",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Wait for running requests to finish instead of answering 409.",
+       "default": false,
+       "title": "Wait"
+      },
+      "description": "Wait for running requests to finish instead of answering 409."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "409": {
+      "description": "A request is using the models (and wait is false)."
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/transcribe": {
+   "post": {
+    "tags": [
+     "meta"
+    ],
+    "summary": "Transcribe",
+    "description": "Transcribe speech with Whisper, e.g. to fill in a reference transcript for cloning.",
+    "operationId": "transcribe_api_transcribe_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_transcribe_api_transcribe_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/voices": {
+   "get": {
+    "tags": [
+     "voices"
+    ],
+    "summary": "List Voices",
+    "operationId": "list_voices_api_voices_get",
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
+      }
+     },
+     {
+      "name": "language",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     },
+     {
+      "name": "gender",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Gender"
+      }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "voices"
+    ],
+    "summary": "Save Voice",
+    "description": "Save a cloned voice to the library so it can be reused by id.",
+    "operationId": "save_voice_api_voices_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_save_voice_api_voices_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/voices/{voice_id}": {
+   "get": {
+    "tags": [
+     "voices"
+    ],
+    "summary": "Get Voice",
+    "operationId": "get_voice_api_voices__voice_id__get",
+    "parameters": [
+     {
+      "name": "voice_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Voice Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "voices"
+    ],
+    "summary": "Delete Voice",
+    "operationId": "delete_voice_api_voices__voice_id__delete",
+    "parameters": [
+     {
+      "name": "voice_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Voice Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tts/design": {
+   "post": {
+    "tags": [
+     "tts"
+    ],
+    "summary": "Design",
+    "description": "Voice design: describe the voice in natural language.",
+    "operationId": "design_api_tts_design_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/DesignRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "audio/wav": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tts/control": {
+   "post": {
+    "tags": [
+     "tts"
+    ],
+    "summary": "Control",
+    "description": "Granular control: emotion, intensity, delivery, pace, pitch, intonation, pauses + inline markup.",
+    "operationId": "control_api_tts_control_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ControlRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "audio/wav": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tts/clone": {
+   "post": {
+    "tags": [
+     "tts"
+    ],
+    "summary": "Clone",
+    "description": "Zero-shot voice cloning.",
+    "operationId": "clone_api_tts_clone_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_clone_api_tts_clone_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "audio/wav": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tts/cross-lingual": {
+   "post": {
+    "tags": [
+     "tts"
+    ],
+    "summary": "Cross Lingual",
+    "description": "Cross-lingual cloning: the cloned voice speaks ``target_language``.",
+    "operationId": "cross_lingual_api_tts_cross_lingual_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_cross_lingual_api_tts_cross_lingual_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "audio/wav": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tts/voice": {
+   "post": {
+    "tags": [
+     "tts"
+    ],
+    "summary": "Voice",
+    "description": "Speak with a voice from the library (see GET /api/voices).",
+    "operationId": "voice_api_tts_voice_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/VoiceRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "audio/wav": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tts/style": {
+   "post": {
+    "tags": [
+     "tts"
+    ],
+    "summary": "Style",
+    "description": "Preset voice + natural-language style instruction.",
+    "operationId": "style_api_tts_style_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/StyleRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "audio/wav": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tts/styled-clone": {
+   "post": {
+    "tags": [
+     "tts"
+    ],
+    "summary": "Styled Clone",
+    "description": "Styled Clone: a cloned voice with full emotion/prosody control.\n\nCustomVoice/VoiceDesign performs the text with the controls, then zero-shot voice conversion\n(Seed-VC, or OpenVoice v2) converts the performance to the cloned voice's timbre.",
+    "operationId": "styled_clone_api_tts_styled_clone_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_styled_clone_api_tts_styled_clone_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "audio/wav": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_clone_api_tts_clone_post": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "title": "Text"
+     },
+     "ref_audio": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Ref Audio",
+      "description": "Reference clip, 3 s or longer (WAV/FLAC/OGG/MP3)."
+     },
+     "ref_text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref Text",
+      "description": "Transcript of the reference clip. If omitted, Whisper transcribes it."
+     },
+     "language": {
+      "type": "string",
+      "title": "Language",
+      "default": "Auto"
+     },
+     "x_vector_only": {
+      "type": "boolean",
+      "title": "X Vector Only",
+      "default": false
+     },
+     "generation": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Generation",
+      "description": "GenerationOptions as JSON."
+     }
+    },
+    "type": "object",
+    "required": [
+     "text",
+     "ref_audio"
+    ],
+    "title": "Body_clone_api_tts_clone_post"
+   },
+   "Body_cross_lingual_api_tts_cross_lingual_post": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "title": "Text"
+     },
+     "target_language": {
+      "type": "string",
+      "title": "Target Language"
+     },
+     "ref_audio": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref Audio"
+     },
+     "ref_text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref Text"
+     },
+     "voice_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Voice Id",
+      "description": "Use a library voice instead of uploading audio."
+     },
+     "source_language": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Language"
+     },
+     "x_vector_only": {
+      "type": "boolean",
+      "title": "X Vector Only",
+      "default": false
+     },
+     "generation": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Generation"
+     }
+    },
+    "type": "object",
+    "required": [
+     "text",
+     "target_language"
+    ],
+    "title": "Body_cross_lingual_api_tts_cross_lingual_post"
+   },
+   "Body_save_voice_api_voices_post": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "ref_audio": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Ref Audio"
+     },
+     "ref_text": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref Text"
+     },
+     "language": {
+      "type": "string",
+      "title": "Language",
+      "default": "Auto"
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "ref_audio"
+    ],
+    "title": "Body_save_voice_api_voices_post"
+   },
+   "Body_styled_clone_api_tts_styled_clone_post": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "title": "Text"
+     },
+     "language": {
+      "type": "string",
+      "title": "Language",
+      "default": "Auto"
+     },
+     "ref_audio": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref Audio",
+      "description": "Clip of the voice to clone (3 s or longer)."
+     },
+     "voice_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Voice Id",
+      "description": "Or a saved cloned voice / designed preset from the library."
+     },
+     "performer_voice_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Performer Voice Id",
+      "description": "Native speaker or designed preset that performs the styled read. Default: a VoiceDesign voice matched to the target's pitch range."
+     },
+     "performer_description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Performer Description",
+      "description": "Or describe the performer's voice."
+     },
+     "controls": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Controls",
+      "description": "Controls as JSON, e.g. {\"emotion\": \"anger\", \"intensity\": \"strong\"}."
+     },
+     "instruct": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Instruct",
+      "description": "Extra free-text style instruction."
+     },
+     "converter": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Converter",
+      "description": "auto (default), seed-vc or openvoice."
+     },
+     "conversion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversion",
+      "description": "ConversionOptions as JSON."
+     },
+     "generation": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Generation",
+      "description": "GenerationOptions as JSON."
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "Body_styled_clone_api_tts_styled_clone_post"
+   },
+   "Body_transcribe_api_transcribe_post": {
+    "properties": {
+     "audio": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Audio",
+      "description": "Speech to transcribe (WAV/FLAC/OGG/MP3)."
+     },
+     "language": {
+      "type": "string",
+      "title": "Language",
+      "description": "Spoken language, or Auto to detect it.",
+      "default": "Auto"
+     }
+    },
+    "type": "object",
+    "required": [
+     "audio"
+    ],
+    "title": "Body_transcribe_api_transcribe_post"
+   },
+   "ControlRequest": {
+    "properties": {
+     "generation": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GenerationOptions"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 5000,
+      "minLength": 1,
+      "title": "Text",
+      "description": "Text to speak. Supports [pause 500ms] and [style: ...]...[/style] markup."
+     },
+     "language": {
+      "type": "string",
+      "title": "Language",
+      "description": "Auto, Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian (or a code like 'en').",
+      "default": "Auto"
+     },
+     "voice_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Voice Id",
+      "description": "A library voice. Give this or voice_description."
+     },
+     "voice_description": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Voice Description",
+      "description": "A designed voice. Give this or voice_id."
+     },
+     "controls": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Controls"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "instruct": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 2000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Instruct",
+      "description": "Extra free-text instruction appended to the controls."
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "ControlRequest"
+   },
+   "Controls": {
+    "properties": {
+     "emotion": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "neutral",
+         "joy",
+         "excitement",
+         "tenderness",
+         "calm",
+         "sadness",
+         "anger",
+         "fear",
+         "panic",
+         "surprise",
+         "incredulity",
+         "disgust",
+         "sarcasm",
+         "nervousness",
+         "pride"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Emotion"
+     },
+     "intensity": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "slight",
+         "moderate",
+         "strong",
+         "extreme"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Intensity"
+     },
+     "delivery": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "normal",
+         "whisper",
+         "soft",
+         "breathy",
+         "loud",
+         "shouting",
+         "crying",
+         "laughing",
+         "trembling"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Delivery"
+     },
+     "pace": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "very_slow",
+         "slow",
+         "normal",
+         "fast",
+         "very_fast"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pace"
+     },
+     "pitch": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "very_low",
+         "low",
+         "normal",
+         "high",
+         "very_high"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pitch"
+     },
+     "intonation": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "natural",
+         "flat",
+         "rising",
+         "falling",
+         "expressive"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Intonation"
+     },
+     "pauses": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "natural",
+         "none",
+         "few",
+         "frequent",
+         "dramatic"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pauses"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "Controls",
+    "description": "Structured emotion/prosody controls. Every field is optional; unset fields add nothing."
+   },
+   "DesignRequest": {
+    "properties": {
+     "generation": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GenerationOptions"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 5000,
+      "minLength": 1,
+      "title": "Text",
+      "description": "Text to speak. Supports [pause 500ms] and [style: ...]...[/style] markup."
+     },
+     "language": {
+      "type": "string",
+      "title": "Language",
+      "description": "Auto, Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian (or a code like 'en').",
+      "default": "Auto"
+     },
+     "voice_description": {
+      "type": "string",
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Voice Description",
+      "examples": [
+       "Deep male voice with a slight rasp, speaking in a calm, authoritative narrator tone"
+      ]
+     },
+     "controls": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Controls"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "text",
+     "voice_description"
+    ],
+    "title": "DesignRequest"
+   },
+   "GenerationOptions": {
+    "properties": {
+     "temperature": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 2.0,
+        "exclusiveMinimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Temperature",
+      "description": "How adventurous the delivery is. Lower (0.6–0.8) gives a steadier, more consistent read; higher (1.0–1.2) gives livelier, more varied intonation but can slur words or add glitches. Default: 0.9."
+     },
+     "top_p": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 1.0,
+        "exclusiveMinimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Top P",
+      "description": "Samples only from the most likely sounds whose probabilities add up to this share. Lowering it (0.8–0.95) trims unlikely sounds for cleaner but flatter speech. 1.0 turns it off. Default: 1.0."
+     },
+     "top_k": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 1000.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Top K",
+      "description": "Samples only from the k most likely sounds at each step. Smaller (10–30) is safer and more monotone; larger allows more variety in tone and rhythm. Default: 50."
+     },
+     "repetition_penalty": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 2.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Repetition Penalty",
+      "description": "Discourages repeating the same sounds. Raise it a little (1.1–1.2) if the voice stutters, loops or drones on; too high can distort the voice. 1.0 turns it off. Default: 1.05."
+     },
+     "max_new_tokens": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 8192.0,
+        "minimum": 16.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max New Tokens",
+      "description": "Upper limit on generated audio per text segment (about 12 tokens per second). Lower it to stop runaway output such as long trailing noise; raise it if long text gets cut off. Default: 8192."
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Makes a take repeatable: the same seed with the same text and settings gives the same audio. Leave it empty for a fresh take each time. With a fixed seed, change one option at a time to hear exactly what it does."
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "GenerationOptions",
+    "description": "Sampling options. Unset fields use the checkpoint's defaults."
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "StyleRequest": {
+    "properties": {
+     "generation": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GenerationOptions"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 5000,
+      "minLength": 1,
+      "title": "Text",
+      "description": "Text to speak. Supports [pause 500ms] and [style: ...]...[/style] markup."
+     },
+     "language": {
+      "type": "string",
+      "title": "Language",
+      "description": "Auto, Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian (or a code like 'en').",
+      "default": "Auto"
+     },
+     "voice_id": {
+      "type": "string",
+      "title": "Voice Id"
+     },
+     "instruct": {
+      "type": "string",
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Instruct",
+      "examples": [
+       "Sound incredulous, as if you can't believe what you just heard"
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "text",
+     "voice_id",
+     "instruct"
+    ],
+    "title": "StyleRequest"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   },
+   "VoiceRequest": {
+    "properties": {
+     "generation": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GenerationOptions"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 5000,
+      "minLength": 1,
+      "title": "Text",
+      "description": "Text to speak. Supports [pause 500ms] and [style: ...]...[/style] markup."
+     },
+     "language": {
+      "type": "string",
+      "title": "Language",
+      "description": "Auto, Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian (or a code like 'en').",
+      "default": "Auto"
+     },
+     "voice_id": {
+      "type": "string",
+      "title": "Voice Id"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "text",
+     "voice_id"
+    ],
+    "title": "VoiceRequest"
+   }
+  }
+ }
+}

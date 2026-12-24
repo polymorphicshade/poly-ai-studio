@@ -1,0 +1,2954 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "FramePack Studio",
+  "description": "FramePack video generation (Original, F1, endframes, video extension and keyframe sequences), the queue, and post-processing: upscaling, frame interpolation, filters, loops, joins and export.",
+  "version": "0.5.1"
+ },
+ "paths": {
+  "/health": {
+   "get": {
+    "summary": "Health",
+    "operationId": "health_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/options": {
+   "get": {
+    "summary": "Choices, defaults and ranges for the operation fields",
+    "operationId": "options_options_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/unload": {
+   "post": {
+    "summary": "Free every loaded model and its VRAM, so another app can use the GPU",
+    "operationId": "unload_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Wait for queued and running jobs to finish instead of answering 409",
+       "default": false,
+       "title": "Wait"
+      },
+      "description": "Wait for queued and running jobs to finish instead of answering 409"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/loras": {
+   "get": {
+    "summary": "The LoRAs in the LoRA folder",
+    "operationId": "loras_loras_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/presets": {
+   "get": {
+    "summary": "The names of the saved generation presets, by generation type",
+    "operationId": "presets_presets_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/presets/{generation_type}/{name}": {
+   "get": {
+    "summary": "A preset's options",
+    "operationId": "get_preset_presets__generation_type___name__get",
+    "parameters": [
+     {
+      "name": "generation_type",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Generation Type"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "summary": "Save a preset: the options to fill in for this generation type",
+    "operationId": "put_preset_presets__generation_type___name__put",
+    "parameters": [
+     {
+      "name": "generation_type",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Generation Type"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": true,
+        "examples": [
+         {
+          "steps": 25,
+          "cache": "magcache",
+          "loras": {}
+         }
+        ],
+        "title": "Options"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete a preset",
+    "operationId": "delete_preset_presets__generation_type___name__delete",
+    "parameters": [
+     {
+      "name": "generation_type",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Generation Type"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/settings": {
+   "get": {
+    "summary": "Settings that apply to every job",
+    "operationId": "get_settings_settings_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "summary": "Change settings",
+    "operationId": "put_settings_settings_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "type": "object",
+        "title": "Values",
+        "examples": [
+         {
+          "mp4_crf": 16
+         }
+        ]
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/models": {
+   "get": {
+    "summary": "The model checkpoints and whether they are downloaded",
+    "operationId": "models_models_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/generate": {
+   "post": {
+    "summary": "Image-to-video (or text-to-video) with Original or F1",
+    "operationId": "generate_generate_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_generate_generate_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/extend": {
+   "post": {
+    "summary": "Extend a video (Video / Video F1), optionally towards an end frame",
+    "operationId": "extend_extend_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_extend_extend_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/batch": {
+   "post": {
+    "summary": "One image-to-video job per image, with the same settings",
+    "operationId": "batch_batch_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_batch_batch_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/sequence": {
+   "post": {
+    "summary": "One video through two or more keyframes, a generated segment between each pair",
+    "operationId": "sequence_sequence_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_sequence_sequence_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/enhance": {
+   "post": {
+    "summary": "Rewrite a prompt with more visual detail (a small local LLM)",
+    "operationId": "enhance_enhance_post",
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_enhance_enhance_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/caption": {
+   "post": {
+    "summary": "Describe an image as a prompt (a small local vision model)",
+    "operationId": "caption_caption_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_caption_caption_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/postprocess": {
+   "post": {
+    "summary": "Run a chain of post-processing operations on a video",
+    "operationId": "postprocess_postprocess_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_postprocess_postprocess_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/upscale": {
+   "post": {
+    "summary": "Upscale a video with Real-ESRGAN, optionally restoring faces (GFPGAN)",
+    "operationId": "upscale_upscale_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_upscale_upscale_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/interpolate": {
+   "post": {
+    "summary": "RIFE frame interpolation and speed change",
+    "operationId": "interpolate_interpolate_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_interpolate_interpolate_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/filters": {
+   "post": {
+    "summary": "Colour and detail filters (FFmpeg)",
+    "operationId": "filters_filters_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_filters_filters_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/loop": {
+   "post": {
+    "summary": "Repeat a video, as a loop or ping-pong",
+    "operationId": "loop_loop_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_loop_loop_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/export": {
+   "post": {
+    "summary": "Convert to MP4, WebM or GIF, with a quality and a maximum width",
+    "operationId": "export_export_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_export_export_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/join": {
+   "post": {
+    "summary": "Join two or more videos end to end",
+    "operationId": "join_join_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_join_join_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/analyze": {
+   "post": {
+    "summary": "Report a video's format, size, frame rate, length and audio",
+    "operationId": "analyze_analyze_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_analyze_analyze_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/last-state": {
+   "get": {
+    "summary": "The settings and inputs of the last generation sent with remember=true",
+    "operationId": "get_last_state_last_state_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/last-state/files/{name}": {
+   "get": {
+    "summary": "An input of the last state: 'input_image', 'input_video', 'end_frame_image' or 'sequence_image_N'",
+    "operationId": "get_last_state_file_last_state_files__name__get",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     },
+     {
+      "name": "download",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Download"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jobs": {
+   "get": {
+    "summary": "Generation and post-processing jobs, newest first",
+    "operationId": "list_jobs_jobs_get",
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 50,
+       "title": "Limit"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Cancel every queued job (running jobs keep going)",
+    "operationId": "cancel_queued_jobs_delete",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jobs/{job_id}": {
+   "get": {
+    "summary": "Get Job",
+    "operationId": "get_job_jobs__job_id__get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Wait"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Cancel a queued or running job",
+    "operationId": "cancel_job_jobs__job_id__delete",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jobs/{job_id}/preview": {
+   "get": {
+    "summary": "Latest latent preview of a running generation (PNG)",
+    "operationId": "job_preview_jobs__job_id__preview_get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jobs/{job_id}/videos/{index}": {
+   "get": {
+    "summary": "A result video (while a generation runs: the video so far)",
+    "operationId": "job_video_jobs__job_id__videos__index__get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "index",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Index"
+      }
+     },
+     {
+      "name": "download",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Download"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jobs/{job_id}/videos/{index}/last-frame": {
+   "get": {
+    "summary": "The last frame of a result video (PNG)",
+    "operationId": "job_last_frame_jobs__job_id__videos__index__last_frame_get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "index",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Index"
+      }
+     },
+     {
+      "name": "download",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Download"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jobs/{job_id}/files/{name}": {
+   "get": {
+    "summary": "A side output: 'metadata' (JSON) or 'image' (the start frame)",
+    "operationId": "job_file_jobs__job_id__files__name__get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     },
+     {
+      "name": "download",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Download"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_analyze_analyze_post": {
+    "properties": {
+     "video": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Video"
+     }
+    },
+    "type": "object",
+    "required": [
+     "video"
+    ],
+    "title": "Body_analyze_analyze_post"
+   },
+   "Body_batch_batch_post": {
+    "properties": {
+     "images": {
+      "items": {
+       "type": "string",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Images",
+      "description": "Start frames, one job each"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model",
+      "description": "original or f1",
+      "default": "original"
+     },
+     "random_seeds": {
+      "type": "boolean",
+      "title": "Random Seeds",
+      "description": "A new random seed per image (default: seed, seed+1, ...)",
+      "default": false
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     },
+     "prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prompt",
+      "description": "Prompt; timestamps give sections their own prompt, e.g. '[1s: waves] [3s: jumps]'"
+     },
+     "negative_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative Prompt"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Random seed; omit or -1 for a random one"
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seconds",
+      "description": "Video length in seconds"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width",
+      "description": "Width; the nearest supported bucket is used (with an image, its aspect ratio wins)"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Height",
+      "description": "Height; the nearest supported bucket is used"
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps"
+     },
+     "cfg": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cfg",
+      "description": "Real CFG scale; above 1 roughly doubles the time"
+     },
+     "distilled_cfg": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Distilled Cfg"
+     },
+     "cfg_rescale": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cfg Rescale"
+     },
+     "latent_window_size": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latent Window Size"
+     },
+     "blend_sections": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Blend Sections",
+      "description": "Sections to blend between timestamped prompts"
+     },
+     "cache": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache",
+      "description": "magcache, teacache or none"
+     },
+     "magcache_threshold": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Threshold"
+     },
+     "magcache_max_skips": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Max Skips"
+     },
+     "magcache_retention": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Retention"
+     },
+     "teacache_steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teacache Steps"
+     },
+     "teacache_threshold": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teacache Threshold"
+     },
+     "loras": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Loras",
+      "description": "JSON {\"name\": weight, ...} (or a list of names, weight 1.0); see /api/loras"
+     },
+     "preset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset",
+      "description": "A saved preset of this generation type (see /presets); explicit fields override it"
+     },
+     "save_metadata": {
+      "type": "boolean",
+      "title": "Save Metadata",
+      "description": "Write the metadata JSON and start image next to the video",
+      "default": true
+     },
+     "remember": {
+      "type": "boolean",
+      "title": "Remember",
+      "description": "Keep these settings and inputs for GET /last-state",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "images"
+    ],
+    "title": "Body_batch_batch_post"
+   },
+   "Body_caption_caption_post": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image"
+     }
+    },
+    "type": "object",
+    "required": [
+     "image"
+    ],
+    "title": "Body_caption_caption_post"
+   },
+   "Body_enhance_enhance_post": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "title": "Prompt"
+     }
+    },
+    "type": "object",
+    "required": [
+     "prompt"
+    ],
+    "title": "Body_enhance_enhance_post"
+   },
+   "Body_export_export_post": {
+    "properties": {
+     "video": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video"
+     },
+     "source_job": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Job"
+     },
+     "format": {
+      "type": "string",
+      "title": "Format",
+      "description": "mp4, webm or gif",
+      "default": "mp4"
+     },
+     "quality": {
+      "type": "integer",
+      "title": "Quality",
+      "description": "0-100",
+      "default": 85
+     },
+     "max_width": {
+      "type": "integer",
+      "title": "Max Width",
+      "description": "256-2048; keeps the aspect ratio",
+      "default": 1024
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name",
+      "description": "Output file name (optional)"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Body_export_export_post"
+   },
+   "Body_extend_extend_post": {
+    "properties": {
+     "video": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video",
+      "description": "The video to continue"
+     },
+     "source_job": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Job",
+      "description": "Or: continue the video of a finished job"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model",
+      "description": "original (Video) or f1 (Video F1)",
+      "default": "original"
+     },
+     "end_frame": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Frame",
+      "description": "Optional end frame (original only: 'Video with Endframe')"
+     },
+     "end_frame_strength": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Frame Strength"
+     },
+     "combine_with_source": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Combine With Source",
+      "description": "Join the result onto the source video (default true)"
+     },
+     "context_frames": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Context Frames",
+      "description": "extend: frames of the input video used as context"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     },
+     "prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prompt",
+      "description": "Prompt; timestamps give sections their own prompt, e.g. '[1s: waves] [3s: jumps]'"
+     },
+     "negative_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative Prompt"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Random seed; omit or -1 for a random one"
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seconds",
+      "description": "Video length in seconds"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width",
+      "description": "Width; the nearest supported bucket is used (with an image, its aspect ratio wins)"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Height",
+      "description": "Height; the nearest supported bucket is used"
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps"
+     },
+     "cfg": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cfg",
+      "description": "Real CFG scale; above 1 roughly doubles the time"
+     },
+     "distilled_cfg": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Distilled Cfg"
+     },
+     "cfg_rescale": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cfg Rescale"
+     },
+     "latent_window_size": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latent Window Size"
+     },
+     "blend_sections": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Blend Sections",
+      "description": "Sections to blend between timestamped prompts"
+     },
+     "cache": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache",
+      "description": "magcache, teacache or none"
+     },
+     "magcache_threshold": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Threshold"
+     },
+     "magcache_max_skips": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Max Skips"
+     },
+     "magcache_retention": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Retention"
+     },
+     "teacache_steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teacache Steps"
+     },
+     "teacache_threshold": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teacache Threshold"
+     },
+     "loras": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Loras",
+      "description": "JSON {\"name\": weight, ...} (or a list of names, weight 1.0); see /api/loras"
+     },
+     "preset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset",
+      "description": "A saved preset of this generation type (see /presets); explicit fields override it"
+     },
+     "save_metadata": {
+      "type": "boolean",
+      "title": "Save Metadata",
+      "description": "Write the metadata JSON and start image next to the video",
+      "default": true
+     },
+     "remember": {
+      "type": "boolean",
+      "title": "Remember",
+      "description": "Keep these settings and inputs for GET /last-state",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Body_extend_extend_post"
+   },
+   "Body_filters_filters_post": {
+    "properties": {
+     "video": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video"
+     },
+     "source_job": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Job"
+     },
+     "values": {
+      "type": "string",
+      "title": "Values",
+      "description": "JSON, e.g. {\"brightness\": 10, \"saturation\": 1.2, \"vignette\": 30}; see /api/options"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "values"
+    ],
+    "title": "Body_filters_filters_post"
+   },
+   "Body_generate_generate_post": {
+    "properties": {
+     "model": {
+      "type": "string",
+      "title": "Model",
+      "description": "original or f1",
+      "default": "original"
+     },
+     "image": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image",
+      "description": "Start frame; without one the video starts from latent_type"
+     },
+     "image_from_job": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image From Job",
+      "description": "Or: start from the last frame of a finished job's video"
+     },
+     "end_frame": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Frame",
+      "description": "Optional end frame (original only: 'Original with Endframe')"
+     },
+     "end_frame_strength": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Frame Strength",
+      "description": "How strongly the end frame guides the video"
+     },
+     "latent_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latent Type",
+      "description": "Start without an image from: noise, white, black or green"
+     },
+     "count": {
+      "type": "integer",
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "title": "Count",
+      "description": "How many videos to queue (seed, seed+1, ...); more than 1 returns {\"jobs\": [...]}",
+      "default": 1
+     },
+     "random_seeds": {
+      "type": "boolean",
+      "title": "Random Seeds",
+      "description": "With count > 1: a new random seed per video instead of seed+1",
+      "default": false
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     },
+     "prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prompt",
+      "description": "Prompt; timestamps give sections their own prompt, e.g. '[1s: waves] [3s: jumps]'"
+     },
+     "negative_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative Prompt"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Random seed; omit or -1 for a random one"
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seconds",
+      "description": "Video length in seconds"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width",
+      "description": "Width; the nearest supported bucket is used (with an image, its aspect ratio wins)"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Height",
+      "description": "Height; the nearest supported bucket is used"
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps"
+     },
+     "cfg": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cfg",
+      "description": "Real CFG scale; above 1 roughly doubles the time"
+     },
+     "distilled_cfg": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Distilled Cfg"
+     },
+     "cfg_rescale": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cfg Rescale"
+     },
+     "latent_window_size": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latent Window Size"
+     },
+     "blend_sections": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Blend Sections",
+      "description": "Sections to blend between timestamped prompts"
+     },
+     "cache": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache",
+      "description": "magcache, teacache or none"
+     },
+     "magcache_threshold": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Threshold"
+     },
+     "magcache_max_skips": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Max Skips"
+     },
+     "magcache_retention": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Retention"
+     },
+     "teacache_steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teacache Steps"
+     },
+     "teacache_threshold": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teacache Threshold"
+     },
+     "loras": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Loras",
+      "description": "JSON {\"name\": weight, ...} (or a list of names, weight 1.0); see /api/loras"
+     },
+     "preset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset",
+      "description": "A saved preset of this generation type (see /presets); explicit fields override it"
+     },
+     "save_metadata": {
+      "type": "boolean",
+      "title": "Save Metadata",
+      "description": "Write the metadata JSON and start image next to the video",
+      "default": true
+     },
+     "remember": {
+      "type": "boolean",
+      "title": "Remember",
+      "description": "Keep these settings and inputs for GET /last-state",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Body_generate_generate_post"
+   },
+   "Body_interpolate_interpolate_post": {
+    "properties": {
+     "video": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video"
+     },
+     "source_job": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Job"
+     },
+     "interpolation": {
+      "type": "string",
+      "title": "Interpolation",
+      "description": "none, 2x or 4x frames",
+      "default": "2x"
+     },
+     "speed": {
+      "type": "number",
+      "title": "Speed",
+      "description": "0.25-4; below 1 slows the video down (ignored when streaming)",
+      "default": 1.0
+     },
+     "streaming": {
+      "type": "boolean",
+      "title": "Streaming",
+      "default": false
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Body_interpolate_interpolate_post"
+   },
+   "Body_join_join_post": {
+    "properties": {
+     "videos": {
+      "items": {
+       "type": "string",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Videos",
+      "description": "Videos in order",
+      "default": []
+     },
+     "source_jobs": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Jobs",
+      "description": "Or/also: JSON list of job IDs whose videos to append"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Body_join_join_post"
+   },
+   "Body_loop_loop_post": {
+    "properties": {
+     "video": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video"
+     },
+     "source_job": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Job"
+     },
+     "type": {
+      "type": "string",
+      "title": "Type",
+      "description": "loop or ping-pong",
+      "default": "loop"
+     },
+     "loops": {
+      "type": "integer",
+      "title": "Loops",
+      "description": "Extra repeats, 1-10",
+      "default": 1
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Body_loop_loop_post"
+   },
+   "Body_postprocess_postprocess_post": {
+    "properties": {
+     "operations": {
+      "type": "string",
+      "title": "Operations",
+      "description": "JSON list, e.g. [{\"op\": \"upscale\", \"model\": \"RealESRGAN_x2plus\"}, {\"op\": \"export\", \"format\": \"gif\"}]"
+     },
+     "video": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video"
+     },
+     "source_job": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Job",
+      "description": "Or: the video of a finished job"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "operations"
+    ],
+    "title": "Body_postprocess_postprocess_post"
+   },
+   "Body_sequence_sequence_post": {
+    "properties": {
+     "images": {
+      "items": {
+       "type": "string",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Images",
+      "description": "Keyframes in order, 2 to 10"
+     },
+     "prompts": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prompts",
+      "description": "JSON list, one prompt per segment (one fewer than images); blank entries use 'prompt'"
+     },
+     "segment_seconds": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Segment Seconds",
+      "description": "JSON list, one length per segment; without it every segment is 'seconds' long"
+     },
+     "chain": {
+      "type": "boolean",
+      "title": "Chain",
+      "description": "Start each segment from the last frame the one before produced, so the joins have no jump; false starts each segment exactly on its keyframe",
+      "default": true
+     },
+     "end_frame_strength": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Frame Strength",
+      "description": "How strongly each next keyframe guides its segment"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     },
+     "prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prompt",
+      "description": "Prompt; timestamps give sections their own prompt, e.g. '[1s: waves] [3s: jumps]'"
+     },
+     "negative_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative Prompt"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Random seed; omit or -1 for a random one"
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seconds",
+      "description": "Video length in seconds"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width",
+      "description": "Width; the nearest supported bucket is used (with an image, its aspect ratio wins)"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Height",
+      "description": "Height; the nearest supported bucket is used"
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps"
+     },
+     "cfg": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cfg",
+      "description": "Real CFG scale; above 1 roughly doubles the time"
+     },
+     "distilled_cfg": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Distilled Cfg"
+     },
+     "cfg_rescale": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cfg Rescale"
+     },
+     "latent_window_size": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latent Window Size"
+     },
+     "blend_sections": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Blend Sections",
+      "description": "Sections to blend between timestamped prompts"
+     },
+     "cache": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache",
+      "description": "magcache, teacache or none"
+     },
+     "magcache_threshold": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Threshold"
+     },
+     "magcache_max_skips": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Max Skips"
+     },
+     "magcache_retention": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Retention"
+     },
+     "teacache_steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teacache Steps"
+     },
+     "teacache_threshold": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teacache Threshold"
+     },
+     "loras": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Loras",
+      "description": "JSON {\"name\": weight, ...} (or a list of names, weight 1.0); see /api/loras"
+     },
+     "preset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset",
+      "description": "A saved preset of this generation type (see /presets); explicit fields override it"
+     },
+     "save_metadata": {
+      "type": "boolean",
+      "title": "Save Metadata",
+      "description": "Write the metadata JSON and start image next to the video",
+      "default": true
+     },
+     "remember": {
+      "type": "boolean",
+      "title": "Remember",
+      "description": "Keep these settings and inputs for GET /last-state",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "images"
+    ],
+    "title": "Body_sequence_sequence_post"
+   },
+   "Body_upscale_upscale_post": {
+    "properties": {
+     "video": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video"
+     },
+     "source_job": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Job"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model",
+      "description": "See /api/options; default the first model"
+     },
+     "scale": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scale",
+      "description": "Output scale, up to the model's native scale"
+     },
+     "tile": {
+      "type": "integer",
+      "title": "Tile",
+      "description": "0 (no tiling), 256 or 512; tiles use less VRAM",
+      "default": 0
+     },
+     "enhance_face": {
+      "type": "boolean",
+      "title": "Enhance Face",
+      "default": false
+     },
+     "denoise": {
+      "type": "number",
+      "title": "Denoise",
+      "description": "RealESR-general-x4v3 only, 0-1",
+      "default": 0.5
+     },
+     "streaming": {
+      "type": "boolean",
+      "title": "Streaming",
+      "description": "Low-memory mode for long or large videos",
+      "default": false
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Body_upscale_upscale_post"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "stable-diffusion",
+  "name": "Stable Diffusion",
+  "group": "Image",
+  "order": 50,
+  "description": "The Stable Diffusion WebUI, with ControlNet and its other extensions",
+  "url": "http://stable-diffusion:7860",
+  "status": {
+    "path": "/sdapi/v1/memory",
+    "vram_bytes": "cuda.reserved.current"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/stable-diffusion/controlnet": "/controlnet",
+    "/api/stable-diffusion": "/sdapi/v1"
+  },
+  "gpu": "/(sdapi/v1|controlnet)/.+",
+  "light": "/sdapi/v1/(unload-.+|interrupt|skip|png-info|refresh-.+|server-.+)",
+  "embed": true
+}

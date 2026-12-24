@@ -1,0 +1,166 @@
+import { ArrowUp, FileText, Loader2, Paperclip, Square, X } from "lucide-react"
+import { useCallback, useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
+import { Picker } from "@/components/fields"
+import { Button } from "@/components/ui/button"
+import { Label } from "@/components/ui/label"
+import { Switch } from "@/components/ui/switch"
+import { Textarea } from "@/components/ui/textarea"
+import { attempt, form, message, send as call } from "@/lib/api"
+import { uid } from "@/lib/format"
+import { useVisible } from "@/lib/hooks"
+import { API, type Attached, type Preset, type Settings } from "./api"
+import type { Chats } from "./chats"
+import { isSend } from "./messages"
+
+export type Options = { effort: string; tools: boolean }
+
+const EFFORTS = [
+  { value: "off", label: "No thinking" },
+  { value: "low", label: "Think a little" },
+  { value: "high", label: "Think" },
+  { value: "xhigh", label: "Think hard" },
+]
+
+/** A file of the message being written: uploading until it has an id. */
+type Pending = { key: string; name: string; kind: Attached["kind"]; url: string; id?: string; note?: string; error?: string }
+
+/** The files of the message being written. */
+export function useAttachments() {
+  const [items, setItems] = useState<Pending[]>([])
+  const remove = useCallback((keys: string[]) => {
+    setItems((now) => now.filter((a) => {
+      if (!keys.includes(a.key)) return true
+      URL.revokeObjectURL(a.url)
+      return false
+    }))
+  }, [])
+  const add = useCallback((files: Iterable<File>) => {
+    for (const file of files) {
+      // By name, as the server does it: to a browser, "a.ts" is a video.
+      const kind = /\.(mp4|m4v|webm|mov|mkv)$/i.test(file.name) ? "video" : /\.(jpe?g|png|gif|webp|bmp)$/i.test(file.name) ? "image" : "document"
+      const item: Pending = { key: uid(), name: file.name, kind, url: URL.createObjectURL(file) }
+      const change = (patch: Partial<Pending>) => setItems((now) => now.map((a) => (a.key === item.key ? { ...a, ...patch } : a)))
+      setItems((now) => [...now, item])
+      call<Attached>("POST", `${API}/files`, form({ file })).then(({ id, note, kind }) => change({ id, note, kind }), (e) => change({ error: message(e) }))
+    }
+  }, [])
+  return { items, add, remove }
+}
+
+export function Composer({ chats, files, presets, settings, preset, onPreset, options, setOptions, onSend }: {
+  chats: Chats
+  files: ReturnType<typeof useAttachments>
+  presets: Preset[]
+  settings: Settings
+  preset: number | null
+  onPreset: (id: number | null) => void
+  options: Options
+  setOptions: (patch: Partial<Options>) => void
+  onSend: (text: string, attachments: string[], accepted: () => void) => Promise<unknown>
+}) {
+  const [text, setText] = useState("")
+  const [stopping, setStopping] = useState(false)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const file = useRef<HTMLInputElement>(null)
+  const visible = useVisible()
+  const { running, openId } = chats
+  useEffect(() => {
+    if (visible && matchMedia("(hover: hover)").matches) box.current?.focus({ preventScroll: true })
+  }, [visible, openId])
+
+  const send = async () => {
+    const sent = files.items
+    if (running || (!text.trim() && !sent.length)) return
+    if (sent.some((a) => !a.id)) return toast.error("Wait for the attachments to upload, or remove the ones that failed.")
+    await attempt(() =>
+      onSend(text, sent.map((a) => a.id!), () => {
+        setText("")
+        files.remove(sent.map((a) => a.key))
+      }),
+    )
+  }
+  const stop = async () => {
+    setStopping(true)
+    await attempt(() => call("POST", `${API}/chats/${openId}/stop`))
+    setStopping(false)
+  }
+
+  return (
+    <form
+      className="mx-auto w-full max-w-3xl px-4 pb-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        send()
+      }}
+    >
+      <div className="bg-card focus-within:border-ring rounded-2xl border shadow-sm transition-colors">
+        {files.items.length > 0 && (
+          <ul className="flex flex-wrap gap-2 p-3 pb-0">
+            {files.items.map((a) => (
+              <li key={a.key} title={a.error ?? a.name} className="flex max-w-64 items-center gap-2 rounded-lg border p-1.5 pr-1">
+                <Preview item={a} />
+                <span className="min-w-0 text-xs">
+                  <span className="block truncate">{a.name}</span>
+                  <span className={a.error ? "text-destructive line-clamp-2" : "text-muted-foreground block truncate"}>{a.error ?? (a.id ? a.note : "Uploading…")}</span>
+                </span>
+                <Button type="button" variant="ghost" size="icon" className="size-6 shrink-0" aria-label={`Remove ${a.name}`} onClick={() => files.remove([a.key])}>
+                  <X />
+                </Button>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Textarea
+          ref={box}
+          aria-label="Message"
+          placeholder="Ask anything"
+          rows={1}
+          className="max-h-[40vh] min-h-12 resize-none border-0 bg-transparent px-4 pt-3.5 pb-1 text-[0.925rem] shadow-none focus-visible:ring-0 dark:bg-transparent"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (!isSend(e)) return
+            e.preventDefault()
+            send()
+          }}
+          onPaste={(e) => {
+            if (!e.clipboardData.files.length) return
+            e.preventDefault()
+            files.add([...e.clipboardData.files])
+          }}
+        />
+        <div className="flex flex-wrap items-center gap-2 p-2">
+          <Button type="button" variant="ghost" size="icon" className="size-8" aria-label="Attach files" title="Attach pictures, videos or documents. You can also paste or drop them." onClick={() => file.current?.click()}>
+            <Paperclip />
+          </Button>
+          <input ref={file} type="file" multiple hidden onChange={(e) => {
+            files.add([...(e.target.files ?? [])])
+            e.target.value = ""
+          }} />
+          <Picker aria-label="How much the model thinks before it answers" size="sm" className="w-36" value={options.effort} onChange={(effort) => setOptions({ effort })} options={EFFORTS} />
+          <Picker aria-label="Instructions for this chat" size="sm" className="w-40" value={preset === null ? "" : String(preset)} onChange={(id) => onPreset(Number(id) || null)} options={[{ value: "", label: "No instructions" }, ...presets.map((p) => ({ value: String(p.id), label: p.name }))]} />
+          <Label className="ml-1 gap-2 text-xs font-normal" title={settings.searxng_url ? "Let the model search the web, read web pages and calculate" : "Let the model read web pages and calculate. For web search, set a SearXNG address in the settings."}>
+            <Switch checked={options.tools} onCheckedChange={(tools) => setOptions({ tools })} /> Tools
+          </Label>
+          {running ? (
+            <Button type="button" size="icon" className="ml-auto size-8 rounded-full" aria-label="Stop" title="Stop" disabled={stopping} onClick={stop}>
+              <Square className="size-3.5 fill-current" />
+            </Button>
+          ) : (
+            <Button type="submit" size="icon" className="ml-auto size-8 rounded-full" aria-label="Send" title="Send (Enter)" disabled={!text.trim() && !files.items.length}>
+              <ArrowUp />
+            </Button>
+          )}
+        </div>
+      </div>
+    </form>
+  )
+}
+
+function Preview({ item }: { item: Pending }) {
+  if (!item.id && !item.error) return <Loader2 className="text-muted-foreground m-2.5 size-5 shrink-0 animate-spin" />
+  if (item.kind === "image") return <img src={item.url} alt="" className="size-10 shrink-0 rounded object-cover" />
+  if (item.kind === "video") return <video src={item.url} muted preload="metadata" className="size-10 shrink-0 rounded object-cover" />
+  return <FileText className="text-muted-foreground m-2.5 size-5 shrink-0" />
+}

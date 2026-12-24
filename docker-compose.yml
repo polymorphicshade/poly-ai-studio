@@ -1,0 +1,188 @@
+# AI Studio: one web UI and one REST API for text, audio, image and video models on an NVIDIA GPU.
+#
+#   cp .env.example .env            # optional: ports, folders, models, ...
+#   docker compose up -d --build
+#   http://<host>:8080              (API documentation at /docs)
+#
+# Every setting is explained in .env.example. The first start builds the images, and each model downloads the first
+# time it is used. After that, nothing needs the internet.
+
+name: ai-studio
+
+x-gpu: &gpu
+  resources:
+    reservations:
+      devices:
+        - driver: nvidia
+          device_ids: ["${GPU:-0}"]
+          capabilities: [gpu]
+
+x-service: &service
+  restart: unless-stopped
+  depends_on:
+    init:
+      condition: service_completed_successfully
+  deploy: *gpu
+
+services:
+  # The only container with published ports. It passes requests on to the services below and unloads one service's
+  # models before another one's need the GPU. It uses the GPU itself only to read how full it is.
+  gateway:
+    <<: *service
+    build:
+      context: .
+      dockerfile: gateway/Dockerfile
+    image: ai-studio-gateway
+    ports:
+      - "${PORT:-8080}:8080"
+      - "${WEBUI_PORT:-7860}:7860"
+      - "${HTTPS_PORT:-8443}:8443"
+      - "${WEBUI_HTTPS_PORT:-8446}:8446"
+    environment:
+      AUTH: ${AUTH:-}
+      HTTPS: ${HTTPS:-0}
+      TLS_SAN: ${TLS_SAN:-}
+      FREE_GPU: ${FREE_GPU:-1}
+      # Where browsers find the Stable Diffusion WebUI
+      WEBUI_PORT: ${WEBUI_PORT:-7860}
+      WEBUI_HTTPS_PORT: ${WEBUI_HTTPS_PORT:-8446}
+      WEBUI_URL: ${WEBUI_URL:-}
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/gateway/tls:/data/tls
+
+  # ------------------------------------------------------------------------------------------------------------ text
+  qwen-chat:
+    <<: *service
+    build: ./services/poly-qwen-chat
+    image: ai-studio-qwen-chat
+    environment:
+      POLY_CHAT_MODEL: ${CHAT_MODEL:-unsloth/Qwen4-35B-A3B-GGUF:UD-IQ4_XS}
+      POLY_CHAT_CONTEXT: ${CHAT_CONTEXT:-65536}
+      POLY_CHAT_QUANTIZE: ${CHAT_QUANTIZE:-Q4_K_M}
+      POLY_CHAT_SEARXNG_URL: ${CHAT_SEARXNG_URL:-}
+      POLY_CHAT_ENGINE_ARGS: ${CHAT_ENGINE_ARGS:-}
+      POLY_CHAT_SERVE_ARGS: ${CHAT_SERVE_ARGS:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+    extra_hosts:
+      - host.docker.internal:host-gateway   # so CHAT_SEARXNG_URL can name this machine
+    volumes:
+      - ${MODELS_DIR:-./data/models}/qwen-chat:/data/cache
+      - ${CONFIG_DIR:-./data/config}/qwen-chat:/data/chats
+      - ${CHAT_MODELS_DIR:-./data/models/my-chat-models}:/models:ro
+
+  # ----------------------------------------------------------------------------------------------------------- audio
+  chatterbox:
+    <<: *service
+    build: ./services/poly-chatterbox
+    image: ai-studio-chatterbox
+    environment:
+      POLY_CHATTERBOX_MAX_LOADED_MODELS: ${CHATTERBOX_MAX_LOADED_MODELS:-3}
+      POLY_CHATTERBOX_MULTILINGUAL_VERSION: ${CHATTERBOX_MULTILINGUAL_VERSION:-v3}
+      POLY_CHATTERBOX_MAX_CHUNK_CHARS: ${CHATTERBOX_MAX_CHUNK_CHARS:-300}
+      POLY_CHATTERBOX_SERVE_ARGS: ${CHATTERBOX_SERVE_ARGS:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_HUB_OFFLINE: ${OFFLINE:-0}
+    volumes:
+      - ${MODELS_DIR:-./data/models}/chatterbox:/data/cache
+      - ${CONFIG_DIR:-./data/config}/chatterbox/library:/data/library
+      - ${CONFIG_DIR:-./data/config}/chatterbox/prompts:/data/prompts
+
+  qwen-tts:
+    <<: *service
+    build: ./services/poly-qwen-tts
+    image: ai-studio-qwen-tts
+    environment:
+      POLY_TTS_MAX_LOADED_MODELS: ${TTS_MAX_LOADED_MODELS:-3}
+      POLY_TTS_AUTO_TRANSCRIBE: ${TTS_AUTO_TRANSCRIBE:-1}
+      POLY_TTS_VC: ${TTS_VOICE_CONVERTER:-auto}
+      POLY_TTS_SERVE_ARGS: ${TTS_SERVE_ARGS:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_HUB_OFFLINE: ${OFFLINE:-0}
+    volumes:
+      - ${MODELS_DIR:-./data/models}/qwen-tts:/data/cache
+      - ${CONFIG_DIR:-./data/config}/qwen-tts:/data/library
+
+  # ----------------------------------------------------------------------------------------------------------- image
+  qwen-image:
+    <<: *service
+    build: ./services/poly-qwen-image
+    image: ai-studio-qwen-image
+    environment:
+      QWEN_IMAGE_VARIANT: ${IMAGE_VARIANT:-gguf-q4_k_m}
+      QWEN_IMAGE_SERVE_ARGS: ${IMAGE_SERVE_ARGS:-}
+      API_BASE_URL: /api/qwen-image   # the links in its answers
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_HUB_OFFLINE: ${OFFLINE:-0}
+    volumes:
+      - ${MODELS_DIR:-./data/models}/qwen-image:/data/cache
+      - ${OUTPUTS_DIR:-./data/outputs}/qwen-image:/data/outputs
+
+  stable-diffusion:
+    <<: *service
+    build: ./services/poly-stable-diffusion-webui
+    image: ai-studio-stable-diffusion
+    environment:
+      COMMANDLINE_ARGS: --skip-load-model-at-start ${SD_ARGS---xformers}
+      GPU_LEASE_URL: http://gateway:8090/lease/stable-diffusion   # asks the gateway for its turn on the GPU
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_HUB_OFFLINE: ${OFFLINE:-0}
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/stable-diffusion:/data
+      - ${MODELS_DIR:-./data/models}/stable-diffusion:/data/models
+      - ${OUTPUTS_DIR:-./data/outputs}/stable-diffusion:/data/outputs
+      - stable-diffusion-packages:/opt/venv
+
+  # ----------------------------------------------------------------------------------------------------------- video
+  framepack:
+    <<: *service
+    build:
+      context: ./services/poly-framepack-studio
+      args:
+        ATTENTION: ${FRAMEPACK_ATTENTION:-flash}
+        TORCH_CUDA_ARCH_LIST: ${FRAMEPACK_CUDA_ARCHS:-8.6}
+        MAX_JOBS: ${FRAMEPACK_BUILD_JOBS:-1}
+        NVCC_THREADS: ${FRAMEPACK_BUILD_THREADS:-2}
+    image: ai-studio-framepack
+    environment:
+      FRAMEPACK_SERVE_ARGS: ${FRAMEPACK_SERVE_ARGS:-}
+      API_BASE_URL: /api/framepack   # the links in its answers
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_HUB_OFFLINE: ${OFFLINE:-0}
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/framepack:/data
+      - ${MODELS_DIR:-./data/models}/framepack:/data/cache
+      - ${OUTPUTS_DIR:-./data/outputs}/framepack:/data/outputs
+      - ${LORAS_DIR:-./data/models/framepack-loras}:/data/loras
+
+  # Runs once before the others: makes the folders above and gives the ones Docker made as root to uid 1000, the user
+  # every service runs as. Folders that belong to someone else are left alone.
+  init:
+    image: busybox:1.37
+    network_mode: none
+    volumes:
+      - ${MODELS_DIR:-./data/models}:/data/models
+      - ${OUTPUTS_DIR:-./data/outputs}:/data/outputs
+      - ${CONFIG_DIR:-./data/config}:/data/config
+      - ${LORAS_DIR:-./data/models/framepack-loras}:/data/loras
+      - ${CHAT_MODELS_DIR:-./data/models/my-chat-models}:/data/chat-models
+    working_dir: /data
+    command:
+      - sh
+      - -ec
+      - |
+        for dir in \
+            models/qwen-chat models/chatterbox models/qwen-tts models/qwen-image models/stable-diffusion models/framepack \
+            outputs/qwen-image outputs/stable-diffusion outputs/framepack \
+            config/gateway/tls config/qwen-chat config/chatterbox/library config/chatterbox/prompts config/qwen-tts \
+            config/stable-diffusion/models config/stable-diffusion/outputs config/stable-diffusion \
+            config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack
+        do
+            mkdir -p "$$dir"
+            [ "$$(stat -c %u "$$dir")" != 0 ] || chown -R 1000:1000 "$$dir" || echo "$$dir belongs to root, which can't be changed"
+        done
+        for dir in models outputs config config/gateway config/chatterbox loras chat-models; do
+            [ "$$(stat -c %u "$$dir")" != 0 ] || chown 1000:1000 "$$dir" || true
+        done
+
+volumes:
+  stable-diffusion-packages:   # Python packages, with those the WebUI's extensions add (filled from the image at first)

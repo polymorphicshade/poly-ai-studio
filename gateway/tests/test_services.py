@@ -1,0 +1,67 @@
+import json
+
+import pytest
+from conftest import SERVICES
+
+from gateway.services import load_services
+
+services = load_services(SERVICES, {"QWEN_CHAT_URL": "http://127.0.0.1:9000/", "CHATTERBOX_URL": " "})
+
+
+def test_the_manifests():
+    assert list(services) == ["qwen-chat", "chatterbox", "qwen-tts", "qwen-image", "stable-diffusion", "framepack"]
+    assert [s.group for s in services.values()] == ["Text", "Audio", "Audio", "Image", "Image", "Video"]
+    assert services["qwen-chat"].url == "http://127.0.0.1:9000" and services["chatterbox"].url == "http://chatterbox:8000"
+    assert [s.id for s in services.values() if s.embed] == ["stable-diffusion"]
+
+
+@pytest.mark.parametrize("public, service, internal", [
+    ("/api/chatterbox/tts/turbo", "chatterbox", "/api/tts/turbo"),
+    ("/v1/messages", "qwen-chat", "/v1/messages"),
+    ("/api/qwen-chat/chats/1", "qwen-chat", "/api/chats/1"),
+    ("/api/stable-diffusion/txt2img", "stable-diffusion", "/sdapi/v1/txt2img"),
+    ("/api/stable-diffusion/controlnet/detect", "stable-diffusion", "/controlnet/detect"),
+    ("/api/stable-diffusion/controlnets", "stable-diffusion", "/sdapi/v1/controlnets"),
+])
+def test_routes(public, service, internal):
+    assert services[service].to_internal(public) == internal and services[service].to_public(internal) == public
+    assert [s.id for s in services.values() if s.to_internal(public)] == [service]
+
+
+@pytest.mark.parametrize("service, method, path, gpu", [
+    ("chatterbox", "POST", "/api/tts/turbo", True),
+    ("chatterbox", "POST", "/api/prompts", False),
+    ("chatterbox", "GET", "/api/info", False),
+    ("qwen-chat", "POST", "/api/chats/1/stop", False),
+    ("qwen-chat", "POST", "/api/chats/1/messages", True),
+    ("qwen-chat", "POST", "/v1/messages", True),
+    ("qwen-image", "POST", "/api/controlnet/models/x/download", False),
+    ("qwen-image", "POST", "/api/generate", True),
+    ("framepack", "POST", "/api/join", False),
+    ("framepack", "POST", "/api/upscale", True),
+    ("stable-diffusion", "POST", "/sdapi/v1/txt2img", True),
+    ("stable-diffusion", "POST", "/sdapi/v1/interrupt", False),
+    ("stable-diffusion", "POST", "/run/predict", False),  # the web UI's: it asks for a lease itself
+])
+def test_what_needs_the_gpu(service, method, path, gpu):
+    assert services[service].needs_gpu(method, path) is gpu
+
+
+def test_every_light_path_exists():
+    """A renamed endpoint would silently start to unload the other services."""
+    import re
+
+    for s in services.values():
+        if doc := s.snapshot():
+            posts = [s.openapi.get("prefix", "") + re.sub(r"\{\w+\}", "x", p) for p, item in doc["paths"].items() if "post" in item]
+            assert [p for p in posts if not s.needs_gpu("POST", p)], s.id
+            assert "/api/unload" in posts and not s.needs_gpu("POST", "/api/unload")
+
+
+def test_bad_manifests(tmp_path):
+    with pytest.raises(ValueError, match="No service.json"):
+        load_services(tmp_path, {})
+    (tmp_path / "x").mkdir()
+    (tmp_path / "x" / "service.json").write_text(json.dumps({"id": "x", "colour": "red"}))
+    with pytest.raises(ValueError, match="colour"):
+        load_services(tmp_path, {})

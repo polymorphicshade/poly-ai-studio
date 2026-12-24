@@ -1,0 +1,1651 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Qwen Chat",
+  "description": "Chat with Qwen4-35B-A3B and similar models. `/api/chats` keeps the history; `/v1/chat/completions` (like OpenAI's API) and `/v1/messages` (like Anthropic's, for Claude Code) keep nothing.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "model"
+    ],
+    "summary": "Whether the server is up, and what the model is doing",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/load": {
+   "post": {
+    "tags": [
+     "model"
+    ],
+    "summary": "Load the model now instead of with the next message",
+    "description": "Downloads it first if needed. Answers when the model is ready.",
+    "operationId": "load_model_api_load_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "model"
+    ],
+    "summary": "Free the GPU memory",
+    "description": "The model loads again with the next message. Never interrupts a reply.",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Let a running reply finish first instead of answering 409",
+       "default": false,
+       "title": "Wait"
+      },
+      "description": "Let a running reply finish first instead of answering 409"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chats": {
+   "get": {
+    "tags": [
+     "chats"
+    ],
+    "summary": "All chats, most recent first, or those that match a search",
+    "description": "A chat found by one of its messages has a `match` with the message's id and an extract.",
+    "operationId": "list_chats_api_chats_get",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "description": "Words to look for in titles and messages",
+       "default": "",
+       "title": "Q"
+      },
+      "description": "Words to look for in titles and messages"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "chats"
+    ],
+    "summary": "Start a chat",
+    "operationId": "create_chat_api_chats_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewChat"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chats/{chat_id}": {
+   "get": {
+    "tags": [
+     "chats"
+    ],
+    "summary": "A chat with its messages",
+    "description": "`versions` lists the ids of all versions of a message, if you edited it or asked for another reply. `steps` are the tools a reply used on the way, with what was written before each. A `summary` means that the model gets that text instead of the messages before this one.",
+    "operationId": "get_chat_api_chats__chat_id__get",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "chats"
+    ],
+    "summary": "Rename a chat, or change its preset",
+    "operationId": "change_chat_api_chats__chat_id__patch",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChatChanges"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "chats"
+    ],
+    "summary": "Delete a chat and its attachments",
+    "operationId": "delete_chat_api_chats__chat_id__delete",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chats/{chat_id}/version": {
+   "post": {
+    "tags": [
+     "chats"
+    ],
+    "summary": "Go to another version of a message",
+    "description": "Also brings back the messages that came after that version.",
+    "operationId": "show_version_api_chats__chat_id__version_post",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Version"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chats/{chat_id}/export": {
+   "get": {
+    "tags": [
+     "chats"
+    ],
+    "summary": "Download a chat",
+    "description": "Markdown has the conversation, JSON has everything: thoughts, tool results and other versions of messages.",
+    "operationId": "export_chat_api_chats__chat_id__export_get",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     },
+     {
+      "name": "format",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "markdown",
+        "json"
+       ],
+       "type": "string",
+       "default": "markdown",
+       "title": "Format"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/export": {
+   "get": {
+    "tags": [
+     "chats"
+    ],
+    "summary": "Download all chats",
+    "description": "A zip with each chat as Markdown, and all of them in `chats.json`. Attachments are not included.",
+    "operationId": "export_all_api_export_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     }
+    }
+   }
+  },
+  "/api/chats/{chat_id}/messages": {
+   "post": {
+    "tags": [
+     "replies"
+    ],
+    "summary": "Send a message and get the reply",
+    "description": "The events are `start` (the reply so far), `status` (while the model loads, for example), `reasoning` and `content` (more text), `step` (what was written so far led to using tools; the text starts over), `tool` (a tool call with its result) and `done` (the finished reply). The reply is finished and saved even if you stop listening.",
+    "operationId": "send_message_api_chats__chat_id__messages_post",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewMessage"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chats/{chat_id}/regenerate": {
+   "post": {
+    "tags": [
+     "replies"
+    ],
+    "summary": "Write the last reply again",
+    "description": "The old reply is kept as another version, unless it was empty.",
+    "operationId": "regenerate_api_chats__chat_id__regenerate_post",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Again"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chats/{chat_id}/stream": {
+   "get": {
+    "tags": [
+     "replies"
+    ],
+    "summary": "Follow the reply that is being written",
+    "description": "The same events as when sending a message. 204 if no reply is being written.",
+    "operationId": "follow_api_chats__chat_id__stream_get",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chats/{chat_id}/stop": {
+   "post": {
+    "tags": [
+     "replies"
+    ],
+    "summary": "Stop the reply, keeping what has been written",
+    "operationId": "stop_api_chats__chat_id__stop_post",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/files": {
+   "post": {
+    "tags": [
+     "attachments"
+    ],
+    "summary": "Upload a file to attach to a message",
+    "description": "PDFs and text files are turned into text. Scanned pages go to the model as pictures.",
+    "operationId": "upload_api_files_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_upload_api_files_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/files/{file_id}": {
+   "get": {
+    "tags": [
+     "attachments"
+    ],
+    "summary": "An attachment",
+    "operationId": "get_file_api_files__file_id__get",
+    "parameters": [
+     {
+      "name": "file_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "File Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/presets": {
+   "get": {
+    "tags": [
+     "settings"
+    ],
+    "summary": "Saved instructions for the model",
+    "operationId": "list_presets_api_presets_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "settings"
+    ],
+    "summary": "Add a preset",
+    "operationId": "add_preset_api_presets_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Preset"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/presets/{preset_id}": {
+   "put": {
+    "tags": [
+     "settings"
+    ],
+    "summary": "Change a preset",
+    "description": "Chats that use it follow the new instructions from their next reply.",
+    "operationId": "change_preset_api_presets__preset_id__put",
+    "parameters": [
+     {
+      "name": "preset_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Preset Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Preset"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "settings"
+    ],
+    "summary": "Delete a preset",
+    "description": "Chats that use it go on without instructions.",
+    "operationId": "delete_preset_api_presets__preset_id__delete",
+    "parameters": [
+     {
+      "name": "preset_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Preset Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/settings": {
+   "get": {
+    "tags": [
+     "settings"
+    ],
+    "summary": "What can be changed while the server runs",
+    "operationId": "get_settings_api_settings_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "settings"
+    ],
+    "summary": "Change settings",
+    "operationId": "change_settings_api_settings_patch",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SettingsChanges"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/settings/test-search": {
+   "post": {
+    "tags": [
+     "settings"
+    ],
+    "summary": "Try a web search",
+    "operationId": "test_search_api_settings_test_search_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SearchTest"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/models": {
+   "get": {
+    "tags": [
+     "openai"
+    ],
+    "summary": "The configured model",
+    "description": "In OpenAI's and Anthropic's format at once.",
+    "operationId": "models_v1_models_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/chat/completions": {
+   "post": {
+    "tags": [
+     "openai"
+    ],
+    "summary": "OpenAI-compatible chat completions",
+    "description": "For other programs. Loads the model if needed and passes the request on to llama.cpp, so its own fields (`reasoning_effort`, `top_k`, ...) work too. Images go in as `image_url`: a link or a data URL. Not saved as a chat.",
+    "operationId": "completions_v1_chat_completions_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChatCompletion"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/messages": {
+   "post": {
+    "tags": [
+     "anthropic"
+    ],
+    "summary": "Anthropic-compatible messages",
+    "description": "For Claude Code and other programs made for Claude. Loads the model if needed. Tools are run by the caller, as with Anthropic's API. Of those that Anthropic's servers run, `web_search` works, through SearXNG. Not saved as a chat.",
+    "operationId": "messages_v1_messages_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewClaudeMessage"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/v1/messages/count_tokens": {
+   "post": {
+    "tags": [
+     "anthropic"
+    ],
+    "summary": "How many tokens a message request has",
+    "description": "Loads the model if needed, because only the model can tell.",
+    "operationId": "count_tokens_v1_messages_count_tokens_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Message"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Again": {
+    "properties": {
+     "effort": {
+      "type": "string",
+      "enum": [
+       "off",
+       "low",
+       "high",
+       "xhigh"
+      ],
+      "title": "Effort",
+      "description": "How much the model thinks before it answers",
+      "default": "high"
+     },
+     "tools": {
+      "type": "boolean",
+      "title": "Tools",
+      "description": "Let the model search the web, read web pages and calculate",
+      "default": true
+     },
+     "utc_offset": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 840.0,
+        "minimum": -840.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Utc Offset",
+      "description": "Your clock's offset from UTC in minutes, so that the model knows today's date"
+     },
+     "stream": {
+      "type": "boolean",
+      "title": "Stream",
+      "description": "Send the reply as it is written, as server-sent events. Off: the finished reply, as JSON",
+      "default": true
+     }
+    },
+    "type": "object",
+    "title": "Again"
+   },
+   "Body_upload_api_files_post": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "format": "binary",
+      "contentMediaType": "application/octet-stream",
+      "title": "File",
+      "description": "An image (JPEG, PNG, GIF, WebP, BMP), a video (MP4, WebM, MOV, MKV), a PDF or any text file (code, CSV, Markdown, ...)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "file"
+    ],
+    "title": "Body_upload_api_files_post"
+   },
+   "ChatChanges": {
+    "properties": {
+     "title": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 200,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title"
+     },
+     "preset_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset Id",
+      "description": "null: no instructions"
+     }
+    },
+    "type": "object",
+    "title": "ChatChanges",
+    "description": "Only the fields that are given change."
+   },
+   "ChatCompletion": {
+    "properties": {
+     "messages": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Messages"
+     },
+     "stream": {
+      "type": "boolean",
+      "title": "Stream",
+      "default": false
+     },
+     "reasoning_effort": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reasoning Effort",
+      "description": "How much the model thinks: off, low, high or xhigh"
+     },
+     "max_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Tokens",
+      "description": "Longest reply, thinking included"
+     },
+     "temperature": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Temperature"
+     },
+     "top_p": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Top P"
+     },
+     "top_k": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Top K"
+     },
+     "presence_penalty": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Presence Penalty"
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "required": [
+     "messages"
+    ],
+    "title": "ChatCompletion",
+    "description": "Passed on to llama.cpp as it is. Any other field it knows works too."
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "Message": {
+    "properties": {
+     "model": {
+      "type": "string",
+      "title": "Model",
+      "description": "Any name: the configured model answers",
+      "default": ""
+     },
+     "messages": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Messages"
+     },
+     "system": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "System"
+     },
+     "tools": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tools"
+     },
+     "thinking": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Thinking",
+      "description": "`{\"type\": \"adaptive\"}` to think, `{\"type\": \"disabled\"}` not to. Left out: only if there is an effort"
+     },
+     "output_config": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Output Config",
+      "description": "`effort`: low, medium, high, xhigh or max. `format`: a JSON schema for the answer"
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "required": [
+     "messages"
+    ],
+    "title": "Message",
+    "description": "Anthropic's Messages request. Fields that only concern Anthropic's servers are ignored."
+   },
+   "NewChat": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Title",
+      "description": "Empty: taken from the first message",
+      "default": ""
+     },
+     "preset_id": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset Id",
+      "description": "The preset with its instructions. Left out: the default preset. null: none"
+     }
+    },
+    "type": "object",
+    "title": "NewChat"
+   },
+   "NewClaudeMessage": {
+    "properties": {
+     "model": {
+      "type": "string",
+      "title": "Model",
+      "description": "Any name: the configured model answers",
+      "default": ""
+     },
+     "messages": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Messages"
+     },
+     "system": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "System"
+     },
+     "tools": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Tools"
+     },
+     "thinking": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Thinking",
+      "description": "`{\"type\": \"adaptive\"}` to think, `{\"type\": \"disabled\"}` not to. Left out: only if there is an effort"
+     },
+     "output_config": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Output Config",
+      "description": "`effort`: low, medium, high, xhigh or max. `format`: a JSON schema for the answer"
+     },
+     "max_tokens": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Tokens",
+      "description": "Longest reply, thinking included"
+     },
+     "stream": {
+      "type": "boolean",
+      "title": "Stream",
+      "default": false
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "required": [
+     "messages"
+    ],
+    "title": "NewClaudeMessage"
+   },
+   "NewMessage": {
+    "properties": {
+     "effort": {
+      "type": "string",
+      "enum": [
+       "off",
+       "low",
+       "high",
+       "xhigh"
+      ],
+      "title": "Effort",
+      "description": "How much the model thinks before it answers",
+      "default": "high"
+     },
+     "tools": {
+      "type": "boolean",
+      "title": "Tools",
+      "description": "Let the model search the web, read web pages and calculate",
+      "default": true
+     },
+     "utc_offset": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 840.0,
+        "minimum": -840.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Utc Offset",
+      "description": "Your clock's offset from UTC in minutes, so that the model knows today's date"
+     },
+     "stream": {
+      "type": "boolean",
+      "title": "Stream",
+      "description": "Send the reply as it is written, as server-sent events. Off: the finished reply, as JSON",
+      "default": true
+     },
+     "text": {
+      "type": "string",
+      "title": "Text",
+      "default": ""
+     },
+     "attachments": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 20,
+      "title": "Attachments",
+      "description": "Ids of files uploaded with POST /api/files",
+      "default": []
+     },
+     "edit_of": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Edit Of",
+      "description": "An earlier message of yours that this one replaces. The old version is kept, with everything after it"
+     }
+    },
+    "type": "object",
+    "title": "NewMessage"
+   },
+   "Preset": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 60,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Text",
+      "description": "Instructions for the model, e.g. \"Answer in French\""
+     },
+     "default": {
+      "type": "boolean",
+      "title": "Default",
+      "description": "Use it for new chats",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "text"
+    ],
+    "title": "Preset"
+   },
+   "SearchTest": {
+    "properties": {
+     "searxng_url": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Searxng Url",
+      "description": "Empty: the one in use",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "title": "SearchTest"
+   },
+   "SettingsChanges": {
+    "properties": {
+     "searxng_url": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Searxng Url",
+      "description": "Where SearXNG is, for web search. Empty: off. null: what is set in .env"
+     }
+    },
+    "type": "object",
+    "title": "SettingsChanges",
+    "description": "Only the fields that are given change."
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   },
+   "Version": {
+    "properties": {
+     "message_id": {
+      "type": "integer",
+      "title": "Message Id",
+      "description": "One of the message's `versions`"
+     }
+    },
+    "type": "object",
+    "required": [
+     "message_id"
+    ],
+    "title": "Version"
+   }
+  }
+ }
+}

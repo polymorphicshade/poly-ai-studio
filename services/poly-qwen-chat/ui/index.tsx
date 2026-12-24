@@ -1,0 +1,102 @@
+import { cn } from "cn"
+import { PanelLeft } from "lucide-react"
+import { useState } from "react"
+import { ServiceGate } from "@/components/service"
+import { Button } from "@/components/ui/button"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { attempt, request, send } from "@/lib/api"
+import { useSettings } from "@/lib/hooks"
+import { API, type Chat, type Loaded, load, type Message } from "./api"
+import { useChats } from "./chats"
+import { Composer, useAttachments } from "./composer"
+import { Messages } from "./messages"
+import { SettingsDialog } from "./settings"
+import { Sidebar } from "./sidebar"
+
+export default function QwenChat() {
+  return (
+    <ServiceGate id="qwen-chat" load={load}>
+      {(data, reload) => <ChatPage {...data} reload={reload} />}
+    </ServiceGate>
+  )
+}
+
+function ChatPage({ health, presets, settings, reload }: Loaded & { reload: () => Promise<void> }) {
+  const chats = useChats()
+  const files = useAttachments()
+  const [options, setOptions] = useSettings("qwen-chat.options", { effort: "high", tools: true })
+  const [newPreset, setNewPreset] = useState<number | null | undefined>() // chosen for the new chat; undefined: the default one
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [dropping, setDropping] = useState(false)
+  const { chat, openId, go, receive } = chats
+
+  const wanted = openId ? chat?.preset_id : newPreset === undefined ? presets.find((p) => p.default)?.id : newPreset
+  const preset = presets.some((p) => p.id === wanted) ? wanted! : null
+  const choosePreset = async (id: number | null) => {
+    if (!openId) return setNewPreset(id)
+    await attempt(async () => {
+      await send("PATCH", `${API}/chats/${openId}`, { preset_id: id })
+      await chats.reload(openId)
+    })
+  }
+
+  const ask = (path: string, body: object) => () =>
+    request(`${API}/chats/${path}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, ...options, utc_offset: -new Date().getTimezoneOffset() }) })
+
+  const onSend = async (text: string, attachments: string[], accepted: () => void) => {
+    let id = openId
+    if (!id) {
+      id = (await send<Chat>("POST", `${API}/chats`, { preset_id: preset })).id
+      setNewPreset(undefined)
+      go(id, true)
+    }
+    await receive(id, ask(`${id}/messages`, { text, attachments }), accepted)
+  }
+  const edit = (message: Message, text: string) => attempt(() => receive(openId!, ask(`${openId}/messages`, { text, attachments: message.attachments.map((a) => a.id), edit_of: message.id })))
+  const regenerate = () => attempt(() => receive(openId!, ask(`${openId}/regenerate`, {})))
+
+  const sidebar = (onOpen?: () => void) => <Sidebar chats={chats} onOpen={onOpen} onSettings={() => {
+    onOpen?.()
+    setSettingsOpen(true)
+  }} />
+  return (
+    <div className="flex h-full">
+      <aside className="bg-card hidden w-72 shrink-0 border-r md:block">{sidebar()}</aside>
+      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
+        <SheetContent side="left" className="w-80 gap-0 p-0">
+          <SheetHeader className="sr-only">
+            <SheetTitle>Chats</SheetTitle>
+            <SheetDescription>Your chats and the chat settings</SheetDescription>
+          </SheetHeader>
+          <div className="min-h-0 flex-1 pt-8">{sidebar(() => setMenuOpen(false))}</div>
+        </SheetContent>
+      </Sheet>
+      <div
+        className={cn("relative flex min-w-0 flex-1 flex-col", dropping && "ring-primary ring-2 ring-inset")}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes("Files")) return
+          e.preventDefault()
+          setDropping(true)
+        }}
+        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDropping(false)}
+        onDrop={(e) => {
+          setDropping(false)
+          if (!e.dataTransfer.files.length) return
+          e.preventDefault()
+          files.add([...e.dataTransfer.files])
+        }}
+      >
+        <div className="flex items-center gap-2 border-b px-2 py-1 md:hidden">
+          <Button variant="ghost" size="icon" aria-label="Show the chats" onClick={() => setMenuOpen(true)}>
+            <PanelLeft />
+          </Button>
+          <span className="truncate">{chat?.title ?? "New chat"}</span>
+        </div>
+        <Messages chats={chats} actions={{ edit, regenerate, context: health.context }} />
+        <Composer chats={chats} files={files} presets={presets} settings={settings} preset={preset} onPreset={choosePreset} options={options} setOptions={setOptions} onSend={onSend} />
+      </div>
+      <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={settings} presets={presets} reload={reload} />
+    </div>
+  )
+}

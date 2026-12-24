@@ -1,0 +1,19 @@
+{
+  "id": "qwen-image",
+  "name": "Qwen Image",
+  "group": "Image",
+  "order": 40,
+  "description": "Image generation, editing, composition and upscaling",
+  "url": "http://qwen-image:7860",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/qwen-image": "/api"
+  },
+  "light": "/api/(unload|(.+/)?download|controlnet/pose/render)"
+}

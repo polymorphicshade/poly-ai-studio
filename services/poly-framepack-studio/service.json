@@ -1,0 +1,21 @@
+{
+  "id": "framepack",
+  "name": "Framepack",
+  "group": "Video",
+  "order": 60,
+  "description": "Image to video, video extension and post-processing",
+  "url": "http://framepack:7860",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded",
+    "vram_gb": "memory.vram_reserved_gb"
+  },
+  "openapi": {
+    "path": "/api/openapi.json",
+    "prefix": "/api"
+  },
+  "routes": {
+    "/api/framepack": "/api"
+  },
+  "light": "/api/(unload|analyze|filters|loop|export|join)"
+}

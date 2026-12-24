@@ -1,0 +1,16 @@
+# For the gateway's image (gateway/Dockerfile), the only one built from this folder. It needs web/, gateway/ and, of
+# every service, the web UI, service.json and openapi.json. The services' own images have a .dockerignore each.
+*
+!package.json
+!package-lock.json
+!tsconfig.json
+!vite.config.ts
+!web
+!gateway/pyproject.toml
+!gateway/uv.lock
+!gateway/src
+!services/*/ui
+!services/*/service.json
+!services/*/openapi.json
+**/__pycache__
+**/*.test.ts

@@ -1,0 +1,181 @@
+# AI Studio
+
+One web UI and one REST API for text, audio, image and video models on your own NVIDIA GPU.
+
+| Tab | Tool | What it does |
+|---|---|---|
+| Text | [Qwen Chat](services/poly-qwen-chat/README.md) | Chat about text, images, video and documents, with web search. OpenAI- and Anthropic-compatible APIs |
+| Audio | [Chatterbox](services/poly-chatterbox/README.md) | Text to speech, voice cloning and conversion, translation, transcription, audio clean-up |
+| Audio | [Qwen TTS](services/poly-qwen-tts/README.md) | Voices from a description, emotion control, cloning across languages |
+| Image | [Qwen Image](services/poly-qwen-image/README.md) | Generation, editing, ControlNet, combining images, cutouts, upscaling |
+| Image | [Stable Diffusion](services/poly-stable-diffusion-webui/README.md) | The Stable Diffusion WebUI, with ControlNet and other extensions |
+| Video | [Framepack](services/poly-framepack-studio/README.md) | Image to video, keyframe sequences, extending and post-processing videos |
+
+The tools share the GPU by themselves. When a request needs another tool's model, it waits until the running work is done, the other tools' models are unloaded, and then it starts. **Unload models** at the top right frees the GPU for other programs.
+
+## Quick start
+
+You need:
+
+- an NVIDIA GPU. The defaults suit 24 GB, such as an RTX 3090
+- the NVIDIA driver, 570 or newer
+- Docker with Compose, and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+- an SSD with room for the images and the models you use. All of them together take well over 100 GB
+
+```bash
+cp .env.example .env            # optional: ports, folders, models, password, ...
+docker compose up -d --build
+```
+
+Open `http://<host>:8080`. The first build takes a while. Each model downloads the first time it is used, except for two that download when their service first starts: Framepack's text encoders and a Stable Diffusion checkpoint. Until then, their tabs say that the tool is not running. `docker compose logs -f framepack` shows the progress.
+
+To run only some of the tools, name them. The others show how to start them on their tab:
+
+```bash
+docker compose up -d --build gateway qwen-chat qwen-image
+```
+
+The names are `gateway` (always needed), `qwen-chat`, `chatterbox`, `qwen-tts`, `qwen-image`, `stable-diffusion` and `framepack`.
+
+## Settings
+
+Everything is in [.env.example](.env.example), with explanations: copy it to `.env`, change it, and run `docker compose up -d`. The folders are:
+
+| Setting | Default | Holds |
+|---|---|---|
+| `MODELS_DIR` | `./data/models` | Downloaded models, one folder per tool |
+| `OUTPUTS_DIR` | `./data/outputs` | Generated images and videos. Audio isn't kept on the server |
+| `CONFIG_DIR` | `./data/config` | Chats, voices, prompts, presets, settings, WebUI extensions, the certificate |
+| `LORAS_DIR` | `./data/models/framepack-loras` | Your LoRAs for Framepack |
+| `CHAT_MODELS_DIR` | `./data/models/my-chat-models` | Your own chat models |
+
+Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusion`, its LoRAs in `…/Lora`.
+
+**Password.** Without `AUTH`, anyone who can reach the ports can use everything, including reading the chats. Set it before you open the ports to a network you don't trust.
+
+**HTTPS.** Browsers only allow microphone recording over https or on `localhost`. Set `HTTPS=1` and list the addresses you use in `TLS_SAN`, then open `https://<host>:8443`. The certificate is self-signed, so the browser warns once for AI Studio and once for the Stable Diffusion tab (open it in a new tab to accept). To use your own certificate, put `server.crt` and `server.key` in `CONFIG_DIR/gateway/tls`.
+
+**Without internet.** Once the images are built and the models you use are downloaded, nothing needs the internet. If the machine is never online, set `OFFLINE=1` so that the tools don't try. Only the chat's web tools need a connection.
+
+## API
+
+`http://<host>:8080/docs` documents every endpoint and lets you try it; `/openapi.json` is the same for code generators. Each tool has its own prefix:
+
+| Prefix | Tool |
+|---|---|
+| `/v1` | Qwen Chat, for programs made for OpenAI's or Anthropic's API |
+| `/api/qwen-chat` | Qwen Chat: chats, files, saved instructions |
+| `/api/chatterbox`, `/api/qwen-tts` | Speech. The answer is the audio; its details are in the `X-TTS-Metadata` header |
+| `/api/qwen-image`, `/api/framepack` | Images and video. The answer is a job to poll, or add `wait=true` to get it when it is done |
+| `/api/stable-diffusion` | The WebUI's API (its `/sdapi/v1`), and `/api/stable-diffusion/controlnet` |
+
+```bash
+S=http://localhost:8080
+
+curl $S/v1/chat/completions -H 'Content-Type: application/json' \
+  -d '{"messages": [{"role": "user", "content": "Why is the sky blue?"}]}'
+
+curl $S/api/chatterbox/tts/turbo -F text="Oh, that's hilarious! [chuckle]" -o speech.wav
+
+curl $S/api/qwen-image/generate -F prompt="a red fox in the snow" -F wait=true
+
+curl $S/api/framepack/generate -F prompt="the fox looks up" -F image=@fox.png -F seconds=5
+
+curl $S/api/stable-diffusion/txt2img -H 'Content-Type: application/json' -d '{"prompt": "a red fox"}'
+```
+
+The gateway adds:
+
+| Endpoint | |
+|---|---|
+| `GET /api/status` | The GPU's memory, and for each tool whether it runs, works, waits or has models loaded |
+| `POST /api/unload` | Unload every tool. `?wait=true` lets running work finish first; otherwise busy tools are skipped. `?keep=qwen-chat` leaves one alone |
+| `POST /api/services/{id}/unload` | Unload one tool |
+
+A request that had to unload others says so in the `X-GPU-Freed` header. With `AUTH` set, send the name and password (`curl -u name:password`), or only the password as the API key.
+
+## How it works
+
+```
+browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, qwen-image, stable-diffusion, framepack
+                     web UI, API, turns on the GPU         one container each, not reachable from outside
+```
+
+- Requests for the same tool run together. One for another tool waits for running work, also for image and video jobs that go on after their request has returned, then has the other tools unload.
+- Requests that don't need a model, such as reading a list or a finished picture, never wait and unload nothing.
+- The Stable Diffusion WebUI works over a connection the gateway can't look into, so it asks for its turn itself. The buttons that its extensions add, such as ControlNet's preprocessor preview, don't ask. If one runs out of memory, press **Unload models** first.
+- A tool that has used the GPU keeps a few hundred MB of it until its container stops. `docker compose stop <name>` frees that too.
+
+## Coming from the separate apps
+
+Copy what the old containers kept in their volumes, so nothing is downloaded again. Do this before you start AI Studio for the first time, with the old apps stopped (`docker volume ls` lists their volumes):
+
+```bash
+docker compose run --rm init      # makes the folders
+
+copy() { docker run --rm -v "$1":/from:ro -v "$(realpath "$2")":/to busybox sh -c 'cp -a /from/. /to/ && chown -R 1000:1000 /to'; }
+
+copy poly-chatterbox_models              data/models/chatterbox
+copy poly-chatterbox_library             data/config/chatterbox/library
+copy poly-chatterbox_prompts             data/config/chatterbox/prompts
+copy poly-qwen-tts_models                data/models/qwen-tts
+copy poly-qwen-tts_library               data/config/qwen-tts
+copy poly-qwen-chat_models               data/models/qwen-chat
+copy poly-qwen-chat_chats                data/config/qwen-chat
+copy poly-qwen-image_models              data/models/qwen-image
+copy poly-qwen-image_outputs             data/outputs/qwen-image
+copy poly-framepack-studio_state         data/config/framepack
+copy poly-framepack-studio_models        data/models/framepack
+copy poly-framepack-studio_outputs       data/outputs/framepack
+copy poly-stable-diffusion-webui_data    data/config/stable-diffusion
+copy poly-stable-diffusion-webui_models  data/models/stable-diffusion
+copy poly-stable-diffusion-webui_outputs data/outputs/stable-diffusion
+```
+
+The copies need as much disk space again until you delete the old volumes.
+
+## Updating
+
+```bash
+git pull
+docker compose up -d --build
+```
+
+The WebUI's Python packages are in a volume, so that those of extensions you install survive. When an update changes them, remove that volume and it is filled from the new image: `docker compose rm -sf stable-diffusion && docker volume rm ai-studio_stable-diffusion-packages`.
+
+## Development
+
+```
+services/poly-<name>/    everything of one tool: its server, tests, Dockerfile,
+    ui/                    its part of the web UI,
+    service.json           and how the gateway reaches it
+gateway/                 the front door: proxy, turns on the GPU, status, API documentation, password, https
+web/                     what the tools' web UIs share: the frame, components, queue, API client
+```
+
+The web UI is React with Vite, Tailwind and shadcn/ui. The gateway and the services are Python with FastAPI. To work on them without Docker or a GPU:
+
+```bash
+npm install
+npm run build                                                  # what the gateway serves
+cd gateway && uv run python -m gateway                         # http://localhost:8080
+npm run dev                                                    # the web UI with live reload, against that gateway
+
+# A service with a stand-in for its model, and the gateway told where it is:
+cd services/poly-chatterbox && uv run poly-chatterbox --backend mock serve --port 8101
+CHATTERBOX_URL=http://127.0.0.1:8101 uv run python -m gateway  # in gateway/
+```
+
+`<ID>_URL` works for every service: `QWEN_CHAT_URL`, `QWEN_TTS_URL`, `QWEN_IMAGE_URL`, `FRAMEPACK_URL`, `STABLE_DIFFUSION_URL`.
+
+Tests, none of which need a GPU:
+
+```bash
+npm test && npm run typecheck
+cd gateway && uv run pytest                      # also checks docker-compose.yml, .env.example and the Dockerfiles
+cd services/poly-chatterbox && uv run pytest     # the same for poly-qwen-tts and poly-qwen-chat; the others: see their README
+```
+
+**When a service's API changes**, save its new description over `openapi.json`: that copy documents the service in `/docs` while it isn't running. New endpoints that don't use the GPU belong in `light` in `service.json`; every other `POST` waits for its turn and unloads the other tools.
+
+**To add a service**, give it a folder in `services/` with a Dockerfile, a `service.json` and a `ui/`, add it to `web/src/tools.ts` and `docker-compose.yml`, and let it answer `POST /api/unload`.

@@ -1,0 +1,20 @@
+{
+  "id": "qwen-chat",
+  "name": "Qwen Chat",
+  "group": "Text",
+  "order": 10,
+  "description": "Chat with Qwen about text, images, video and documents",
+  "url": "http://qwen-chat:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/qwen-chat": "/api",
+    "/v1": "/v1"
+  },
+  "light": "/api/(unload|files|presets|settings/test-search|chats|chats/[^/]+/(stop|version))"
+}

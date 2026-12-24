@@ -1,0 +1,1822 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Chatterbox",
+  "description": "Chatterbox text-to-speech: zero-shot voice cloning in English (Chatterbox, Turbo, Nano) and 23 languages (Multilingual), paralinguistic tags, voice conversion and a voice library.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "meta"
+    ],
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/info": {
+   "get": {
+    "tags": [
+     "meta"
+    ],
+    "summary": "Info",
+    "operationId": "info_api_info_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "meta"
+    ],
+    "summary": "Unload",
+    "description": "Free every loaded model and its VRAM, so another app can use the GPU. Models load again when next used.",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Wait for running requests to finish instead of answering 409.",
+       "default": false,
+       "title": "Wait"
+      },
+      "description": "Wait for running requests to finish instead of answering 409."
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "409": {
+      "description": "A request is using the models (and wait is false)."
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/presets": {
+   "get": {
+    "tags": [
+     "meta"
+    ],
+    "summary": "Presets",
+    "description": "Emotion presets: named bundles of generation options (exaggeration, CFG / pace, sampling) for a mood.",
+    "operationId": "presets_api_presets_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/translate": {
+   "post": {
+    "tags": [
+     "meta"
+    ],
+    "summary": "Translate",
+    "description": "Translate dialog between any two of the 23 supported languages (NLLB-200).",
+    "operationId": "translate_api_translate_post",
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_translate_api_translate_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/denoise": {
+   "post": {
+    "tags": [
+     "voices"
+    ],
+    "summary": "Denoise",
+    "description": "Remove background noise with an AI speech-enhancement model, keeping the speaker's voice.\n\nUse it on a reference clip recorded in a noisy room, then clone from the cleaned result. The output is 16 kHz WAV.",
+    "operationId": "denoise_api_denoise_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_denoise_api_denoise_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "audio/wav": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/translate/speech": {
+   "post": {
+    "tags": [
+     "tts"
+    ],
+    "summary": "Translate Speech",
+    "description": "Speech to translated speech: transcribe the recording (Whisper), translate it (NLLB-200) and speak it in\nanother language with Chatterbox Multilingual. The result metadata has the `transcript` and the `translation`.",
+    "operationId": "translate_speech_api_translate_speech_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_translate_speech_api_translate_speech_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "audio/wav": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/vocals": {
+   "post": {
+    "tags": [
+     "voices"
+    ],
+    "summary": "Isolate Vocals",
+    "description": "Isolate the vocals of a song with an AI source-separation model (Hybrid Demucs): no drums, bass or instruments.\n\nWorks for singing and for speech over music. The output is 44.1 kHz WAV. Use it to get a clean reference clip\nfrom a track, then clone from the result.",
+    "operationId": "isolate_vocals_api_vocals_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_isolate_vocals_api_vocals_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "audio/wav": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/watermark": {
+   "post": {
+    "tags": [
+     "meta"
+    ],
+    "summary": "Watermark",
+    "description": "Detect the Perth watermark that Chatterbox embeds in all generated audio.",
+    "operationId": "watermark_api_watermark_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_watermark_api_watermark_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/transcribe": {
+   "post": {
+    "tags": [
+     "meta"
+    ],
+    "summary": "Transcribe",
+    "description": "Whisper speech-to-text: the transcript, plus timestamped segments.",
+    "operationId": "transcribe_api_transcribe_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_transcribe_api_transcribe_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/voices": {
+   "get": {
+    "tags": [
+     "voices"
+    ],
+    "summary": "List Voices",
+    "operationId": "list_voices_api_voices_get",
+    "parameters": [
+     {
+      "name": "kind",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Kind"
+      }
+     },
+     {
+      "name": "language",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Language"
+      }
+     },
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Q"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "voices"
+    ],
+    "summary": "Save Voice",
+    "description": "Save a cloned voice to the library so it can be reused by id.",
+    "operationId": "save_voice_api_voices_post",
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_save_voice_api_voices_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/voices/{voice_id}": {
+   "get": {
+    "tags": [
+     "voices"
+    ],
+    "summary": "Get Voice",
+    "operationId": "get_voice_api_voices__voice_id__get",
+    "parameters": [
+     {
+      "name": "voice_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Voice Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "voices"
+    ],
+    "summary": "Delete Voice",
+    "operationId": "delete_voice_api_voices__voice_id__delete",
+    "parameters": [
+     {
+      "name": "voice_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Voice Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/prompts": {
+   "get": {
+    "tags": [
+     "prompts"
+    ],
+    "summary": "List Prompts",
+    "operationId": "list_prompts_api_prompts_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "prompts"
+    ],
+    "summary": "Save Prompt",
+    "description": "Save a prompt (text, mode, language, voice and generation options). Same name: replaces it (200).",
+    "operationId": "save_prompt_api_prompts_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PromptRequest"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/prompts/{prompt_id}": {
+   "get": {
+    "tags": [
+     "prompts"
+    ],
+    "summary": "Get Prompt",
+    "operationId": "get_prompt_api_prompts__prompt_id__get",
+    "parameters": [
+     {
+      "name": "prompt_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Prompt Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "prompts"
+    ],
+    "summary": "Delete Prompt",
+    "operationId": "delete_prompt_api_prompts__prompt_id__delete",
+    "parameters": [
+     {
+      "name": "prompt_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Prompt Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tts/original": {
+   "post": {
+    "tags": [
+     "tts"
+    ],
+    "summary": "Original",
+    "description": "Chatterbox (English, 500M): voice cloning with exaggeration and CFG/pace control.",
+    "operationId": "original_api_tts_original_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_original_api_tts_original_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "One take as WAV, or with `count` > 1 a ZIP of the takes.",
+      "content": {
+       "audio/wav": {},
+       "application/zip": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tts/turbo": {
+   "post": {
+    "tags": [
+     "tts"
+    ],
+    "summary": "Turbo",
+    "description": "Chatterbox-Turbo (English, 350M): low-latency TTS with paralinguistic tags such as [laugh] and [cough].",
+    "operationId": "turbo_api_tts_turbo_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_turbo_api_tts_turbo_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "One take as WAV, or with `count` > 1 a ZIP of the takes.",
+      "content": {
+       "audio/wav": {},
+       "application/zip": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tts/nano": {
+   "post": {
+    "tags": [
+     "tts"
+    ],
+    "summary": "Nano",
+    "description": "Chatterbox-Nano (English, 110M): Turbo's architecture in a CPU-friendly size, with the same tags.",
+    "operationId": "nano_api_tts_nano_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_nano_api_tts_nano_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "One take as WAV, or with `count` > 1 a ZIP of the takes.",
+      "content": {
+       "audio/wav": {},
+       "application/zip": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tts/multilingual": {
+   "post": {
+    "tags": [
+     "tts"
+    ],
+    "summary": "Multilingual",
+    "description": "Chatterbox Multilingual (23 languages): voice cloning across languages, optionally translating the text first.",
+    "operationId": "multilingual_api_tts_multilingual_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_multilingual_api_tts_multilingual_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "One take as WAV, or with `count` > 1 a ZIP of the takes.",
+      "content": {
+       "audio/wav": {},
+       "application/zip": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/vc": {
+   "post": {
+    "tags": [
+     "tts"
+    ],
+    "summary": "Voice Conversion",
+    "description": "Voice conversion: keep the words and timing of the source, change the voice to the target's.",
+    "operationId": "voice_conversion_api_vc_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_voice_conversion_api_vc_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "audio/wav": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_denoise_api_denoise_post": {
+    "properties": {
+     "audio": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Audio",
+      "description": "Recording to clean (WAV/FLAC/OGG/MP3), e.g. a noisy reference clip."
+     }
+    },
+    "type": "object",
+    "required": [
+     "audio"
+    ],
+    "title": "Body_denoise_api_denoise_post"
+   },
+   "Body_isolate_vocals_api_vocals_post": {
+    "properties": {
+     "audio": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Audio",
+      "description": "Music track or any recording with a voice (WAV/FLAC/OGG/MP3)."
+     }
+    },
+    "type": "object",
+    "required": [
+     "audio"
+    ],
+    "title": "Body_isolate_vocals_api_vocals_post"
+   },
+   "Body_multilingual_api_tts_multilingual_post": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "title": "Text",
+      "description": "Text to speak. Long text is split at sentences. Markup: [pause 500ms] inserts silence; [settings exaggeration=0.9]…[/settings] and [voice: sample_de]…[/voice] change the generation options or voice for just that span."
+     },
+     "language": {
+      "type": "string",
+      "title": "Language",
+      "description": "Language of the text: a code (fr) or name (French)."
+     },
+     "ref_audio": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref Audio",
+      "description": "Reference clip of the voice to clone, 5 s or longer (WAV/FLAC/OGG/MP3)."
+     },
+     "voice_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Voice Id",
+      "description": "Or a library voice. Neither: the language's sample speaker."
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version",
+      "description": "Checkpoint: v3 (recommended) or v2. Default: server setting."
+     },
+     "generation": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Generation",
+      "description": "GenerationOptions (see Schemas) as JSON, e.g. {\"temperature\": 0.7, \"seed\": 1}."
+     },
+     "preset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset",
+      "description": "Emotion preset (see GET /api/presets), e.g. excited or sad. Options in `generation` win over it."
+     },
+     "translate_from": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Translate From",
+      "description": "Language the text is written in (code or name). It is translated into the spoken language first: the model's own (English) or the multilingual `language`. [tags] and markup are kept."
+     },
+     "iterations": {
+      "type": "integer",
+      "maximum": 10.0,
+      "minimum": 1.0,
+      "title": "Iterations",
+      "description": "Re-clone passes. Each pass after the first is cloned from the previous pass's output, so the voice drifts further from the reference each time (like copying a copy). The text must give at least 5 s of speech per pass. Can't be combined with [voice] spans.",
+      "default": 1
+     },
+     "count": {
+      "type": "integer",
+      "maximum": 20.0,
+      "minimum": 1.0,
+      "title": "Count",
+      "description": "How many takes to generate, one after another. Above 1 the response is application/zip with take-01.wav, take-02.wav, … and metadata.json. With a seed, take i (from 0) uses seed + i.",
+      "default": 1
+     }
+    },
+    "type": "object",
+    "required": [
+     "text",
+     "language"
+    ],
+    "title": "Body_multilingual_api_tts_multilingual_post"
+   },
+   "Body_nano_api_tts_nano_post": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "title": "Text",
+      "description": "Text to speak. Long text is split at sentences. Markup: [pause 500ms] inserts silence; [settings exaggeration=0.9]…[/settings] and [voice: sample_de]…[/voice] change the generation options or voice for just that span."
+     },
+     "ref_audio": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref Audio",
+      "description": "Reference clip of the voice to clone, 5 s or longer (WAV/FLAC/OGG/MP3)."
+     },
+     "voice_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Voice Id",
+      "description": "Or a library voice (see GET /api/voices). Neither: the model's built-in voice."
+     },
+     "generation": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Generation",
+      "description": "GenerationOptions (see Schemas) as JSON, e.g. {\"temperature\": 0.7, \"seed\": 1}."
+     },
+     "preset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset",
+      "description": "Emotion preset (see GET /api/presets), e.g. excited or sad. Options in `generation` win over it."
+     },
+     "translate_from": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Translate From",
+      "description": "Language the text is written in (code or name). It is translated into the spoken language first: the model's own (English) or the multilingual `language`. [tags] and markup are kept."
+     },
+     "iterations": {
+      "type": "integer",
+      "maximum": 10.0,
+      "minimum": 1.0,
+      "title": "Iterations",
+      "description": "Re-clone passes. Each pass after the first is cloned from the previous pass's output, so the voice drifts further from the reference each time (like copying a copy). The text must give at least 5 s of speech per pass. Can't be combined with [voice] spans.",
+      "default": 1
+     },
+     "count": {
+      "type": "integer",
+      "maximum": 20.0,
+      "minimum": 1.0,
+      "title": "Count",
+      "description": "How many takes to generate, one after another. Above 1 the response is application/zip with take-01.wav, take-02.wav, … and metadata.json. With a seed, take i (from 0) uses seed + i.",
+      "default": 1
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "Body_nano_api_tts_nano_post"
+   },
+   "Body_original_api_tts_original_post": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "title": "Text",
+      "description": "Text to speak. Long text is split at sentences. Markup: [pause 500ms] inserts silence; [settings exaggeration=0.9]…[/settings] and [voice: sample_de]…[/voice] change the generation options or voice for just that span."
+     },
+     "ref_audio": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref Audio",
+      "description": "Reference clip of the voice to clone, 5 s or longer (WAV/FLAC/OGG/MP3)."
+     },
+     "voice_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Voice Id",
+      "description": "Or a library voice (see GET /api/voices). Neither: the model's built-in voice."
+     },
+     "generation": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Generation",
+      "description": "GenerationOptions (see Schemas) as JSON, e.g. {\"temperature\": 0.7, \"seed\": 1}."
+     },
+     "preset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset",
+      "description": "Emotion preset (see GET /api/presets), e.g. excited or sad. Options in `generation` win over it."
+     },
+     "translate_from": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Translate From",
+      "description": "Language the text is written in (code or name). It is translated into the spoken language first: the model's own (English) or the multilingual `language`. [tags] and markup are kept."
+     },
+     "iterations": {
+      "type": "integer",
+      "maximum": 10.0,
+      "minimum": 1.0,
+      "title": "Iterations",
+      "description": "Re-clone passes. Each pass after the first is cloned from the previous pass's output, so the voice drifts further from the reference each time (like copying a copy). The text must give at least 5 s of speech per pass. Can't be combined with [voice] spans.",
+      "default": 1
+     },
+     "count": {
+      "type": "integer",
+      "maximum": 20.0,
+      "minimum": 1.0,
+      "title": "Count",
+      "description": "How many takes to generate, one after another. Above 1 the response is application/zip with take-01.wav, take-02.wav, … and metadata.json. With a seed, take i (from 0) uses seed + i.",
+      "default": 1
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "Body_original_api_tts_original_post"
+   },
+   "Body_save_voice_api_voices_post": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "ref_audio": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Ref Audio",
+      "description": "Clip of the voice, 5 s or longer."
+     },
+     "language": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Language",
+      "description": "Language spoken in the clip (code or name)."
+     },
+     "description": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Description"
+     },
+     "denoise": {
+      "type": "boolean",
+      "title": "Denoise",
+      "description": "Remove background noise from the clip before saving it.",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "name",
+     "ref_audio"
+    ],
+    "title": "Body_save_voice_api_voices_post"
+   },
+   "Body_transcribe_api_transcribe_post": {
+    "properties": {
+     "audio": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Audio",
+      "description": "Speech to transcribe (WAV/FLAC/OGG/MP3)."
+     },
+     "language": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Language",
+      "description": "Language spoken: a code (fr) or name (French). Default: detect it."
+     }
+    },
+    "type": "object",
+    "required": [
+     "audio"
+    ],
+    "title": "Body_transcribe_api_transcribe_post"
+   },
+   "Body_translate_api_translate_post": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "title": "Text",
+      "description": "Text to translate. [tags] and markup such as [pause 500ms] are kept as they are."
+     },
+     "source": {
+      "type": "string",
+      "title": "Source",
+      "description": "Language the text is written in: a code (en) or name (English)."
+     },
+     "target": {
+      "type": "string",
+      "title": "Target",
+      "description": "Language to translate into: a code (ja) or name (Japanese)."
+     }
+    },
+    "type": "object",
+    "required": [
+     "text",
+     "source",
+     "target"
+    ],
+    "title": "Body_translate_api_translate_post"
+   },
+   "Body_translate_speech_api_translate_speech_post": {
+    "properties": {
+     "source_audio": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Source Audio",
+      "description": "The recording to translate (WAV/FLAC/OGG/MP3)."
+     },
+     "language": {
+      "type": "string",
+      "title": "Language",
+      "description": "Language to speak: a code (ja) or name (Japanese)."
+     },
+     "source_language": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Language",
+      "description": "Language of the recording. Default: detected."
+     },
+     "ref_audio": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref Audio",
+      "description": "Reference clip of the voice to clone, 5 s or longer (WAV/FLAC/OGG/MP3)."
+     },
+     "voice_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Voice Id",
+      "description": "Or a library voice. With none of the voice options, the language's sample speaker."
+     },
+     "keep_voice": {
+      "type": "boolean",
+      "title": "Keep Voice",
+      "description": "Speak in the voice of the recording itself (needs 5 s or more of speech).",
+      "default": false
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version",
+      "description": "Multilingual checkpoint: v3 (recommended) or v2."
+     },
+     "generation": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Generation",
+      "description": "GenerationOptions (see Schemas) as JSON, e.g. {\"temperature\": 0.7, \"seed\": 1}."
+     },
+     "preset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset",
+      "description": "Emotion preset (see GET /api/presets), e.g. excited or sad. Options in `generation` win over it."
+     }
+    },
+    "type": "object",
+    "required": [
+     "source_audio",
+     "language"
+    ],
+    "title": "Body_translate_speech_api_translate_speech_post"
+   },
+   "Body_turbo_api_tts_turbo_post": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "title": "Text",
+      "description": "Text to speak. Long text is split at sentences. Markup: [pause 500ms] inserts silence; [settings exaggeration=0.9]…[/settings] and [voice: sample_de]…[/voice] change the generation options or voice for just that span."
+     },
+     "ref_audio": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref Audio",
+      "description": "Reference clip of the voice to clone, 5 s or longer (WAV/FLAC/OGG/MP3)."
+     },
+     "voice_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Voice Id",
+      "description": "Or a library voice (see GET /api/voices). Neither: the model's built-in voice."
+     },
+     "generation": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Generation",
+      "description": "GenerationOptions (see Schemas) as JSON, e.g. {\"temperature\": 0.7, \"seed\": 1}."
+     },
+     "preset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset",
+      "description": "Emotion preset (see GET /api/presets), e.g. excited or sad. Options in `generation` win over it."
+     },
+     "translate_from": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Translate From",
+      "description": "Language the text is written in (code or name). It is translated into the spoken language first: the model's own (English) or the multilingual `language`. [tags] and markup are kept."
+     },
+     "iterations": {
+      "type": "integer",
+      "maximum": 10.0,
+      "minimum": 1.0,
+      "title": "Iterations",
+      "description": "Re-clone passes. Each pass after the first is cloned from the previous pass's output, so the voice drifts further from the reference each time (like copying a copy). The text must give at least 5 s of speech per pass. Can't be combined with [voice] spans.",
+      "default": 1
+     },
+     "count": {
+      "type": "integer",
+      "maximum": 20.0,
+      "minimum": 1.0,
+      "title": "Count",
+      "description": "How many takes to generate, one after another. Above 1 the response is application/zip with take-01.wav, take-02.wav, … and metadata.json. With a seed, take i (from 0) uses seed + i.",
+      "default": 1
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "Body_turbo_api_tts_turbo_post"
+   },
+   "Body_voice_conversion_api_vc_post": {
+    "properties": {
+     "source_audio": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Source Audio",
+      "description": "Speech to re-voice (WAV/FLAC/OGG/MP3)."
+     },
+     "target_audio": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target Audio",
+      "description": "Clip of the target voice, 5 s or longer."
+     },
+     "target_voice_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Target Voice Id",
+      "description": "Or a library voice. Neither: the built-in voice."
+     }
+    },
+    "type": "object",
+    "required": [
+     "source_audio"
+    ],
+    "title": "Body_voice_conversion_api_vc_post"
+   },
+   "Body_watermark_api_watermark_post": {
+    "properties": {
+     "audio": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Audio",
+      "description": "Audio to check (WAV/FLAC/OGG/MP3)."
+     }
+    },
+    "type": "object",
+    "required": [
+     "audio"
+    ],
+    "title": "Body_watermark_api_watermark_post"
+   },
+   "GenerationOptions": {
+    "additionalProperties": false,
+    "description": "Sampling options. Unset fields use the model's defaults; options a model doesn't use are ignored.",
+    "properties": {
+     "exaggeration": {
+      "anyOf": [
+       {
+        "maximum": 2.0,
+        "minimum": 0.25,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "How emotional and animated the delivery is. 0.5 is neutral; 0.7 and up is more dramatic and tends to speed speech up (lower CFG/pace to compensate). Extreme values can be unstable. Default: 0.5 (original, multilingual).",
+      "title": "Exaggeration"
+     },
+     "cfg_weight": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "How closely the model sticks to the reference voice and text; also sets the pace. Lower it to about 0.3 for a fast-talking reference or dramatic reads. Set it to 0 when the reference is in a different language, so the output doesn't inherit its accent. Default: 0.5 (original, multilingual).",
+      "title": "Cfg Weight"
+     },
+     "temperature": {
+      "anyOf": [
+       {
+        "maximum": 5.0,
+        "minimum": 0.05,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "How adventurous the delivery is. Lower (0.5-0.7) gives a steadier, more consistent read; higher gives livelier, more varied intonation but can slur words or add glitches. Default: 0.8 (all models).",
+      "title": "Temperature"
+     },
+     "min_p": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Drops sounds less likely than this fraction of the most likely one. Copes with high temperatures better than top-p; 0.02-0.1 is recommended. 0 turns it off. Default: 0.05 (original, multilingual).",
+      "title": "Min P"
+     },
+     "top_p": {
+      "anyOf": [
+       {
+        "maximum": 1.0,
+        "minimum": 0.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Samples only from the most likely sounds whose probabilities add up to this share. Lowering it trims unlikely sounds for cleaner but flatter speech. 1.0 turns it off. Defaults: original 1.0, multilingual 1.0, turbo 0.95, nano 0.95.",
+      "title": "Top P"
+     },
+     "top_k": {
+      "anyOf": [
+       {
+        "maximum": 1000,
+        "minimum": 1,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Samples only from the k most likely sounds at each step. Smaller (50-200) is safer and more monotone; larger allows more variety. Default: 1000 (turbo, nano).",
+      "title": "Top K"
+     },
+     "repetition_penalty": {
+      "anyOf": [
+       {
+        "maximum": 2.0,
+        "minimum": 1.0,
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Discourages repeating the same sounds. Raise it if the voice stutters or loops; too high can distort the voice. 1.0 turns it off. Default: 1.2 (all models).",
+      "title": "Repetition Penalty"
+     },
+     "norm_loudness": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Brings the reference clip to -27 LUFS before cloning, so quiet or loud references give an evenly levelled voice. Turn it off to keep the reference's own level. Default: True (turbo, nano).",
+      "title": "Norm Loudness"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "minimum": 0,
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "description": "Makes a take repeatable: the same seed with the same text and settings gives the same audio. Leave it empty for a fresh take each time. With a fixed seed, change one option at a time to hear exactly what it does.",
+      "title": "Seed"
+     }
+    },
+    "title": "GenerationOptions",
+    "type": "object"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "PromptRequest": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Text",
+      "description": "The text, including any [pause]/[settings]/[voice] markup."
+     },
+     "mode": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "original",
+         "turbo",
+         "nano",
+         "multilingual"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mode",
+      "description": "Model to speak it with."
+     },
+     "language": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Language",
+      "description": "Language code or name (multilingual)."
+     },
+     "version": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "v2",
+         "v3"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Version",
+      "description": "Multilingual checkpoint."
+     },
+     "voice_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Voice Id",
+      "description": "Library voice to speak it with (see GET /api/voices)."
+     },
+     "generation": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/GenerationOptions"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "name",
+     "text"
+    ],
+    "title": "PromptRequest",
+    "description": "A prompt to save. Saving under an existing name replaces that prompt."
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

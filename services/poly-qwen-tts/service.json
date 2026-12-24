@@ -1,0 +1,19 @@
+{
+  "id": "qwen-tts",
+  "name": "Qwen TTS",
+  "group": "Audio",
+  "order": 30,
+  "description": "Voice design, emotion control and voice cloning",
+  "url": "http://qwen-tts:8000",
+  "status": {
+    "path": "/api/info",
+    "loaded": "backend.loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/qwen-tts": "/api"
+  },
+  "light": "/api/unload"
+}

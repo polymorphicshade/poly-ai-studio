@@ -1,0 +1,17 @@
+# Settings and data
+/.env
+/data/
+
+# Built web UI and Node packages
+node_modules/
+/dist/
+*.tsbuildinfo
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+.pytest_cache/
+
+.DS_Store

@@ -1,0 +1,174 @@
+"""The gateway's web servers.
+
+``create_app``       the web UI, the gateway's own API and every service's API, as /api/<service>/...
+``create_embed_app`` the web UI of a service that brings its own, passed through unchanged on a port of its own
+``create_lease_app`` for the services only: asking for a turn on the GPU
+"""
+
+from __future__ import annotations
+
+import asyncio
+from pathlib import Path
+from typing import Any, AsyncIterator, Optional
+
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
+from fastapi.staticfiles import StaticFiles
+from starlette.applications import Starlette
+from starlette.routing import Route, WebSocketRoute
+
+from . import __version__
+from .auth import GuardMiddleware
+from .docs import SWAGGER, merged_openapi
+from .hub import Hub, ServiceError
+from .proxy import Proxy, _raw_path
+from .services import Service
+
+METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+HEARTBEAT = 15  # seconds
+DESCRIPTION = """Every service of AI Studio behind one address: `/api/<service>/...`, for example `POST /api/chatterbox/tts/turbo`.
+
+A request that needs the GPU waits for the other services to finish and unloads their models first. Send the header
+`X-Free-GPU: 0` to leave them loaded. The answer's `X-GPU-Freed` header names the services that were unloaded.
+
+Qwen Chat can also be used with programs made for the OpenAI API (`/v1/chat/completions`) or the Anthropic API (`/v1/messages`)."""
+
+
+class Assets(StaticFiles):
+    """Built files have a hash in their name, so a browser can keep them."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["cache-control"] = "public, max-age=31536000, immutable"
+        return response
+
+
+def create_app(hub: Hub, web_dir: Optional[Path] = None, password: str = "", free_gpu: bool = True,
+               embed: Optional[dict[str, Any]] = None) -> FastAPI:
+    """``password``: "user:password" to ask for. ``embed``: where browsers find the services' own web UIs
+    ({"port": ..., "https_port": ..., "url": ...})."""
+    app = FastAPI(title="AI Studio", version=__version__, description=DESCRIPTION, docs_url=None, redoc_url=None, openapi_url=None,
+                  openapi_tags=[{"name": "AI Studio", "description": "The services, their status and the GPU's memory"}])
+    app.add_middleware(GuardMiddleware, password=password)
+    proxy = Proxy(hub, bool(password), free_gpu)
+
+    def find(service_id: str) -> Service:
+        if service_id not in hub.services:
+            raise HTTPException(404, f"No such service: {service_id}. The services are {', '.join(hub.services)}.")
+        return hub.services[service_id]
+
+    # ------------------------------------------------------------------ the gateway's own API
+
+    @app.get("/api/health", tags=["AI Studio"], summary="Whether the gateway itself is up")
+    def health():
+        return {"ok": True, "version": __version__}
+
+    @app.get("/api/services", tags=["AI Studio"], summary="The services")
+    def services():
+        return {"services": [{"id": s.id, "name": s.name, "group": s.group, "description": s.description,
+                              "routes": list(s.routes), "embed": embed if s.embed else None} for s in hub.services.values()]}
+
+    @app.get("/api/status", tags=["AI Studio"], summary="The GPU's memory, and what each service has loaded")
+    async def status():
+        return await hub.status()
+
+    @app.post("/api/unload", tags=["AI Studio"], summary="Unload the models of every service from the GPU")
+    async def unload_all(keep: Optional[str] = Query(None, description="A service to leave alone"),
+                         wait: bool = Query(False, description="Let running jobs finish first instead of skipping busy services")):
+        if keep:
+            find(keep)
+        return {"services": await hub.unload_many([s for s in hub.services.values() if s.id != keep], wait)}
+
+    @app.post("/api/services/{service_id}/unload", tags=["AI Studio"], summary="Unload one service's models from the GPU")
+    async def unload(service_id: str, wait: bool = Query(False, description="Let its running jobs finish first instead of answering 409")):
+        try:
+            return await hub.unload(find(service_id), wait)
+        except ServiceError as e:
+            raise HTTPException(e.status, str(e)) from e
+
+    # ------------------------------------------------------------------ documentation
+
+    @app.get("/openapi.json", include_in_schema=False)
+    async def openapi():
+        return JSONResponse(await merged_openapi(app.openapi(), hub))
+
+    @app.get("/docs", include_in_schema=False)
+    def docs():
+        return HTMLResponse(SWAGGER)
+
+    # ------------------------------------------------------------------ the services' APIs
+
+    async def forward(request: Request):
+        path = _raw_path(request.scope)
+        for service in hub.services.values():
+            if (own := service.to_internal(path)) is not None:
+                return await proxy.http(request, service, own)
+        raise HTTPException(404, "Not Found")
+
+    for prefix in ("/api", "/v1"):
+        app.add_api_route(prefix + "/{path:path}", forward, methods=METHODS, include_in_schema=False)
+
+    # ------------------------------------------------------------------ web UI
+
+    if web_dir is not None:
+        app.mount("/assets", Assets(directory=web_dir / "assets", check_dir=False))
+
+        @app.get("/", include_in_schema=False)
+        def index():
+            return FileResponse(web_dir / "index.html", headers={"Cache-Control": "no-cache"})
+
+        app.mount("/", StaticFiles(directory=web_dir, check_dir=False))
+    return app
+
+
+def create_embed_app(hub: Hub, service: Service, password: str = "", free_gpu: bool = True) -> GuardMiddleware:
+    """The service's own web UI at the root of a port, because its pages and extensions use absolute paths."""
+    proxy = Proxy(hub, bool(password), free_gpu)
+
+    async def http(request: Request):
+        return await proxy.http(request, service, _raw_path(request.scope), ui=True)
+
+    async def websocket(ws):
+        await proxy.websocket(ws, service)
+
+    return GuardMiddleware(Starlette(routes=[Route("/{path:path}", http, methods=METHODS), WebSocketRoute("/{path:path}", websocket)]), password)
+
+
+def create_lease_app(hub: Hub, free_gpu: bool = True) -> Starlette:
+    """``GET /lease/<service>`` answers "granted" when the service has the GPU, which it keeps until it hangs up."""
+
+    async def lease(request: Request):
+        service = hub.services.get(request.path_params["service"])
+        if service is None:
+            return JSONResponse({"detail": "No such service"}, 404)
+        free = (lambda: hub.free_others(service)) if free_gpu else None
+
+        async def lines() -> AsyncIterator[bytes]:
+            granted, done = asyncio.Event(), asyncio.Event()
+
+            async def hold():
+                async with hub.gate.use(service.id, free, lease=True):
+                    granted.set()
+                    await done.wait()
+
+            holder = asyncio.create_task(hold())
+            try:
+                while not granted.is_set() and not holder.done():
+                    waiter = asyncio.create_task(granted.wait())
+                    await asyncio.wait({waiter, holder}, timeout=HEARTBEAT, return_when=asyncio.FIRST_COMPLETED)
+                    waiter.cancel()
+                    if not granted.is_set():
+                        yield b"waiting\n"
+                if granted.is_set():
+                    yield b"granted\n"
+                    while True:  # a dead connection only shows when something is sent
+                        await asyncio.sleep(HEARTBEAT)
+                        yield b"held\n"
+            finally:
+                done.set()
+                if not granted.is_set():
+                    holder.cancel()
+
+        return StreamingResponse(lines(), media_type="text/plain")
+
+    return Starlette(routes=[Route("/lease/{service}", lease)])

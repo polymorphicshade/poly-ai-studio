@@ -1,0 +1,124 @@
+"""Starts the gateway: every web server in one process, because they share the turns on the GPU."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import logging
+import os
+import signal
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Mapping, Optional
+
+import uvicorn
+
+from .app import create_app, create_embed_app, create_lease_app
+from .hub import Hub
+from .services import load_services
+
+log = logging.getLogger("uvicorn.error")
+OFF = {"0", "false", "no", "off", ""}
+
+
+@dataclass(frozen=True)
+class Settings:
+    host: str
+    services_dir: Path
+    web_dir: Path
+    tls_dir: Path
+    auth: str                   # "user:password", empty for none
+    free_gpu: bool
+    https: bool
+    tls_names: list[str]
+    # Where this process listens. In Docker, docker-compose.yml decides which ports these get on the host.
+    port: int
+    https_port: int
+    webui_port: int
+    webui_https_port: int
+    lease_port: int
+    # The embedded web UI's ports as browsers see them
+    public_webui_port: int
+    public_webui_https_port: int
+    public_webui_url: Optional[str]
+
+    @classmethod
+    def from_env(cls, env: Mapping[str, str] = os.environ) -> "Settings":
+        def get(name: str, default: str = "") -> str:
+            return (env.get(name) or "").strip() or default
+
+        auth = get("AUTH")
+        if auth and not all(auth.partition(":")[::2]):
+            raise SystemExit("AUTH must be user:password")
+        root = Path(__file__).resolve().parents[3]
+        return cls(
+            host=get("GATEWAY_HOST", "127.0.0.1"),
+            services_dir=Path(get("SERVICES_DIR", str(root / "services"))),
+            web_dir=Path(get("WEB_DIR", str(root / "dist"))),
+            tls_dir=Path(get("TLS_DIR", str(root / "data" / "tls"))),
+            auth=auth, free_gpu=get("FREE_GPU", "1").lower() not in OFF, https=get("HTTPS", "0").lower() not in OFF,
+            tls_names=[n.strip() for n in get("TLS_SAN").split(",") if n.strip()],
+            port=int(get("GATEWAY_PORT", "8080")), https_port=int(get("GATEWAY_HTTPS_PORT", "8443")),
+            webui_port=int(get("GATEWAY_WEBUI_PORT", "7860")), webui_https_port=int(get("GATEWAY_WEBUI_HTTPS_PORT", "8446")),
+            lease_port=int(get("GATEWAY_LEASE_PORT", "8090")),
+            public_webui_port=int(get("WEBUI_PORT", get("GATEWAY_WEBUI_PORT", "7860"))),
+            public_webui_https_port=int(get("WEBUI_HTTPS_PORT", get("GATEWAY_WEBUI_HTTPS_PORT", "8446"))),
+            public_webui_url=get("WEBUI_URL") or None,
+        )
+
+
+class Server(uvicorn.Server):
+    """One of several servers in this process, so ``serve`` handles the signals instead."""
+
+    @contextlib.contextmanager
+    def capture_signals(self):
+        yield
+
+
+async def serve(settings: Settings) -> None:
+    hub = Hub(load_services(settings.services_dir))
+    embed = {"port": settings.public_webui_port, "https_port": settings.public_webui_https_port, "url": settings.public_webui_url}
+    ui = create_app(hub, settings.web_dir, settings.auth, settings.free_gpu, embed)
+    apps = [(ui, settings.port, settings.https_port)]
+    embedded = [s for s in hub.services.values() if s.embed]
+    if len(embedded) > 1:
+        raise SystemExit("Only one service can have \"embed\" in its service.json: there is one port for it")
+    if embedded:
+        apps.append((create_embed_app(hub, embedded[0], settings.auth, settings.free_gpu), settings.webui_port, settings.webui_https_port))
+
+    # Browser tabs hold connections open, so don't wait for them on the way out. The size: Gradio sends images over a websocket.
+    common = {"host": settings.host, "lifespan": "off", "timeout_graceful_shutdown": 3, "ws_max_size": 1024**3, "ws_ping_interval": None,
+              "log_level": "info", "access_log": False, "server_header": False}
+    configs = [uvicorn.Config(app, port=port, **common) for app, port, _ in apps]
+    if settings.https:
+        from .tls import certificate
+
+        cert, key = certificate(settings.tls_dir, settings.tls_names)
+        configs += [uvicorn.Config(app, port=port, ssl_certfile=str(cert), ssl_keyfile=str(key), **common) for app, _, port in apps]
+    configs.append(uvicorn.Config(create_lease_app(hub, settings.free_gpu), port=settings.lease_port, **common))
+
+    servers = [Server(config) for config in configs]
+
+    def stop(*_):
+        for server in servers:
+            server.should_exit = True
+
+    for name in ("SIGINT", "SIGTERM", "SIGBREAK"):
+        if hasattr(signal, name):
+            signal.signal(getattr(signal, name), stop)
+    tasks = [asyncio.create_task(server.serve()) for server in servers]
+    try:
+        # A server that can't start (its port is taken) ends the others: half a gateway only confuses.
+        await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+        stop()
+        await asyncio.gather(*tasks)
+    finally:
+        await hub.close()
+
+
+def main() -> None:
+    asyncio.run(serve(Settings.from_env()))
+
+
+if __name__ == "__main__":
+    main()

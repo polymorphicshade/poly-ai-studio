@@ -1,0 +1,198 @@
+"""Passing requests on to a service, one that needs the GPU only when it is that service's turn."""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import tempfile
+from http.cookies import CookieError, SimpleCookie
+from typing import Any, AsyncIterator, Awaitable, Optional
+
+import httpx
+import websockets
+from starlette.exceptions import HTTPException
+from starlette.requests import Request
+from starlette.responses import Response, StreamingResponse
+from starlette.websockets import WebSocket, WebSocketDisconnect
+from websockets.asyncio.client import connect
+
+from .auth import COOKIE
+from .hub import Hub
+from .services import Service
+
+# Uploads are held until it's the service's turn: in memory up to this size, then in a temporary file.
+SPOOL_BYTES = 16 * 1024 * 1024
+HOP_BY_HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "te",
+              "trailer", "transfer-encoding", "upgrade"}
+# Cookies and Origin belong to the gateway's address, not the service's; content-length is set from the spooled body.
+NOT_FORWARDED = HOP_BY_HOP | {"host", "cookie", "origin", "referer", "content-length", "expect", "x-free-gpu"}
+# A web UI needs to know the address it is seen at.
+NOT_FORWARDED_TO_UI = HOP_BY_HOP | {"cookie", "content-length", "expect", "x-free-gpu", "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"}
+OFF = {"0", "false", "no", "off"}
+
+
+class ClientGone(Exception):
+    """The client closed the connection while its request was waiting or running."""
+
+
+class Relay(StreamingResponse):
+    """Streams a service's answer, and hangs up on the service when the client is gone."""
+
+    def __init__(self, upstream: httpx.Response):
+        super().__init__(upstream.aiter_raw(), status_code=upstream.status_code)
+        self.upstream = upstream
+        self.raw_headers = [(k.lower(), v) for k, v in upstream.headers.raw if k.lower().decode("latin-1") not in HOP_BY_HOP]
+
+    async def __call__(self, scope, receive, send) -> None:
+        try:
+            await super().__call__(scope, receive, send)
+        except httpx.HTTPError:
+            pass  # the service went away in the middle of its answer: all that's left is to end ours
+        finally:
+            await asyncio.shield(self.upstream.aclose())
+
+
+async def while_connected(request: Request, work: Awaitable[Any]) -> Any:
+    """Awaits ``work``, but gives up when the client disconnects, so a cancelled request leaves the queue."""
+    task = asyncio.ensure_future(work)
+    try:
+        while not (await asyncio.wait({task}, timeout=0.5))[0]:
+            if await request.is_disconnected():
+                raise ClientGone
+        return task.result()
+    finally:
+        if not task.done():
+            task.cancel()
+            await asyncio.wait({task})
+
+
+def _header_text(text: str) -> str:
+    return " ".join(text.split()).encode("ascii", "replace").decode()[:500]
+
+
+def _free_results(services: dict[str, Service], results: Optional[list[dict[str, Any]]]) -> dict[str, str]:
+    """Tells the caller what was freed, and warns about services that kept their memory."""
+    headers = {}
+    freed = [services[r["id"]].name for r in results or [] if r["unloaded"]]
+    failed = [f"{services[r['id']].name}: {r['error']}" for r in results or [] if r.get("error")]
+    if freed:
+        headers["X-GPU-Freed"] = _header_text(", ".join(freed))
+    if failed:
+        headers["X-GPU-Warning"] = _header_text("Could not free " + "; ".join(failed))
+    return headers
+
+
+def _raw_path(scope) -> str:
+    """The path as it was sent, with its escaped characters."""
+    raw = scope.get("raw_path")
+    return raw.decode("latin-1").split("?")[0] if raw else scope["path"]
+
+
+def _query(scope) -> str:
+    query = scope.get("query_string", b"").decode("latin-1")
+    return f"?{query}" if query else ""
+
+
+def _ui_headers(connection) -> list[tuple[str, str]]:
+    """What a proxied web UI gets to see: the real host, and the cookies without the gateway's own."""
+    headers = [(k, v) for k, v in connection.headers.items() if k not in NOT_FORWARDED_TO_UI]
+    try:
+        cookies = SimpleCookie(connection.headers.get("cookie", ""))
+    except CookieError:
+        cookies = {}
+    kept = "; ".join(f"{name}={c.coded_value}" for name, c in cookies.items() if not name.startswith(COOKIE))
+    if kept:
+        headers.append(("cookie", kept))
+    headers.append(("x-forwarded-host", connection.headers.get("host", "")))
+    headers.append(("x-forwarded-proto", "https" if connection.url.scheme in ("https", "wss") else "http"))
+    if connection.client:
+        headers.append(("x-forwarded-for", connection.client.host))
+    return headers
+
+
+class Proxy:
+    def __init__(self, hub: Hub, password: bool = False, free_gpu: bool = True):
+        self.hub, self.password, self.free_gpu = hub, password, free_gpu
+
+    async def http(self, request: Request, service: Service, path: str, ui: bool = False) -> Response:
+        """Pass a request on to ``path`` of the service. ``ui``: it comes from the service's own web UI."""
+        headers = _ui_headers(request) if ui else [(k, v) for k, v in request.headers.items() if k not in NOT_FORWARDED]
+        if self.password:  # it is the gateway's password
+            headers = [(k, v) for k, v in headers if k not in ("authorization", "x-api-key")]
+        want = request.headers.get("x-free-gpu")
+        exclusive = self.free_gpu if want is None else want.strip().lower() not in OFF
+
+        with tempfile.SpooledTemporaryFile(max_size=SPOOL_BYTES) as body:
+            async for chunk in request.stream():
+                body.write(chunk)
+            size = body.tell()
+
+            async def content() -> AsyncIterator[bytes]:
+                body.seek(0)
+                while chunk := body.read(1024 * 1024):
+                    yield chunk
+
+            if size or request.method in ("POST", "PUT", "PATCH"):
+                headers.append(("content-length", str(size)))
+            upstream = self.hub.client.build_request(request.method, f"{service.url}{path}{_query(request.scope)}",
+                                                     headers=headers, content=content() if size else None)
+
+            async def send() -> tuple[httpx.Response, Any]:
+                if not service.needs_gpu(request.method, path):
+                    return await self.hub.client.send(upstream, stream=True), None
+                free = (lambda: self.hub.free_others(service)) if exclusive else None
+                # The answer starts once the work is done, or queued in the service, which then counts as busy.
+                async with self.hub.gate.use(service.id, free) as freed:
+                    return await self.hub.client.send(upstream, stream=True), freed
+
+            try:
+                response, freed = await while_connected(request, send())
+            except ClientGone:
+                return Response(status_code=499)
+            except httpx.ConnectError as e:
+                raise HTTPException(503, f"{service.name} is not running") from e
+            except httpx.HTTPError as e:
+                raise HTTPException(502, f"{service.name} stopped answering: {e or type(e).__name__}") from e
+
+        out = Relay(response)
+        for name, value in _free_results(self.hub.services, freed).items():
+            out.headers[name] = value
+        return out
+
+    async def websocket(self, ws: WebSocket, service: Service) -> None:
+        """Join a client's websocket with one to the same path of the service."""
+        skip = {"sec-websocket-key", "sec-websocket-version", "sec-websocket-extensions", "sec-websocket-protocol", "host", "origin"}
+        url = "ws" + service.url.removeprefix("http") + _raw_path(ws.scope) + _query(ws.scope)
+        try:
+            upstream = await connect(url, additional_headers=[(k, v) for k, v in _ui_headers(ws) if k not in skip],
+                                     subprotocols=ws.scope.get("subprotocols") or None, origin=ws.headers.get("origin"),
+                                     compression=None, max_size=None, ping_interval=None, proxy=None)
+        except (OSError, websockets.WebSocketException):
+            await ws.close(1013)
+            return
+        async with upstream:
+            await ws.accept(upstream.subprotocol)
+
+            async def to_service():
+                try:
+                    while (message := await ws.receive())["type"] != "websocket.disconnect":
+                        await upstream.send(message["text"] if message.get("text") is not None else message["bytes"])
+                except (WebSocketDisconnect, websockets.ConnectionClosed):
+                    pass
+
+            async def to_client():
+                try:
+                    with contextlib.suppress(websockets.ConnectionClosed):
+                        while True:
+                            message = await upstream.recv()
+                            await (ws.send_text if isinstance(message, str) else ws.send_bytes)(message)
+                    code = upstream.close_code
+                    await ws.close(code if code and code not in (1005, 1006) else 1000)
+                except (WebSocketDisconnect, RuntimeError):
+                    pass  # the client left first
+
+            tasks = {asyncio.create_task(to_service()), asyncio.create_task(to_client())}
+            _, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in pending:
+                task.cancel()
+            await asyncio.wait(tasks)

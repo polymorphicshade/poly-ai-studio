@@ -1,0 +1,2841 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Qwen Image",
+  "description": "Qwen-Image-2.1 generation, editing, composition and subject isolation.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/models": {
+   "get": {
+    "summary": "Models",
+    "operationId": "models_api_models_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/models/load": {
+   "post": {
+    "summary": "Load Model",
+    "operationId": "load_model_api_models_load_post",
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_load_model_api_models_load_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/models/download": {
+   "post": {
+    "summary": "Download Model",
+    "operationId": "download_model_api_models_download_post",
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_download_model_api_models_download_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "summary": "Free every loaded model and its VRAM, so another app can use the GPU",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Wait for queued and running jobs to finish instead of answering 409",
+       "default": false,
+       "title": "Wait"
+      },
+      "description": "Wait for queued and running jobs to finish instead of answering 409"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/generate": {
+   "post": {
+    "summary": "Text-to-image, optionally with reference images",
+    "operationId": "generate_api_generate_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_generate_api_generate_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/edit": {
+   "post": {
+    "summary": "Edit an image, optionally within a selected region",
+    "operationId": "edit_api_edit_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_edit_api_edit_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/segment": {
+   "post": {
+    "summary": "Auto-select: the mask of the object at a clicked point",
+    "operationId": "segment_api_segment_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_segment_api_segment_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/segment/download": {
+   "post": {
+    "summary": "Download the auto-select (SAM 2.1) weights",
+    "operationId": "segment_download_api_segment_download_post",
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_segment_download_api_segment_download_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/controlnet/types": {
+   "get": {
+    "summary": "Control types, plus a template pose to start drawing from",
+    "operationId": "controlnet_types_api_controlnet_types_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/controlnet/download": {
+   "post": {
+    "summary": "Download the ControlNet-Union weights",
+    "operationId": "controlnet_download_api_controlnet_download_post",
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_controlnet_download_api_controlnet_download_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/controlnet/detect": {
+   "post": {
+    "summary": "Extract a control map (and pose keypoints) from an image",
+    "operationId": "controlnet_detect_api_controlnet_detect_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_controlnet_detect_api_controlnet_detect_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/controlnet/pose/render": {
+   "post": {
+    "summary": "Render pose keypoints to a control map (PNG)",
+    "operationId": "controlnet_render_pose_api_controlnet_pose_render_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "type": "object",
+        "title": "Body",
+        "examples": [
+         {
+          "pose": {
+           "width": 768,
+           "height": 1024,
+           "people": []
+          },
+          "width": 768,
+          "height": 1024
+         }
+        ]
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/controlnet": {
+   "post": {
+    "summary": "Generate guided by a ControlNet signal (pose, edges, depth, ...)",
+    "operationId": "controlnet_api_controlnet_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_controlnet_api_controlnet_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/face": {
+   "post": {
+    "summary": "Give an image's subject the face from a reference image",
+    "operationId": "face_api_face_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_face_api_face_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/combine": {
+   "post": {
+    "summary": "Combine subjects from 2-10 images into a new image",
+    "operationId": "combine_api_combine_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_combine_api_combine_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/compose": {
+   "post": {
+    "summary": "Make an image that contains selected parts of several images",
+    "operationId": "compose_api_compose_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_compose_api_compose_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/isolate": {
+   "post": {
+    "summary": "Isolate a selected subject onto a transparent background",
+    "operationId": "isolate_api_isolate_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_isolate_api_isolate_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/background": {
+   "post": {
+    "summary": "Replace an image's background with the one from another image",
+    "operationId": "background_api_background_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_background_api_background_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/upscale/models": {
+   "get": {
+    "summary": "Super-resolution models for /api/upscale",
+    "operationId": "upscale_models_api_upscale_models_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/upscale/download": {
+   "post": {
+    "summary": "Download a super-resolution model",
+    "operationId": "upscale_download_api_upscale_download_post",
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_upscale_download_api_upscale_download_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/upscale": {
+   "post": {
+    "summary": "Upscale an image with AI, by a factor or to a size",
+    "operationId": "upscale_api_upscale_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_upscale_api_upscale_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs": {
+   "get": {
+    "summary": "List Jobs",
+    "operationId": "list_jobs_api_jobs_get",
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "default": 50,
+       "title": "Limit"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs/{job_id}": {
+   "get": {
+    "summary": "Get Job",
+    "operationId": "get_job_api_jobs__job_id__get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Wait"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Cancel Job",
+    "operationId": "cancel_job_api_jobs__job_id__delete",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs/{job_id}/preview": {
+   "get": {
+    "summary": "Latest live preview of a running job (PNG)",
+    "operationId": "job_preview_api_jobs__job_id__preview_get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs/{job_id}/extras/{name}": {
+   "get": {
+    "summary": "Additional job output, e.g. the control map used",
+    "operationId": "job_extra_api_jobs__job_id__extras__name__get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs/{job_id}/images/{index}": {
+   "get": {
+    "summary": "Job Image",
+    "operationId": "job_image_api_jobs__job_id__images__index__get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "index",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Index"
+      }
+     },
+     {
+      "name": "download",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Download"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_background_api_background_post": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image",
+      "description": "Image whose subject should be kept"
+     },
+     "background": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Background",
+      "description": "Image whose background should be used"
+     },
+     "mask": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mask",
+      "description": "Optional selection around the subject to keep"
+     },
+     "selection": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Selection",
+      "description": "JSON: {\"polygons\": [[[x,y],...]], \"boxes\": [[x0,y0,x1,y1]]}"
+     },
+     "prompt": {
+      "type": "string",
+      "title": "Prompt",
+      "description": "model: extra instructions; composite: what the subject is",
+      "default": ""
+     },
+     "method": {
+      "type": "string",
+      "title": "Method",
+      "description": "'model' (repaint the scene behind the subject) or 'composite' (cut out and paste over)",
+      "default": "model"
+     },
+     "keep_subject": {
+      "type": "boolean",
+      "title": "Keep Subject",
+      "description": "model + selection: paste original pixels inside the selection back",
+      "default": false
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width",
+      "description": "Output width in pixels (default: derived from resolution/aspect)"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Height",
+      "description": "Output height in pixels (default: derived from resolution/aspect)"
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps",
+      "description": "Denoising steps (default 40); more can add detail but take longer. Turbo variants always use 8"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Starting noise; the same seed and settings give the same image. Omit or -1 for random"
+     },
+     "cfg": {
+      "type": "number",
+      "title": "Cfg",
+      "description": "True CFG scale: how strictly to follow the prompt. 1 is off; >1 (try 4) enables guidance with negative_prompt and takes about twice as long. Ignored by Turbo variants",
+      "default": 1.0
+     },
+     "negative_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative Prompt",
+      "description": "What to steer away from, e.g. 'blurry, extra fingers'; only used when cfg > 1"
+     },
+     "num_images": {
+      "type": "integer",
+      "title": "Num Images",
+      "description": "How many variations to make in one run (1-8)",
+      "default": 1
+     },
+     "resolution": {
+      "type": "integer",
+      "title": "Resolution",
+      "description": "Output size as the side of a square with the same pixel count, when width/height are not given; the aspect follows the last input image, or is square without one",
+      "default": 1024
+     },
+     "variant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant",
+      "description": "Model variant to use (default: currently loaded / server default)"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Block until the job finishes",
+      "default": false
+     },
+     "preview": {
+      "type": "string",
+      "title": "Preview",
+      "description": "Live previews: 'off', 'fast' (approximate) or 'full' (exact VAE decode, slower)",
+      "default": "fast"
+     },
+     "preview_every": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preview Every",
+      "description": "Make a preview every N steps (default 1 for fast, 5 for full)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "image",
+     "background"
+    ],
+    "title": "Body_background_api_background_post"
+   },
+   "Body_combine_api_combine_post": {
+    "properties": {
+     "images": {
+      "items": {
+       "type": "string",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Images",
+      "description": "2 to 10 subject images, in the order the prompt refers to them"
+     },
+     "prompt": {
+      "type": "string",
+      "title": "Prompt"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width",
+      "description": "Output width in pixels (default: derived from resolution/aspect)"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Height",
+      "description": "Output height in pixels (default: derived from resolution/aspect)"
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps",
+      "description": "Denoising steps (default 40); more can add detail but take longer. Turbo variants always use 8"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Starting noise; the same seed and settings give the same image. Omit or -1 for random"
+     },
+     "cfg": {
+      "type": "number",
+      "title": "Cfg",
+      "description": "True CFG scale: how strictly to follow the prompt. 1 is off; >1 (try 4) enables guidance with negative_prompt and takes about twice as long. Ignored by Turbo variants",
+      "default": 1.0
+     },
+     "negative_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative Prompt",
+      "description": "What to steer away from, e.g. 'blurry, extra fingers'; only used when cfg > 1"
+     },
+     "num_images": {
+      "type": "integer",
+      "title": "Num Images",
+      "description": "How many variations to make in one run (1-8)",
+      "default": 1
+     },
+     "resolution": {
+      "type": "integer",
+      "title": "Resolution",
+      "description": "Output size as the side of a square with the same pixel count, when width/height are not given; the aspect follows the last input image, or is square without one",
+      "default": 1024
+     },
+     "transparent": {
+      "type": "boolean",
+      "title": "Transparent",
+      "description": "Generate a transparent (RGBA) image",
+      "default": false
+     },
+     "variant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant",
+      "description": "Model variant to use (default: currently loaded / server default)"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Block until the job finishes",
+      "default": false
+     },
+     "preview": {
+      "type": "string",
+      "title": "Preview",
+      "description": "Live previews: 'off', 'fast' (approximate) or 'full' (exact VAE decode, slower)",
+      "default": "fast"
+     },
+     "preview_every": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preview Every",
+      "description": "Make a preview every N steps (default 1 for fast, 5 for full)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "images",
+     "prompt"
+    ],
+    "title": "Body_combine_api_combine_post"
+   },
+   "Body_compose_api_compose_post": {
+    "properties": {
+     "images": {
+      "items": {
+       "type": "string",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Images",
+      "description": "The source images; 'components' refers to them by position"
+     },
+     "components": {
+      "type": "string",
+      "title": "Components",
+      "description": "JSON list, in prompt order, of {\"image\": index into images, \"mask\": optional index into masks, \"selection\": optional {\"polygons\", \"boxes\", \"points\"}, \"label\": optional text}. No mask or selection = the whole image"
+     },
+     "masks": {
+      "items": {
+       "type": "string",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Masks",
+      "description": "Selection masks (white/opaque = selected) that components refer to",
+      "default": []
+     },
+     "prompt": {
+      "type": "string",
+      "title": "Prompt",
+      "description": "Optional description of the scene around the components",
+      "default": ""
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width",
+      "description": "Output width in pixels (default: derived from resolution/aspect)"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Height",
+      "description": "Output height in pixels (default: derived from resolution/aspect)"
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps",
+      "description": "Denoising steps (default 40); more can add detail but take longer. Turbo variants always use 8"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Starting noise; the same seed and settings give the same image. Omit or -1 for random"
+     },
+     "cfg": {
+      "type": "number",
+      "title": "Cfg",
+      "description": "True CFG scale: how strictly to follow the prompt. 1 is off; >1 (try 4) enables guidance with negative_prompt and takes about twice as long. Ignored by Turbo variants",
+      "default": 1.0
+     },
+     "negative_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative Prompt",
+      "description": "What to steer away from, e.g. 'blurry, extra fingers'; only used when cfg > 1"
+     },
+     "num_images": {
+      "type": "integer",
+      "title": "Num Images",
+      "description": "How many variations to make in one run (1-8)",
+      "default": 1
+     },
+     "resolution": {
+      "type": "integer",
+      "title": "Resolution",
+      "description": "Output size as the side of a square with the same pixel count, when width/height are not given; the aspect follows the last input image, or is square without one",
+      "default": 1024
+     },
+     "transparent": {
+      "type": "boolean",
+      "title": "Transparent",
+      "description": "Generate a transparent (RGBA) image",
+      "default": false
+     },
+     "variant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant",
+      "description": "Model variant to use (default: currently loaded / server default)"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Block until the job finishes",
+      "default": false
+     },
+     "preview": {
+      "type": "string",
+      "title": "Preview",
+      "description": "Live previews: 'off', 'fast' (approximate) or 'full' (exact VAE decode, slower)",
+      "default": "fast"
+     },
+     "preview_every": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preview Every",
+      "description": "Make a preview every N steps (default 1 for fast, 5 for full)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "images",
+     "components"
+    ],
+    "title": "Body_compose_api_compose_post"
+   },
+   "Body_controlnet_api_controlnet_post": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "title": "Prompt",
+      "description": "Describe the whole image to create"
+     },
+     "control_type": {
+      "type": "string",
+      "title": "Control Type",
+      "description": "pose, canny, depth, lineart, softedge, mlsd, scribble or grayscale",
+      "default": "pose"
+     },
+     "control": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Control",
+      "description": "A ready-made control map (white features on black)"
+     },
+     "source": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source",
+      "description": "An image to extract the control map from with the control_type preprocessor"
+     },
+     "pose": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Pose",
+      "description": "Pose keypoints JSON (see /api/controlnet/detect); rendered as the control map"
+     },
+     "references": {
+      "items": {
+       "type": "string",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "References",
+      "description": "Optional subject images whose look to keep (up to 10)",
+      "default": []
+     },
+     "image": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image",
+      "description": "Optional image to inpaint (needs mask or selection)"
+     },
+     "mask": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mask",
+      "description": "Inpaint mask over image: white/opaque = repaint"
+     },
+     "selection": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Selection",
+      "description": "Inpaint region as JSON: {\"polygons\": [[[x,y],...]], \"boxes\": [[x0,y0,x1,y1]]}"
+     },
+     "strength": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Strength",
+      "description": "Control strength, 0-1.5 (default 1.0, or 0.8 with references)"
+     },
+     "invert": {
+      "type": "boolean",
+      "title": "Invert",
+      "description": "Invert the control map (for black-on-white drawings)",
+      "default": false
+     },
+     "keep_outside": {
+      "type": "boolean",
+      "title": "Keep Outside",
+      "description": "Inpainting: restore original pixels outside the mask",
+      "default": true
+     },
+     "detect_options": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Detect Options",
+      "description": "JSON options for the preprocessor when 'source' is given"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width",
+      "description": "Output width in pixels (default: derived from resolution/aspect)"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Height",
+      "description": "Output height in pixels (default: derived from resolution/aspect)"
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps",
+      "description": "Denoising steps (default 40); more can add detail but take longer. Turbo variants always use 8"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Starting noise; the same seed and settings give the same image. Omit or -1 for random"
+     },
+     "cfg": {
+      "type": "number",
+      "title": "Cfg",
+      "description": "True CFG scale: how strictly to follow the prompt. 1 is off; >1 (try 4) enables guidance with negative_prompt and takes about twice as long. Ignored by Turbo variants",
+      "default": 1.0
+     },
+     "negative_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative Prompt",
+      "description": "What to steer away from, e.g. 'blurry, extra fingers'; only used when cfg > 1"
+     },
+     "num_images": {
+      "type": "integer",
+      "title": "Num Images",
+      "description": "How many variations to make in one run (1-8)",
+      "default": 1
+     },
+     "resolution": {
+      "type": "integer",
+      "title": "Resolution",
+      "description": "Output size as the side of a square with the same pixel count, when width/height are not given; the aspect follows the last input image, or is square without one",
+      "default": 1024
+     },
+     "transparent": {
+      "type": "boolean",
+      "title": "Transparent",
+      "description": "Generate a transparent (RGBA) image",
+      "default": false
+     },
+     "variant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant",
+      "description": "Model variant to use (default: currently loaded / server default)"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Block until the job finishes",
+      "default": false
+     },
+     "preview": {
+      "type": "string",
+      "title": "Preview",
+      "description": "Live previews: 'off', 'fast' (approximate) or 'full' (exact VAE decode, slower)",
+      "default": "fast"
+     },
+     "preview_every": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preview Every",
+      "description": "Make a preview every N steps (default 1 for fast, 5 for full)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "prompt"
+    ],
+    "title": "Body_controlnet_api_controlnet_post"
+   },
+   "Body_controlnet_detect_api_controlnet_detect_post": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image",
+      "description": "Image to extract the control map from"
+     },
+     "control_type": {
+      "type": "string",
+      "title": "Control Type",
+      "description": "pose, canny, depth, lineart, softedge, mlsd, scribble or grayscale",
+      "default": "pose"
+     },
+     "options": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Options",
+      "description": "JSON detector options, e.g. {\"low_threshold\": 100, \"high_threshold\": 200} for canny, {\"hands\": true, \"face\": true} for pose"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "image"
+    ],
+    "title": "Body_controlnet_detect_api_controlnet_detect_post"
+   },
+   "Body_controlnet_download_api_controlnet_download_post": {
+    "properties": {
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Body_controlnet_download_api_controlnet_download_post"
+   },
+   "Body_download_model_api_models_download_post": {
+    "properties": {
+     "variant": {
+      "type": "string",
+      "title": "Variant"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "variant"
+    ],
+    "title": "Body_download_model_api_models_download_post"
+   },
+   "Body_edit_api_edit_post": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image"
+     },
+     "prompt": {
+      "type": "string",
+      "title": "Prompt"
+     },
+     "mask": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mask",
+      "description": "Selection mask (white/opaque = selected)"
+     },
+     "selection": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Selection",
+      "description": "JSON: {\"polygons\": [[[x,y],...]], \"boxes\": [[x0,y0,x1,y1]]}"
+     },
+     "mask_mode": {
+      "type": "string",
+      "title": "Mask Mode",
+      "description": "'annotate' (red outline) or 'reference' (mask image)",
+      "default": "annotate"
+     },
+     "keep_outside": {
+      "type": "boolean",
+      "title": "Keep Outside",
+      "description": "Restore original pixels outside the selection",
+      "default": true
+     },
+     "feather": {
+      "type": "number",
+      "title": "Feather",
+      "description": "Feather radius for keep_outside blending",
+      "default": 8.0
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width",
+      "description": "Output width in pixels (default: derived from resolution/aspect)"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Height",
+      "description": "Output height in pixels (default: derived from resolution/aspect)"
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps",
+      "description": "Denoising steps (default 40); more can add detail but take longer. Turbo variants always use 8"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Starting noise; the same seed and settings give the same image. Omit or -1 for random"
+     },
+     "cfg": {
+      "type": "number",
+      "title": "Cfg",
+      "description": "True CFG scale: how strictly to follow the prompt. 1 is off; >1 (try 4) enables guidance with negative_prompt and takes about twice as long. Ignored by Turbo variants",
+      "default": 1.0
+     },
+     "negative_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative Prompt",
+      "description": "What to steer away from, e.g. 'blurry, extra fingers'; only used when cfg > 1"
+     },
+     "num_images": {
+      "type": "integer",
+      "title": "Num Images",
+      "description": "How many variations to make in one run (1-8)",
+      "default": 1
+     },
+     "resolution": {
+      "type": "integer",
+      "title": "Resolution",
+      "description": "Output size as the side of a square with the same pixel count, when width/height are not given; the aspect follows the last input image, or is square without one",
+      "default": 1024
+     },
+     "transparent": {
+      "type": "boolean",
+      "title": "Transparent",
+      "description": "Generate a transparent (RGBA) image",
+      "default": false
+     },
+     "variant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant",
+      "description": "Model variant to use (default: currently loaded / server default)"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Block until the job finishes",
+      "default": false
+     },
+     "preview": {
+      "type": "string",
+      "title": "Preview",
+      "description": "Live previews: 'off', 'fast' (approximate) or 'full' (exact VAE decode, slower)",
+      "default": "fast"
+     },
+     "preview_every": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preview Every",
+      "description": "Make a preview every N steps (default 1 for fast, 5 for full)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "image",
+     "prompt"
+    ],
+    "title": "Body_edit_api_edit_post"
+   },
+   "Body_face_api_face_post": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image",
+      "description": "Image whose subject's face should change"
+     },
+     "face": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Face",
+      "description": "Reference image showing the face to use"
+     },
+     "mask": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mask",
+      "description": "Optional selection around the face to change"
+     },
+     "selection": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Selection",
+      "description": "JSON: {\"polygons\": [[[x,y],...]], \"boxes\": [[x0,y0,x1,y1]]}"
+     },
+     "prompt": {
+      "type": "string",
+      "title": "Prompt",
+      "description": "Optional extra instructions",
+      "default": ""
+     },
+     "keep_hair": {
+      "type": "boolean",
+      "title": "Keep Hair",
+      "description": "Keep the target's hairstyle (false: take hair from the reference too)",
+      "default": true
+     },
+     "keep_expression": {
+      "type": "boolean",
+      "title": "Keep Expression",
+      "description": "Keep the target's facial expression",
+      "default": true
+     },
+     "keep_outside": {
+      "type": "boolean",
+      "title": "Keep Outside",
+      "description": "With a selection, restore original pixels outside it",
+      "default": true
+     },
+     "feather": {
+      "type": "number",
+      "title": "Feather",
+      "description": "Feather radius for keep_outside blending",
+      "default": 6.0
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width",
+      "description": "Output width in pixels (default: derived from resolution/aspect)"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Height",
+      "description": "Output height in pixels (default: derived from resolution/aspect)"
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps",
+      "description": "Denoising steps (default 40); more can add detail but take longer. Turbo variants always use 8"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Starting noise; the same seed and settings give the same image. Omit or -1 for random"
+     },
+     "cfg": {
+      "type": "number",
+      "title": "Cfg",
+      "description": "True CFG scale: how strictly to follow the prompt. 1 is off; >1 (try 4) enables guidance with negative_prompt and takes about twice as long. Ignored by Turbo variants",
+      "default": 1.0
+     },
+     "negative_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative Prompt",
+      "description": "What to steer away from, e.g. 'blurry, extra fingers'; only used when cfg > 1"
+     },
+     "num_images": {
+      "type": "integer",
+      "title": "Num Images",
+      "description": "How many variations to make in one run (1-8)",
+      "default": 1
+     },
+     "resolution": {
+      "type": "integer",
+      "title": "Resolution",
+      "description": "Output size as the side of a square with the same pixel count, when width/height are not given; the aspect follows the last input image, or is square without one",
+      "default": 1024
+     },
+     "transparent": {
+      "type": "boolean",
+      "title": "Transparent",
+      "description": "Generate a transparent (RGBA) image",
+      "default": false
+     },
+     "variant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant",
+      "description": "Model variant to use (default: currently loaded / server default)"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Block until the job finishes",
+      "default": false
+     },
+     "preview": {
+      "type": "string",
+      "title": "Preview",
+      "description": "Live previews: 'off', 'fast' (approximate) or 'full' (exact VAE decode, slower)",
+      "default": "fast"
+     },
+     "preview_every": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preview Every",
+      "description": "Make a preview every N steps (default 1 for fast, 5 for full)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "image",
+     "face"
+    ],
+    "title": "Body_face_api_face_post"
+   },
+   "Body_generate_api_generate_post": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "title": "Prompt"
+     },
+     "references": {
+      "items": {
+       "type": "string",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "References",
+      "description": "Optional reference images (up to 10)",
+      "default": []
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width",
+      "description": "Output width in pixels (default: derived from resolution/aspect)"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Height",
+      "description": "Output height in pixels (default: derived from resolution/aspect)"
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps",
+      "description": "Denoising steps (default 40); more can add detail but take longer. Turbo variants always use 8"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Starting noise; the same seed and settings give the same image. Omit or -1 for random"
+     },
+     "cfg": {
+      "type": "number",
+      "title": "Cfg",
+      "description": "True CFG scale: how strictly to follow the prompt. 1 is off; >1 (try 4) enables guidance with negative_prompt and takes about twice as long. Ignored by Turbo variants",
+      "default": 1.0
+     },
+     "negative_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative Prompt",
+      "description": "What to steer away from, e.g. 'blurry, extra fingers'; only used when cfg > 1"
+     },
+     "num_images": {
+      "type": "integer",
+      "title": "Num Images",
+      "description": "How many variations to make in one run (1-8)",
+      "default": 1
+     },
+     "resolution": {
+      "type": "integer",
+      "title": "Resolution",
+      "description": "Output size as the side of a square with the same pixel count, when width/height are not given; the aspect follows the last input image, or is square without one",
+      "default": 1024
+     },
+     "transparent": {
+      "type": "boolean",
+      "title": "Transparent",
+      "description": "Generate a transparent (RGBA) image",
+      "default": false
+     },
+     "variant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant",
+      "description": "Model variant to use (default: currently loaded / server default)"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Block until the job finishes",
+      "default": false
+     },
+     "preview": {
+      "type": "string",
+      "title": "Preview",
+      "description": "Live previews: 'off', 'fast' (approximate) or 'full' (exact VAE decode, slower)",
+      "default": "fast"
+     },
+     "preview_every": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preview Every",
+      "description": "Make a preview every N steps (default 1 for fast, 5 for full)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "prompt"
+    ],
+    "title": "Body_generate_api_generate_post"
+   },
+   "Body_isolate_api_isolate_post": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image"
+     },
+     "mask": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Mask",
+      "description": "Selection mask (white/opaque = selected)"
+     },
+     "selection": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Selection",
+      "description": "JSON: {\"polygons\": [[[x,y],...]], \"boxes\": [[x0,y0,x1,y1]]}"
+     },
+     "description": {
+      "type": "string",
+      "title": "Description",
+      "description": "What the selected subject is, e.g. 'the sword the knight holds'",
+      "default": ""
+     },
+     "method": {
+      "type": "string",
+      "title": "Method",
+      "description": "'model' (AI matte) or 'mask' (use the selection as-is)",
+      "default": "model"
+     },
+     "crop": {
+      "type": "boolean",
+      "title": "Crop",
+      "description": "Work on a crop around the selection (better for small elements)",
+      "default": true
+     },
+     "keep_canvas": {
+      "type": "boolean",
+      "title": "Keep Canvas",
+      "description": "Return a full-size canvas instead of a trimmed cutout",
+      "default": false
+     },
+     "clip": {
+      "type": "boolean",
+      "title": "Clip",
+      "description": "Discard anything outside the selection",
+      "default": true
+     },
+     "restore_pixels": {
+      "type": "boolean",
+      "title": "Restore Pixels",
+      "description": "Keep original colours; use only the model's alpha",
+      "default": true
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps",
+      "description": "Denoising steps (default 40); more can add detail but take longer. Turbo variants always use 8"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Starting noise; the same seed and settings give the same image. Omit or -1 for random"
+     },
+     "cfg": {
+      "type": "number",
+      "title": "Cfg",
+      "description": "True CFG scale: how strictly to follow the prompt. 1 is off; >1 (try 4) enables guidance with negative_prompt and takes about twice as long. Ignored by Turbo variants",
+      "default": 1.0
+     },
+     "negative_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative Prompt",
+      "description": "What to steer away from, e.g. 'blurry, extra fingers'; only used when cfg > 1"
+     },
+     "num_images": {
+      "type": "integer",
+      "title": "Num Images",
+      "description": "How many variations to make in one run (1-8)",
+      "default": 1
+     },
+     "resolution": {
+      "type": "integer",
+      "title": "Resolution",
+      "description": "Output size as the side of a square with the same pixel count, when width/height are not given; the aspect follows the last input image, or is square without one",
+      "default": 1024
+     },
+     "variant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant",
+      "description": "Model variant to use (default: currently loaded / server default)"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Block until the job finishes",
+      "default": false
+     },
+     "preview": {
+      "type": "string",
+      "title": "Preview",
+      "description": "Live previews: 'off', 'fast' (approximate) or 'full' (exact VAE decode, slower)",
+      "default": "fast"
+     },
+     "preview_every": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preview Every",
+      "description": "Make a preview every N steps (default 1 for fast, 5 for full)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "image"
+    ],
+    "title": "Body_isolate_api_isolate_post"
+   },
+   "Body_load_model_api_models_load_post": {
+    "properties": {
+     "variant": {
+      "type": "string",
+      "title": "Variant"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "variant"
+    ],
+    "title": "Body_load_model_api_models_load_post"
+   },
+   "Body_segment_api_segment_post": {
+    "properties": {
+     "image": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image",
+      "description": "Image to select in (or pass image_id)"
+     },
+     "image_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image Id",
+      "description": "Reuse an image sent before (the X-Image-Id response header) instead of uploading it again"
+     },
+     "points": {
+      "type": "string",
+      "title": "Points",
+      "description": "JSON [[x, y], ...] in image pixels",
+      "default": "[]"
+     },
+     "labels": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Labels",
+      "description": "JSON [1, 0, ...]: 1 = part of the object, 0 = not part of it (default: all 1)"
+     },
+     "box": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Box",
+      "description": "JSON [x0, y0, x1, y1]: optional box around the object"
+     },
+     "method": {
+      "type": "string",
+      "title": "Method",
+      "description": "'ai' (SAM 2.1: understands objects) or 'color' (magic wand: similar colours)",
+      "default": "ai"
+     },
+     "tolerance": {
+      "type": "integer",
+      "title": "Tolerance",
+      "description": "color: maximum per-channel difference from the clicked pixel",
+      "default": 32
+     },
+     "output": {
+      "type": "string",
+      "title": "Output",
+      "description": "'mask' (white on black) or 'alpha' (white on transparent)",
+      "default": "mask"
+     }
+    },
+    "type": "object",
+    "title": "Body_segment_api_segment_post"
+   },
+   "Body_segment_download_api_segment_download_post": {
+    "properties": {
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Body_segment_download_api_segment_download_post"
+   },
+   "Body_upscale_api_upscale_post": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image",
+      "description": "Image to upscale"
+     },
+     "scale": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Scale",
+      "description": "Enlargement factor, e.g. 2, 2.5 or 10 (up to 16)"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width",
+      "description": "Target width in pixels (height follows the aspect ratio unless also given)"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Height",
+      "description": "Target height in pixels; with width, the image is fitted inside width x height"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model",
+      "description": "Super-resolution model (see /api/upscale/models; default realesrgan-x4plus)"
+     },
+     "enhance": {
+      "type": "boolean",
+      "title": "Enhance",
+      "description": "First let Qwen restore detail at `resolution` (generative; slower)",
+      "default": false
+     },
+     "prompt": {
+      "type": "string",
+      "title": "Prompt",
+      "description": "enhance: optional description of the image",
+      "default": ""
+     },
+     "tile": {
+      "type": "integer",
+      "title": "Tile",
+      "description": "Tile size in input pixels (lower it if the GPU runs out of memory)",
+      "default": 512
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps",
+      "description": "Denoising steps (default 40); more can add detail but take longer. Turbo variants always use 8"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Starting noise; the same seed and settings give the same image. Omit or -1 for random"
+     },
+     "cfg": {
+      "type": "number",
+      "title": "Cfg",
+      "description": "True CFG scale: how strictly to follow the prompt. 1 is off; >1 (try 4) enables guidance with negative_prompt and takes about twice as long. Ignored by Turbo variants",
+      "default": 1.0
+     },
+     "negative_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative Prompt",
+      "description": "What to steer away from, e.g. 'blurry, extra fingers'; only used when cfg > 1"
+     },
+     "resolution": {
+      "type": "integer",
+      "title": "Resolution",
+      "description": "Output size as the side of a square with the same pixel count, when width/height are not given; the aspect follows the last input image, or is square without one",
+      "default": 1024
+     },
+     "variant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant",
+      "description": "Model variant to use (default: currently loaded / server default)"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Block until the job finishes",
+      "default": false
+     },
+     "preview": {
+      "type": "string",
+      "title": "Preview",
+      "description": "Live previews: 'off', 'fast' (approximate) or 'full' (exact VAE decode, slower)",
+      "default": "fast"
+     },
+     "preview_every": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preview Every",
+      "description": "Make a preview every N steps (default 1 for fast, 5 for full)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "image"
+    ],
+    "title": "Body_upscale_api_upscale_post"
+   },
+   "Body_upscale_download_api_upscale_download_post": {
+    "properties": {
+     "model": {
+      "type": "string",
+      "title": "Model"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "model"
+    ],
+    "title": "Body_upscale_download_api_upscale_download_post"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

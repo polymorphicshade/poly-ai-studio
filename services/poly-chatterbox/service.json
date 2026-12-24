@@ -1,0 +1,19 @@
+{
+  "id": "chatterbox",
+  "name": "Chatterbox",
+  "group": "Audio",
+  "order": 20,
+  "description": "Text to speech, voice cloning, voice conversion and transcription",
+  "url": "http://chatterbox:8000",
+  "status": {
+    "path": "/api/info",
+    "loaded": "backend.loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/chatterbox": "/api"
+  },
+  "light": "/api/(unload|prompts)"
+}
