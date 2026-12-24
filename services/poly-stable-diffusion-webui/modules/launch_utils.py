@@ -440,6 +440,15 @@ def prepare_environment():
         bundled_extensions.apply_pip_constraints()
         run_extensions_installers(settings_file=args.ui_settings_file)
 
+        protobuf = bundled_extensions.unmet_protobuf()
+        if protobuf:
+            try:
+                run_pip(f'install "{protobuf}"', f"{protobuf} for mediapipe")
+            except RuntimeError as e:
+                print(e)
+                print("Warning: mediapipe has the wrong protobuf version, so its face and hand detection won't work.")
+            startup_timer.record("install protobuf")
+
     if args.update_check:
         version_check(commit)
         startup_timer.record("check version")

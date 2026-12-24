@@ -51,7 +51,7 @@ def vram():
     if not torch.cuda.is_available() or not torch.cuda.is_initialized():
         return None
 
-    free, total = torch.cuda.mem_get_info(devices.get_optimal_device())
+    free, total = torch.cuda.mem_get_info(devices.get_cuda_device_id())
     return {"free_gb": round(free / 1024 ** 3, 2), "total_gb": round(total / 1024 ** 3, 2)}
 
 

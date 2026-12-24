@@ -13,6 +13,8 @@ Runs from launch.py (prepare_environment), before the extensions' install.py scr
   torch, torchvision and numpy, plus bundled-extensions-constraints.txt. Every pip run started
   from this process inherits it, including the install.py scripts and installs from the
   Extensions tab.
+
+After those scripts, unmet_protobuf() tells launch.py whether mediapipe needs another protobuf.
 """
 
 from __future__ import annotations
@@ -25,6 +27,8 @@ import re
 import shutil
 import subprocess
 from typing import NamedTuple
+
+from packaging.requirements import Requirement
 
 from modules.paths_internal import script_path, extensions_dir
 
@@ -233,3 +237,22 @@ def apply_pip_constraints():
     existing = os.environ.get('PIP_CONSTRAINT', "").split()
     if entry not in existing:
         os.environ['PIP_CONSTRAINT'] = " ".join(existing + [entry])
+
+
+def unmet_protobuf() -> str | None:
+    """The protobuf requirement of the installed mediapipe, if the installed protobuf doesn't meet it.
+
+    open_clip asks for protobuf < 4, so reinstalling the webui's own requirements downgrades it.
+    mediapipe then still counts as installed, but silently detects nothing.
+    """
+    try:
+        requirements = [Requirement(line) for line in importlib.metadata.requires("mediapipe") or []]
+        installed = importlib.metadata.version("protobuf")
+    except importlib.metadata.PackageNotFoundError:
+        return None
+
+    for requirement in requirements:
+        if requirement.name == "protobuf" and not requirement.specifier.contains(installed, prereleases=True):
+            return f"protobuf{requirement.specifier}"
+
+    return None

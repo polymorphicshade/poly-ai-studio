@@ -5,6 +5,10 @@
 # webui's compiled packages don't support. An extension that needs something these rule out
 # fails to install its packages, with a message, instead of breaking the webui.
 
-# ADetailer and ControlNet use mediapipe's legacy "solutions" API. 0.10.14 is the newest release
-# known to work with both (ADetailer requires >= 0.10.13).
-mediapipe==0.10.14
+# ADetailer and ControlNet use mediapipe's legacy "solutions" API, which 0.10.30 removed. A range,
+# not one version: releases do get deleted from PyPI, as 0.10.14 was.
+mediapipe>=0.10.15,<0.10.22
+
+# What those mediapipe releases need. With an older protobuf mediapipe installs but finds no faces,
+# and the newest onnx, which ReActor's packages ask for, would bring one that is too new.
+protobuf>=4.25.3,<5

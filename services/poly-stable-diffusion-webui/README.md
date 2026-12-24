@@ -131,7 +131,7 @@ The image comes with these extensions:
 - **Removing one:** disable it in the Extensions tab, or delete its folder: a deleted bundled extension is not installed again unless you also delete `extensions/.bundled-extensions.json`. `--skip-bundled-extensions` turns automatic installation off.
 - **Models:** ControlNet models go in `models/ControlNet`, and SAM models for Segment Anything in `models/sam`. Neither is downloaded for you. ADetailer's detectors, ControlNet's preprocessors and ReActor's face-swap model download by themselves.
 - **openOutpaint** needs the `--api` flag. The Docker image always runs with it.
-- **Package safety:** while extensions install packages, pip is held to the installed torch, torchvision and numpy (plus [bundled-extensions-constraints.txt](bundled-extensions-constraints.txt)), so an extension can't replace the CUDA build of torch or pull in numpy 2.
+- **Package safety:** while extensions install packages, pip is held to the installed torch, torchvision and numpy (plus [bundled-extensions-constraints.txt](bundled-extensions-constraints.txt)), so an extension can't replace the CUDA build of torch, pull in numpy 2, or break mediapipe, which ADetailer and ControlNet use.
 
 ## Contributing
 Here's how to add code to this repo: [Contributing](https://github.com/AUTOMATIC1111/stable-diffusion-webui/wiki/Contributing)
