@@ -1,4 +1,5 @@
 import { toast } from "sonner"
+import { ask } from "../components/dialogs"
 
 export class ApiError extends Error {
   status: number
@@ -22,6 +23,31 @@ function reason(body: unknown): string | null {
   return null
 }
 
+let signingIn: Promise<void> | null = null
+
+/** Asks for the password, once for all requests that were refused, until it is right. Someone set or changed it while
+ * this page was open; the page stays as it is, so nothing that was typed or made is lost. */
+function signIn(): Promise<void> {
+  const work = async () => {
+    let description = "AI Studio is protected with a password now."
+    for (;;) {
+      const password = await ask({ title: "Password needed", description, action: "Sign in", password: true })
+      if (password === null) {
+        location.reload() // to the sign-in page
+        return new Promise<void>(() => {})
+      }
+      const headers = { "Content-Type": "application/json" }
+      const response = await fetch("/api/login", { method: "POST", headers, body: JSON.stringify({ password }) }).catch(() => null)
+      if (response?.ok) return
+      description = response?.status === 401 ? "That password is wrong." : "AI Studio can't be reached. Is it still running?"
+    }
+  }
+  signingIn ??= work().finally(() => {
+    signingIn = null
+  })
+  return signingIn
+}
+
 /** fetch() that throws an ApiError with the service's own explanation, and says when other models had to make room. */
 export async function request(path: string, init?: RequestInit): Promise<Response> {
   let response: Response
@@ -30,6 +56,10 @@ export async function request(path: string, init?: RequestInit): Promise<Respons
   } catch (e) {
     if (e instanceof DOMException && e.name === "AbortError") throw e
     throw new ApiError(0, "AI Studio can't be reached. Is it still running?")
+  }
+  if (response.status === 401 && response.headers.get("www-authenticate")?.includes("AI Studio")) {
+    await signIn()
+    return request(path, init)
   }
   const freed = response.headers.get("x-gpu-freed")
   if (freed) toast.info(`Unloaded ${freed} to make room on the GPU`)

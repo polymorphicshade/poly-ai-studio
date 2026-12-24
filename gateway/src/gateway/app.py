@@ -23,6 +23,7 @@ from .docs import SWAGGER, merged_openapi
 from .files import Keeper
 from .files_api import add_file_routes
 from .hub import Hub, ServiceError
+from .preferences import Preferences, add_settings_routes
 from .proxy import Proxy, _raw_path
 from .services import Service
 
@@ -30,10 +31,13 @@ METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 HEARTBEAT = 15  # seconds
 DESCRIPTION = """Every service of AI Studio behind one address: `/api/<service>/...`, for example `POST /api/chatterbox/tts/turbo`.
 
-A request that needs the GPU waits for the other services to finish and unloads their models first. Send the header
-`X-Free-GPU: 0` to leave them loaded. The answer's `X-GPU-Freed` header names the services that were unloaded.
+A request that needs the GPU waits for the other services to finish and unloads their models first, unless
+*Auto Unload Models* is off in the settings: then it starts at once and leaves them loaded. The header `X-Free-GPU: 0` or
+`X-Free-GPU: 1` decides it for one request. The answer's `X-GPU-Freed` header names the services that were unloaded.
 
-Qwen Chat can also be used with programs made for the OpenAI API (`/v1/chat/completions`) or the Anthropic API (`/v1/messages`)."""
+Qwen Chat can also be used with programs made for the OpenAI API (`/v1/chat/completions`) or the Anthropic API (`/v1/messages`).
+
+If a password is set, send it with every request: `Authorization: Bearer <password>`."""
 
 
 class Assets(StaticFiles):
@@ -45,16 +49,17 @@ class Assets(StaticFiles):
         return response
 
 
-def create_app(hub: Hub, web_dir: Optional[Path] = None, password: str = "", free_gpu: bool = True,
+def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[Preferences] = None,
                embed: Optional[dict[str, Any]] = None, outputs_dir: Optional[Path] = None, keep_audio: bool = True) -> FastAPI:
-    """``password``: "user:password" to ask for. ``embed``: where browsers find the services' own web UIs
+    """``embed``: where browsers find the services' own web UIs
     ({"port": ..., "https_port": ..., "url": ...}). ``outputs_dir``: the folder with the services' results.
     ``keep_audio``: store the audio there too, which its services only send."""
     app = FastAPI(title="AI Studio", version=__version__, description=DESCRIPTION, docs_url=None, redoc_url=None, openapi_url=None,
                   openapi_tags=[{"name": "AI Studio", "description": "The services, their status and the GPU's memory"},
                                 {"name": "Files", "description": "The files the services made"}])
-    app.add_middleware(GuardMiddleware, password=password)
-    proxy = Proxy(hub, bool(password), free_gpu, Keeper(outputs_dir) if outputs_dir and keep_audio else None)
+    preferences = preferences or Preferences()
+    app.add_middleware(GuardMiddleware, preferences=preferences)
+    proxy = Proxy(hub, preferences, Keeper(outputs_dir) if outputs_dir and keep_audio else None)
 
     def find(service_id: str) -> Service:
         if service_id not in hub.services:
@@ -90,6 +95,7 @@ def create_app(hub: Hub, web_dir: Optional[Path] = None, password: str = "", fre
         except ServiceError as e:
             raise HTTPException(e.status, str(e)) from e
 
+    add_settings_routes(app, preferences)
     if outputs_dir is not None:
         add_file_routes(app, outputs_dir, hub.services)
 
@@ -128,9 +134,10 @@ def create_app(hub: Hub, web_dir: Optional[Path] = None, password: str = "", fre
     return app
 
 
-def create_embed_app(hub: Hub, service: Service, password: str = "", free_gpu: bool = True) -> GuardMiddleware:
+def create_embed_app(hub: Hub, service: Service, preferences: Optional[Preferences] = None) -> GuardMiddleware:
     """The service's own web UI at the root of a port, because its pages and extensions use absolute paths."""
-    proxy = Proxy(hub, bool(password), free_gpu)
+    preferences = preferences or Preferences()
+    proxy = Proxy(hub, preferences)
 
     async def http(request: Request):
         return await proxy.http(request, service, _raw_path(request.scope), ui=True)
@@ -138,17 +145,18 @@ def create_embed_app(hub: Hub, service: Service, password: str = "", free_gpu: b
     async def websocket(ws):
         await proxy.websocket(ws, service)
 
-    return GuardMiddleware(Starlette(routes=[Route("/{path:path}", http, methods=METHODS), WebSocketRoute("/{path:path}", websocket)]), password)
+    return GuardMiddleware(Starlette(routes=[Route("/{path:path}", http, methods=METHODS), WebSocketRoute("/{path:path}", websocket)]), preferences)
 
 
-def create_lease_app(hub: Hub, free_gpu: bool = True) -> Starlette:
+def create_lease_app(hub: Hub, preferences: Optional[Preferences] = None) -> Starlette:
     """``GET /lease/<service>`` answers "granted" when the service has the GPU, which it keeps until it hangs up."""
+    preferences = preferences or Preferences()
 
     async def lease(request: Request):
         service = hub.services.get(request.path_params["service"])
         if service is None:
             return JSONResponse({"detail": "No such service"}, 404)
-        free = (lambda: hub.free_others(service)) if free_gpu else None
+        free = (lambda: hub.free_others(service)) if preferences.auto_unload else None
 
         async def lines() -> AsyncIterator[bytes]:
             granted, done = asyncio.Event(), asyncio.Event()

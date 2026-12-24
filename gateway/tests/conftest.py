@@ -12,6 +12,7 @@ from fastapi.testclient import TestClient
 from gateway import hub as hub_module
 from gateway.app import create_app, create_embed_app
 from gateway.hub import Hub
+from gateway.preferences import Preferences
 from gateway.services import load_services
 
 SERVICES = Path(__file__).resolve().parents[2] / "services"
@@ -89,15 +90,15 @@ class Router(httpx.AsyncBaseTransport):
 class World:
     """The real manifests, with fake services at the addresses in them (each service's host is its id)."""
 
-    def __init__(self, **options):
+    def __init__(self, password="", free_gpu=True, settings_file=None, **options):
         self.log: list[str] = []
         services = load_services(SERVICES, {})
         self.fakes = {i: FakeService(i, self.log) for i in services}
         self.transport = Router(self.fakes)
         self.hub = Hub(services, transport=self.transport)
-        self.app = create_app(self.hub, **options)
-        embed_options = {k: v for k, v in options.items() if k in ("password", "free_gpu")}
-        self.embed = create_embed_app(self.hub, services["stable-diffusion"], **embed_options)
+        self.preferences = Preferences(settings_file, password, free_gpu)
+        self.app = create_app(self.hub, preferences=self.preferences, **options)
+        self.embed = create_embed_app(self.hub, services["stable-diffusion"], self.preferences)
 
     def stop(self, *ids: str) -> None:
         self.transport.stopped |= set(ids)

@@ -21,6 +21,7 @@ from websockets.sync.client import connect
 
 from gateway.app import create_app, create_embed_app
 from gateway.hub import Hub
+from gateway.preferences import Preferences
 from gateway.services import load_services
 
 
@@ -85,7 +86,7 @@ def test_websockets_go_both_ways(backend):
 
 def test_websockets_need_the_password_too(backend):
     _, hub = backend
-    with serve(create_embed_app(hub, hub.services["stable-diffusion"], "me:pw")) as port:
+    with serve(create_embed_app(hub, hub.services["stable-diffusion"], Preferences(auth="me:pw"))) as port:
         with pytest.raises(InvalidStatus):
             connect(f"ws://127.0.0.1:{port}/queue/join", proxy=None)
 
@@ -114,7 +115,7 @@ def test_the_whole_process(tmp_path):
     ports = free_ports(len(names))
     (tmp_path / "index.html").write_text("hello")
     env = {**os.environ, **dict(zip(names, map(str, ports))), "HTTPS": "1", "TLS_DIR": str(tmp_path / "tls"), "TLS_SAN": "studio.lan,192.168.1.5",
-           "WEB_DIR": str(tmp_path), "WEBUI_PORT": "1234", "AUTH": "me:pw", "SERVICES_DIR": str(SERVICES)}
+           "WEB_DIR": str(tmp_path), "WEBUI_PORT": "1234", "AUTH": "me:pw", "SETTINGS_FILE": str(tmp_path / "config" / "settings.json"), "SERVICES_DIR": str(SERVICES)}
     process = subprocess.Popen([sys.executable, "-m", "gateway"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:
         with httpx.Client(trust_env=False, auth=("me", "pw"), timeout=10) as client:

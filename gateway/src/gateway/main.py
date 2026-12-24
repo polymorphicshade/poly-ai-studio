@@ -15,6 +15,7 @@ import uvicorn
 
 from .app import create_app, create_embed_app, create_lease_app
 from .hub import Hub
+from .preferences import Preferences
 from .services import load_services
 
 log = logging.getLogger("uvicorn.error")
@@ -27,10 +28,11 @@ class Settings:
     services_dir: Path
     web_dir: Path
     tls_dir: Path
+    settings_file: Path         # what is changed in the web UI
     outputs_dir: Path           # the services' results, a folder for each
     keep_audio: bool
     auth: str                   # "user:password", empty for none
-    free_gpu: bool
+    free_gpu: bool              # unless changed in the web UI
     https: bool
     tls_names: list[str]
     # Where this process listens. In Docker, docker-compose.yml decides which ports these get on the host.
@@ -58,6 +60,7 @@ class Settings:
             services_dir=Path(get("SERVICES_DIR", str(root / "services"))),
             web_dir=Path(get("WEB_DIR", str(root / "dist"))),
             tls_dir=Path(get("TLS_DIR", str(root / "data" / "tls"))),
+            settings_file=Path(get("SETTINGS_FILE", str(root / "data" / "config" / "gateway" / "settings.json"))),
             outputs_dir=Path(get("OUTPUTS_DIR", str(root / "data" / "outputs"))), keep_audio=get("KEEP_AUDIO", "1").lower() not in OFF,
             auth=auth, free_gpu=get("FREE_GPU", "1").lower() not in OFF, https=get("HTTPS", "0").lower() not in OFF,
             tls_names=[n.strip() for n in get("TLS_SAN").split(",") if n.strip()],
@@ -80,14 +83,15 @@ class Server(uvicorn.Server):
 
 async def serve(settings: Settings) -> None:
     hub = Hub(load_services(settings.services_dir))
+    preferences = Preferences(settings.settings_file, settings.auth, settings.free_gpu)
     embed = {"port": settings.public_webui_port, "https_port": settings.public_webui_https_port, "url": settings.public_webui_url}
-    ui = create_app(hub, settings.web_dir, settings.auth, settings.free_gpu, embed, settings.outputs_dir, settings.keep_audio)
+    ui = create_app(hub, settings.web_dir, preferences, embed, settings.outputs_dir, settings.keep_audio)
     apps = [(ui, settings.port, settings.https_port)]
     embedded = [s for s in hub.services.values() if s.embed]
     if len(embedded) > 1:
         raise SystemExit("Only one service can have \"embed\" in its service.json: there is one port for it")
     if embedded:
-        apps.append((create_embed_app(hub, embedded[0], settings.auth, settings.free_gpu), settings.webui_port, settings.webui_https_port))
+        apps.append((create_embed_app(hub, embedded[0], preferences), settings.webui_port, settings.webui_https_port))
 
     # Browser tabs hold connections open, so don't wait for them on the way out. The size: Gradio sends images over a websocket.
     common = {"host": settings.host, "lifespan": "off", "timeout_graceful_shutdown": 3, "ws_max_size": 1024**3, "ws_ping_interval": None,
@@ -98,7 +102,7 @@ async def serve(settings: Settings) -> None:
 
         cert, key = certificate(settings.tls_dir, settings.tls_names)
         configs += [uvicorn.Config(app, port=port, ssl_certfile=str(cert), ssl_keyfile=str(key), **common) for app, _, port in apps]
-    configs.append(uvicorn.Config(create_lease_app(hub, settings.free_gpu), port=settings.lease_port, **common))
+    configs.append(uvicorn.Config(create_lease_app(hub, preferences), port=settings.lease_port, **common))
 
     servers = [Server(config) for config in configs]
 

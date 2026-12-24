@@ -3,7 +3,7 @@ import { AlertDialog, AlertDialogCancel, AlertDialogContent, AlertDialogDescript
 import { Button } from "./ui/button"
 import { Input } from "./ui/input"
 
-type Question = { title: string; description?: string; action?: string; destructive?: boolean; input?: { value: string; placeholder?: string } }
+type Question = { title: string; description?: string; action?: string; destructive?: boolean; input?: { value: string; placeholder?: string; password?: boolean } }
 type Open = Question & { answer: (value: string | null) => void }
 
 let show: (question: Open) => void = () => {}
@@ -12,8 +12,8 @@ let show: (question: Open) => void = () => {}
 export const confirm = (question: Omit<Question, "input">) => new Promise<boolean>((resolve) => show({ ...question, answer: (v) => resolve(v !== null) }))
 
 /** Ask for a line of text; null when cancelled. */
-export const ask = (question: Omit<Question, "input"> & { value?: string; placeholder?: string }) =>
-  new Promise<string | null>((resolve) => show({ ...question, input: { value: question.value ?? "", placeholder: question.placeholder }, answer: (v) => resolve(v?.trim() || null) }))
+export const ask = (question: Omit<Question, "input"> & { value?: string; placeholder?: string; password?: boolean }) =>
+  new Promise<string | null>((resolve) => show({ ...question, input: { value: question.value ?? "", placeholder: question.placeholder, password: question.password }, answer: (v) => resolve(v?.trim() || null) }))
 
 /** Shows what confirm() and ask() ask. Rendered once, at the root. */
 export function Dialogs() {
@@ -45,7 +45,7 @@ export function Dialogs() {
             <AlertDialogTitle>{question?.title}</AlertDialogTitle>
             <AlertDialogDescription className={question?.description ? undefined : "sr-only"}>{question?.description ?? question?.title}</AlertDialogDescription>
           </AlertDialogHeader>
-          {question?.input && <Input autoFocus value={text} placeholder={question.input.placeholder} onChange={(e) => setText(e.target.value)} onFocus={(e) => e.target.select()} />}
+          {question?.input && <Input autoFocus aria-label={question.title} type={question.input.password ? "password" : "text"} value={text} placeholder={question.input.placeholder} onChange={(e) => setText(e.target.value)} onFocus={(e) => e.target.select()} />}
           <AlertDialogFooter>
             <AlertDialogCancel type="button">Cancel</AlertDialogCancel>
             <Button type="submit" variant={question?.destructive ? "destructive" : "default"} disabled={!!question?.input && !text.trim()}>

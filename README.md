@@ -13,7 +13,7 @@ One web UI and one REST API for text, audio, image and video models on your own 
 
 The tools share the GPU by themselves. When a request needs another tool's model, it waits until the running work is done, the other tools' models are unloaded, and then it starts. **Unload models** at the top right frees the GPU for other programs.
 
-The file button next to it lists everything the tools have made, to look at, download and delete.
+The file button next to it lists everything the tools have made, to look at, download and delete. The settings button has a password for the web UI and the API, and **Auto Unload Models**: turn it off to leave models loaded when you go back and forth between tools whose models fit on the GPU together.
 
 ## Quick start
 
@@ -41,7 +41,7 @@ The names are `gateway` (always needed), `qwen-chat`, `chatterbox`, `qwen-tts`, 
 
 ## Settings
 
-Everything is in [.env.example](.env.example), with explanations: copy it to `.env`, change it, and run `docker compose up -d`. The folders are:
+The password and **Auto Unload Models** are in the web UI, behind the settings button. Everything else is in [.env.example](.env.example), with explanations: copy it to `.env`, change it, and run `docker compose up -d`. The folders are:
 
 | Setting | Default | Holds |
 |---|---|---|
@@ -53,7 +53,7 @@ Everything is in [.env.example](.env.example), with explanations: copy it to `.e
 
 Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusion`, its LoRAs in `…/Lora`.
 
-**Password.** Without `AUTH`, anyone who can reach the ports can use everything, including reading the chats. Set it before you open the ports to a network you don't trust.
+**Password.** Without one, anyone who can reach the ports can use everything, including reading the chats, and can set a password. Set it in the web UI's settings, or as `AUTH` in `.env`, before you open the ports to a network you don't trust. `AUTH` counts if both are set, and can't be changed in the web UI. If you forget a password you set in the web UI, delete `CONFIG_DIR/gateway/settings.json` and run `docker compose restart gateway`.
 
 **HTTPS.** Browsers only allow microphone recording over https or on `localhost`. Set `HTTPS=1` and list the addresses you use in `TLS_SAN`, then open `https://<host>:8443`. The certificate is self-signed, so the browser warns once for AI Studio and once for the Stable Diffusion tab (open it in a new tab to accept). To use your own certificate, put `server.crt` and `server.key` in `CONFIG_DIR/gateway/tls`.
 
@@ -93,13 +93,22 @@ The gateway adds:
 | `GET /api/status` | The GPU's memory, and for each tool whether it runs, works, waits or has models loaded |
 | `POST /api/unload` | Unload every tool. `?wait=true` lets running work finish first; otherwise busy tools are skipped. `?keep=qwen-chat` leaves one alone |
 | `POST /api/services/{id}/unload` | Unload one tool |
+| `GET /api/settings` · `PATCH /api/settings` | The settings · change them: `{"auto_unload": false}`, `{"password": "..."}` (empty for none) |
 | `GET /api/files` | The files all tools have made. Filters: `service`, `kind` (`image`, `video`, `audio`, `folder`, `other`), `search`; also `sort`, `limit` and `offset` |
 | `GET /api/files/content/{path}` · `/thumbnail/{path}` | A file (`?download=true` to save it) · a small version of a picture |
 | `POST /api/files/zip` | Several files as one zip: `paths` (JSON list), or all that match the filters |
 | `POST /api/files/delete` | Delete files: `{"paths": ["qwen-image/3f2a/0.png"]}` |
 | `DELETE /api/files` | Delete all files, or all that match the filters |
 
-A request that had to unload others says so in the `X-GPU-Freed` header. With `AUTH` set, send the name and password (`curl -u name:password`), or only the password as the API key.
+A request that had to unload others says so in the `X-GPU-Freed` header. The header `X-Free-GPU: 0` or `1` decides for one request whether they are unloaded, whatever the setting is.
+
+If a password is set, send it with every request, or a 401 comes back:
+
+```bash
+curl $S/api/status -H 'Authorization: Bearer the-password'
+```
+
+It also works as the API key of programs made for OpenAI's or Anthropic's API, and with basic auth (`curl -u name:password`; any name, unless `AUTH` has one).
 
 ## How it works
 
@@ -108,7 +117,7 @@ browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, qw
                      web UI, API, turns on the GPU         one container each, not reachable from outside
 ```
 
-- Requests for the same tool run together. One for another tool waits for running work, also for image and video jobs that go on after their request has returned, then has the other tools unload.
+- Requests for the same tool run together. One for another tool waits for running work, also for image and video jobs that go on after their request has returned, then has the other tools unload. With **Auto Unload Models** off, it starts at once and unloads nothing. If the GPU's memory isn't enough for both, one of them fails: press **Unload models** and try again.
 - Requests that don't need a model, such as reading a list or a finished picture, never wait and unload nothing.
 - The Stable Diffusion WebUI works over a connection the gateway can't look into, so it asks for its turn itself. The buttons that its extensions add, such as ControlNet's preprocessor preview, don't ask. If one runs out of memory, press **Unload models** first.
 - A tool that has used the GPU keeps a few hundred MB of it until its container stops. `docker compose stop <name>` frees that too.

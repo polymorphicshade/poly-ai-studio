@@ -50,7 +50,7 @@ services:
       KEEP_AUDIO: ${KEEP_AUDIO:-1}
     volumes:
       - ${OUTPUTS_DIR:-./data/outputs}:/data/outputs   # for the file manager
-      - ${CONFIG_DIR:-./data/config}/gateway/tls:/data/tls
+      - ${CONFIG_DIR:-./data/config}/gateway:/data/config   # the certificate, and the settings made in the web UI
 
   # ------------------------------------------------------------------------------------------------------------ text
   qwen-chat:

@@ -1,0 +1,135 @@
+import { Eye, EyeOff, Loader2 } from "lucide-react"
+import { useEffect, useState } from "react"
+import { toast } from "sonner"
+import { attempt, getJson, message, send } from "../lib/api"
+import { confirm } from "./dialogs"
+import { Field, Hint, Notice, useFieldId } from "./fields"
+import { Badge } from "./ui/badge"
+import { Button } from "./ui/button"
+import { Checkbox } from "./ui/checkbox"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog"
+import { Input } from "./ui/input"
+import { Label } from "./ui/label"
+
+type Settings = { auto_unload: boolean; password: boolean; password_from_env: boolean }
+
+export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Settings</DialogTitle>
+          <DialogDescription>They are stored on the server and count for everyone who uses it.</DialogDescription>
+        </DialogHeader>
+        <Form />
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function Form() {
+  const [settings, setSettings] = useState<Settings | null>(null)
+  const [error, setError] = useState("")
+  const [busy, setBusy] = useState(false)
+  useEffect(() => {
+    getJson<Settings>("/api/settings").then(setSettings, (e) => setError(message(e)))
+  }, [])
+
+  const change = async (patch: { auto_unload?: boolean; password?: string }) => {
+    setBusy(true)
+    const ok = await attempt(async () => setSettings(await send<Settings>("PATCH", "/api/settings", patch)))
+    setBusy(false)
+    return ok
+  }
+
+  if (error) return <Notice>{error}</Notice>
+  if (!settings) return <Loader2 className="text-muted-foreground mx-auto my-8 size-6 animate-spin" />
+  return (
+    <div className="grid gap-5">
+      <div className="flex items-start gap-3">
+        <Checkbox id="auto-unload" className="mt-0.5" checked={settings.auto_unload} disabled={busy} onCheckedChange={(on) => change({ auto_unload: on === true })} />
+        <div className="grid gap-1">
+          <Label htmlFor="auto-unload" className="leading-snug">
+            Auto Unload Models
+          </Label>
+          <Hint>
+            Before a tool uses the GPU, wait for the other tools to finish and unload their models. Turn it off to switch between tools without loading their models again each time. They
+            then have to fit on the GPU together, also while both are working.
+          </Hint>
+        </div>
+      </div>
+      <div className="border-t pt-5">
+        <PasswordSetting settings={settings} busy={busy} change={(password) => change({ password })} />
+      </div>
+    </div>
+  )
+}
+
+function PasswordSetting({ settings, busy, change }: { settings: Settings; busy: boolean; change: (password: string) => Promise<boolean> }) {
+  const [text, setText] = useState("")
+  const on = settings.password
+
+  const save = async () => {
+    if (!(await change(text))) return
+    setText("")
+    toast.success(on ? "Password changed" : "Password set")
+  }
+  const remove = async () => {
+    const ok = await confirm({ title: "Remove the password?", description: "Anyone who can reach AI Studio can then use everything, including reading the chats.", action: "Remove", destructive: true })
+    if (ok && (await change(""))) toast.success("Password removed")
+  }
+  const label = (
+    <span className="flex items-center gap-2">
+      Password <Badge variant={on ? "default" : "secondary"}>{on ? "On" : "Off"}</Badge>
+    </span>
+  )
+  return (
+    <div className="grid gap-3">
+      {settings.password_from_env ? (
+        <>
+          <p className="text-sm font-medium">{label}</p>
+          <Notice tone="info">It is set by AUTH in the .env file and can only be changed there.</Notice>
+        </>
+      ) : (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            if (text.trim()) save()
+          }}
+        >
+          <Field label={label} hint={on ? "A new password signs every other browser out." : "Optional. Once it is set, the web UI and the API ask for it."}>
+            <div className="flex flex-wrap gap-2">
+              <PasswordInput value={text} onChange={setText} placeholder={on ? "New password" : "No password"} />
+              <Button type="submit" disabled={busy || !text.trim()}>
+                {on ? "Change" : "Set"}
+              </Button>
+              {on && (
+                <Button type="button" variant="outline" className="text-destructive" disabled={busy} onClick={remove}>
+                  Remove
+                </Button>
+              )}
+            </div>
+          </Field>
+        </form>
+      )}
+      {on && (
+        <div className="grid gap-1.5">
+          <Hint>API requests need it in this header. The password also works as an OpenAI or Anthropic API key.</Hint>
+          <code className="bg-muted rounded-md px-3 py-2 text-xs break-words">Authorization: Bearer &lt;password&gt;</code>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function PasswordInput({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) {
+  const [visible, setVisible] = useState(false)
+  return (
+    <div className="relative min-w-52 flex-1">
+      <Input id={useFieldId()} type={visible ? "text" : "password"} autoComplete="new-password" maxLength={200} className="pr-9" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
+      <Button type="button" variant="ghost" size="icon" className="absolute top-0 right-0" aria-label={visible ? "Hide the password" : "Show the password"} onClick={() => setVisible(!visible)}>
+        {visible ? <EyeOff /> : <Eye />}
+      </Button>
+    </div>
+  )
+}

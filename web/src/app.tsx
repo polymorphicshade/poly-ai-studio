@@ -1,10 +1,11 @@
 import { cn } from "cn"
-import { BookOpen, Cpu, File, Loader2, type LucideIcon, AudioLines, Clapperboard, Image, MessageSquareText, Moon, Sun, Unplug } from "lucide-react"
+import { BookOpen, Cpu, File, Loader2, type LucideIcon, AudioLines, Clapperboard, Image, MessageSquareText, Moon, Settings, Sun, Unplug } from "lucide-react"
 import { useTheme } from "next-themes"
 import { Component, Suspense, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { confirm } from "./components/dialogs"
 import { FilesDialog } from "./components/files"
+import { SettingsDialog } from "./components/settings"
 import { Button } from "./components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip"
@@ -94,6 +95,7 @@ function Shell() {
             <TooltipContent>API documentation</TooltipContent>
           </Tooltip>
           <FilesButton />
+          <SettingsButton />
           <ThemeButton />
         </div>
       </header>
@@ -292,7 +294,7 @@ function UnloadButton() {
   }
   return (
     <Button variant="outline" size="sm" disabled={busy} onClick={() => unload(false)} title="Take every model off the GPU. They load again when they are needed.">
-      {busy ? <Loader2 className="animate-spin" /> : <Unplug />} Unload models
+      {busy ? <Loader2 className="animate-spin" /> : <Unplug />} <span className="max-sm:sr-only">Unload models</span>
     </Button>
   )
 }
@@ -310,6 +312,23 @@ function FilesButton() {
         <TooltipContent>Files the tools made</TooltipContent>
       </Tooltip>
       <FilesDialog open={open} onOpenChange={setOpen} />
+    </>
+  )
+}
+
+function SettingsButton() {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label="Settings" onClick={() => setOpen(true)}>
+            <Settings />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent>Settings</TooltipContent>
+      </Tooltip>
+      <SettingsDialog open={open} onOpenChange={setOpen} />
     </>
   )
 }

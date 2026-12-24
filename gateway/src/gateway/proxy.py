@@ -19,6 +19,7 @@ from websockets.asyncio.client import connect
 from .auth import COOKIE
 from .files import Keeper
 from .hub import Hub
+from .preferences import Preferences
 from .services import Service
 
 # Uploads are held until it's the service's turn: in memory up to this size, then in a temporary file.
@@ -112,16 +113,16 @@ def _ui_headers(connection) -> list[tuple[str, str]]:
 
 
 class Proxy:
-    def __init__(self, hub: Hub, password: bool = False, free_gpu: bool = True, keeper: Optional[Keeper] = None):
-        self.hub, self.password, self.free_gpu, self.keeper = hub, password, free_gpu, keeper
+    def __init__(self, hub: Hub, preferences: Preferences, keeper: Optional[Keeper] = None):
+        self.hub, self.preferences, self.keeper = hub, preferences, keeper
 
     async def http(self, request: Request, service: Service, path: str, ui: bool = False) -> Response:
         """Pass a request on to ``path`` of the service. ``ui``: it comes from the service's own web UI."""
         headers = _ui_headers(request) if ui else [(k, v) for k, v in request.headers.items() if k not in NOT_FORWARDED]
-        if self.password:  # it is the gateway's password
+        if self.preferences.password:  # it is the gateway's password
             headers = [(k, v) for k, v in headers if k not in ("authorization", "x-api-key")]
         want = request.headers.get("x-free-gpu")
-        exclusive = self.free_gpu if want is None else want.strip().lower() not in OFF
+        exclusive = self.preferences.auto_unload if want is None else want.strip().lower() not in OFF
 
         with tempfile.SpooledTemporaryFile(max_size=SPOOL_BYTES) as body:
             async for chunk in request.stream():
