@@ -1014,7 +1014,7 @@ def reload_model_weights(sd_model=None, info=None, forced_reload=False):
 
 
 def unload_model_weights(sd_model=None, info=None):
-    send_model_to_cpu(sd_model or shared.sd_model)
+    send_model_to_cpu(sd_model or model_data.sd_model)  # shared.sd_model would load one first
 
     return sd_model
 

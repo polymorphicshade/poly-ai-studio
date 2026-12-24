@@ -32,7 +32,7 @@ qwen-image models download gguf-q4_k_m
 | `nf4`, `int8`, `turbo-nf4` | bitsandbytes 4/8-bit, quantized on load | NF4 | Downloads the official checkpoint. |
 | `gguf-q8_0` … `gguf-q2_k` | [unsloth GGUF](https://huggingface.co/unsloth/Qwen-Image-2.1-GGUF) | NF4 | Smallest downloads. **`gguf-q4_k_m` is the default.** |
 
-To change the default, set `IMAGE_VARIANT` in `.env` (`QWEN_IMAGE_VARIANT` for the service itself). Offloading is controlled by `--offload auto|none|model|sequential` (in `IMAGE_SERVE_ARGS`); `auto` keeps the model on the GPU only when the GPU has at least 40 GB. Weights go in the standard HF cache (`HF_HOME`).
+To change the default, set `IMAGE_VARIANT` in `.env` (`QWEN_IMAGE_VARIANT` for the service itself). Offloading is controlled by `--offload auto|none|model|sequential` (in `IMAGE_SERVE_ARGS`); `auto` keeps the model on the GPU when the GPU has at least 40 GB. On smaller ones, the parts that aren't in use wait in RAM, unless there is too little RAM left for them and the whole model fits on the GPU. Weights go in the standard HF cache (`HF_HOME`).
 
 ## HTTP API
 

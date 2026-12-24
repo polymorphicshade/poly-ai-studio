@@ -1,14 +1,13 @@
-"""Takes every model out of VRAM, so that another app can use the GPU.
+"""Drops every model, so that another app can use the GPU and the RAM. They load again when next used.
 
-Used by POST /sdapi/v1/unload-models (and /api/unload) and the "Unload models" button. Checkpoints
-and the built-in helper models move to RAM and come back when next used; the models the bundled
-extensions cache are dropped.
+Used by POST /sdapi/v1/unload-models (and /api/unload) and the "Unload models" button.
 """
 
+import ctypes
 import gc
 import sys
 
-from modules import call_queue, devices, errors, script_loading, sd_models, sd_unet, shared
+from modules import call_queue, devices, errors, script_loading, sd_models, sd_unet, sd_vae, shared
 
 
 class ModelsInUse(RuntimeError):
@@ -36,12 +35,22 @@ def unload_models(wait=False):
 
             gc.collect()
             devices.torch_gc()
+            trim_ram()
 
             return {"unloaded": names, "vram": vram()}
         finally:
             sd_models.model_data.lock.release()
     finally:
         call_queue.queue_lock.release()
+
+
+def trim_ram():
+    """Give freed RAM back to the system. glibc keeps it otherwise."""
+    if sys.platform.startswith("linux"):
+        try:
+            ctypes.CDLL("libc.so.6").malloc_trim(0)
+        except (OSError, AttributeError):
+            pass
 
 
 def vram():
@@ -63,11 +72,9 @@ def describe(result):
     return text
 
 
-def on_device(model):
-    return model is not None and any(p.device.type not in ("cpu", "meta") for p in model.parameters())
-
-
 def unload_checkpoints():
+    from modules import sd_hijack
+
     # A custom unet (e.g. TensorRT) holds its own VRAM. It is activated again for the next picture.
     unet = sd_unet.current_unet
     if unet is not None:
@@ -75,10 +82,23 @@ def unload_checkpoints():
         sd_unet.current_unet = sd_unet.current_unet_option = None
 
     names = [f"unet {unet.option.label}"] if unet is not None else []
-    for model in sd_models.model_data.loaded_sd_models:
-        if on_device(model):
-            names.append(model.sd_checkpoint_info.name_for_extra)
+
+    # As before the first checkpoint was loaded: whatever needs one next loads the selected one.
+    data = sd_models.model_data
+    models = list(data.loaded_sd_models)
+    data.loaded_sd_models.clear()
+    data.sd_model = None
+    data.was_loaded_at_least_once = False
+
+    for model in models:
+        names.append(model.sd_checkpoint_info.name_for_extra)
+        if model.lowvram:
             sd_models.send_model_to_cpu(model)
+        sd_hijack.model_hijack.undo_hijack(model)  # it refers to the model's layers
+        sd_models.send_model_to_trash(model)
+
+    sd_vae.delete_base_vae()
+    sd_vae.clear_loaded_vae()
 
     return names
 
@@ -88,18 +108,17 @@ def unload_interrogators():
 
     interrogator = shared.interrogator
     models = {"BLIP": interrogator.blip_model, "CLIP": interrogator.clip_model, "DeepDanbooru": deepbooru.model.model}
-    names = [name for name, model in models.items() if on_device(model)]
-    for name in names:
-        models[name].to(devices.cpu)
+    interrogator.blip_model = interrogator.clip_model = deepbooru.model.model = None
 
-    return names
+    return [name for name, model in models.items() if model is not None]
 
 
 def unload_face_restorers():
     names = []
     for restorer in shared.face_restorers:
-        if on_device(getattr(restorer, "net", None)):
-            restorer.send_model_to(devices.cpu)
+        if getattr(restorer, "net", None) is not None:
+            restorer.send_model_to(devices.cpu)  # its face detector stays loaded
+            restorer.net = None
             names.append(restorer.name())
 
     return names

@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react"
-import { getJson, request, send } from "@/lib/api"
+import { ApiError, getJson, request, send } from "@/lib/api"
 
 export const API = "/api/qwen-image"
 
@@ -50,6 +50,10 @@ export async function runJob(path: string, body: FormData, update: (job: Job) =>
     }
   } catch (e) {
     if (signal?.aborted) request(`${API}/jobs/${job.id}`, { method: "DELETE" }).catch(() => {}) // or it finished just now
+    // It doesn't answer, or it started again and no longer knows the job.
+    else if (e instanceof ApiError && [404, 502, 503].includes(e.status)) {
+      throw new Error("Qwen Image stopped while it was working, and starts again by itself. Most often the computer ran out of memory (RAM): close other programs, or choose a smaller model.")
+    }
     throw e
   }
   if (job.status !== "done") throw new Error(job.error || (job.status === "cancelled" ? "Cancelled" : "It failed"))

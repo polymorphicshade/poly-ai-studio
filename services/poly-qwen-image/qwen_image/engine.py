@@ -96,14 +96,14 @@ def _rgb_if_opaque(img: Image.Image) -> Image.Image:
 
 def _free_memory() -> dict | None:
     """Return the memory of dropped models to the system; reports the GPU's, if this process uses one."""
-    import gc
     import sys
 
-    gc.collect()
+    from .models import free_memory
+
+    free_memory()
     torch = sys.modules.get("torch")
     if torch is None or not torch.cuda.is_initialized():
         return None
-    torch.cuda.empty_cache()
     free, total = torch.cuda.mem_get_info()
     return {"free_gb": round(free / 2**30, 2), "total_gb": round(total / 2**30, 2)}
 

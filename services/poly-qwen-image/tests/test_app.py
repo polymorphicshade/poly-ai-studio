@@ -502,3 +502,46 @@ def test_api_unload_never_interrupts_a_job(client):
     release.set()
     waiter.join(10)
     assert job.status == "done" and waited == [{"unloaded": ["mock"], "vram": None}]
+
+
+# ---------------------------------------------------------------- where the weights go
+
+
+@pytest.mark.parametrize(
+    "ram, vram, total, mode",
+    [
+        (9.5, 17.0, 24, "model"),  # room in RAM for what leaves the GPU
+        (6.0, 17.0, 24, "none"),  # not in RAM, but the GPU can hold everything
+        (6.0, 11.0, 24, "model"),  # in neither
+        (None, 17.0, 24, "model"),  # unknown (Windows)
+        (6.0, 40.0, 48, "none"),
+    ],
+)
+def test_auto_offload_needs_room_in_ram(monkeypatch, ram, vram, total, mode):
+    torch = pytest.importorskip("torch")
+    from types import SimpleNamespace
+
+    from qwen_image import models
+
+    gb = 1024**3
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    monkeypatch.setattr(torch.cuda, "get_device_properties", lambda _: SimpleNamespace(total_memory=total * gb))
+    monkeypatch.setattr(torch.cuda, "mem_get_info", lambda: (vram * gb, total * gb))
+    monkeypatch.setattr(models, "available_ram_gb", lambda: ram)
+    monkeypatch.setattr(models, "placed_gb", lambda pipe: (5.0, 4.5))
+    assert models.resolve_offload("auto", None) == mode
+    assert models.resolve_offload("sequential", None) == "sequential"
+
+
+def test_memory_readings(tmp_path):
+    torch = pytest.importorskip("torch")
+    from types import SimpleNamespace
+
+    from qwen_image import models
+
+    info = tmp_path / "meminfo"
+    info.write_text("MemTotal:       32768000 kB\nMemFree:          100 kB\nMemAvailable:    6291456 kB\n")
+    assert models.available_ram_gb(str(info)) == 6 and models.available_ram_gb(str(tmp_path / "none")) is None
+    pipe = SimpleNamespace(components={"vae": torch.nn.Linear(1024, 1024, bias=False), "tokenizer": object(), "none": None})
+    assert models.placed_gb(pipe) == (0, 4 / 1024)
+    models.free_memory()

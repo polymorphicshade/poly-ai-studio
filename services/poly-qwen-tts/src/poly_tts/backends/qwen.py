@@ -101,13 +101,20 @@ class QwenBackend(Backend):
 
     @staticmethod
     def _free_memory() -> None:
+        import ctypes
         import gc
+        import sys
 
         import torch
 
         gc.collect()
         if torch.cuda.is_available():
             torch.cuda.empty_cache()
+        if sys.platform.startswith("linux"):
+            try:
+                ctypes.CDLL("libc.so.6").malloc_trim(0)  # glibc keeps freed RAM otherwise
+            except (OSError, AttributeError):
+                pass
 
     @staticmethod
     def _seed(params: GenerationParams) -> None:

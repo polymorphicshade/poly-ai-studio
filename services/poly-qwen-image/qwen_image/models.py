@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+import ctypes
+import gc
 import logging
+import sys
 from collections.abc import Callable
 
 from .variants import BASE_REPO, GGUF_REPO, Variant
@@ -12,6 +15,11 @@ log = logging.getLogger(__name__)
 # Never needed for inference.
 _IGNORE_ALWAYS = ["assets/*", "*.png", "*.jpg", "*.webp", "*.md"]
 _TRANSFORMER_WEIGHTS = ["transformer/*.safetensors"]
+
+# What ``auto`` offloading leaves free beside the weights: RAM for everything else on the computer, and
+# GPU memory to sample with.
+RAM_MARGIN_GB = 4
+GPU_MARGIN_GB = 8
 
 
 def _base_ignore(variant: Variant) -> list[str]:
@@ -56,16 +64,61 @@ def download(variant: Variant, report: Callable[[str], None] | None = None) -> t
     return path, gguf_path
 
 
-def resolve_offload(offload: str) -> str:
-    """``auto`` keeps everything on the GPU only when it can plausibly hold the full model."""
+def free_memory() -> None:
+    """Return the memory of dropped models to the system."""
+    gc.collect()
+    torch = sys.modules.get("torch")
+    if torch is not None and torch.cuda.is_initialized():
+        torch.cuda.empty_cache()
+    if sys.platform.startswith("linux"):
+        try:
+            ctypes.CDLL("libc.so.6").malloc_trim(0)  # glibc keeps freed memory otherwise
+        except (OSError, AttributeError):
+            pass
+
+
+def available_ram_gb(file: str = "/proc/meminfo") -> float | None:
+    """The RAM that can still be used, all apps included. None where there is no such file (Windows)."""
+    try:
+        with open(file, encoding="ascii") as f:
+            return next(int(line.split()[1]) for line in f if line.startswith("MemAvailable:")) / 1024**2
+    except (OSError, ValueError, StopIteration):
+        return None
+
+
+def placed_gb(pipe) -> tuple[float, float]:
+    """How much of a pipeline's weights is on the GPU, and how much in RAM."""
+    import torch
+
+    size = {True: 0, False: 0}
+    for module in pipe.components.values():
+        if isinstance(module, torch.nn.Module):
+            for tensor in (*module.parameters(), *module.buffers()):
+                size[tensor.device.type == "cuda"] += tensor.numel() * tensor.element_size()
+    return size[True] / 1024**3, size[False] / 1024**3
+
+
+def resolve_offload(offload: str, pipe) -> str:
+    """Where a loaded pipeline's weights go. ``auto`` keeps everything on a GPU that can hold any variant.
+    On others, only the part in use is there and the rest waits in RAM ("model"), unless the RAM has no room
+    for it (the system would kill this process) and the GPU does.
+    """
     if offload != "auto":
         return offload
     import torch
 
-    if not torch.cuda.is_available():
+    if not torch.cuda.is_available() or torch.cuda.get_device_properties(0).total_memory / 1024**3 >= 40:
         return "none"
-    total_gb = torch.cuda.get_device_properties(0).total_memory / 1024**3
-    return "none" if total_gb >= 40 else "model"
+    on_gpu, in_ram = placed_gb(pipe)
+    ram, vram = available_ram_gb(), torch.cuda.mem_get_info()[0] / 1024**3
+    if ram is None or on_gpu + RAM_MARGIN_GB <= ram:
+        return "model"
+    mode = "none" if in_ram + GPU_MARGIN_GB <= vram else "model"
+    log.warning(
+        "Only %.1f GB of RAM is available, too little to move %.1f GB of the model there%s", ram, on_gpu,
+        ", so all of it stays on the GPU" if mode == "none" else f". The GPU has no room for it either ({vram:.1f} GB free)",
+    )
+    return mode
 
 
 def _dequantize_non_linear_gguf_params(model, dtype) -> None:
@@ -139,7 +192,8 @@ def build_pipeline(variant: Variant, offload: str = "auto", report: Callable[[st
         **components,
     )
 
-    mode = resolve_offload(offload)
+    free_memory()  # what loading left behind
+    mode = resolve_offload(offload, pipe)
     report(f"Placing model (offload={mode})")
     if mode == "model":
         pipe.enable_model_cpu_offload()
