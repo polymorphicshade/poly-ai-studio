@@ -20,6 +20,8 @@ from starlette.routing import Route, WebSocketRoute
 from . import __version__
 from .auth import GuardMiddleware
 from .docs import SWAGGER, merged_openapi
+from .files import Keeper
+from .files_api import add_file_routes
 from .hub import Hub, ServiceError
 from .proxy import Proxy, _raw_path
 from .services import Service
@@ -44,13 +46,15 @@ class Assets(StaticFiles):
 
 
 def create_app(hub: Hub, web_dir: Optional[Path] = None, password: str = "", free_gpu: bool = True,
-               embed: Optional[dict[str, Any]] = None) -> FastAPI:
+               embed: Optional[dict[str, Any]] = None, outputs_dir: Optional[Path] = None, keep_audio: bool = True) -> FastAPI:
     """``password``: "user:password" to ask for. ``embed``: where browsers find the services' own web UIs
-    ({"port": ..., "https_port": ..., "url": ...})."""
+    ({"port": ..., "https_port": ..., "url": ...}). ``outputs_dir``: the folder with the services' results.
+    ``keep_audio``: store the audio there too, which its services only send."""
     app = FastAPI(title="AI Studio", version=__version__, description=DESCRIPTION, docs_url=None, redoc_url=None, openapi_url=None,
-                  openapi_tags=[{"name": "AI Studio", "description": "The services, their status and the GPU's memory"}])
+                  openapi_tags=[{"name": "AI Studio", "description": "The services, their status and the GPU's memory"},
+                                {"name": "Files", "description": "The files the services made"}])
     app.add_middleware(GuardMiddleware, password=password)
-    proxy = Proxy(hub, bool(password), free_gpu)
+    proxy = Proxy(hub, bool(password), free_gpu, Keeper(outputs_dir) if outputs_dir and keep_audio else None)
 
     def find(service_id: str) -> Service:
         if service_id not in hub.services:
@@ -85,6 +89,9 @@ def create_app(hub: Hub, web_dir: Optional[Path] = None, password: str = "", fre
             return await hub.unload(find(service_id), wait)
         except ServiceError as e:
             raise HTTPException(e.status, str(e)) from e
+
+    if outputs_dir is not None:
+        add_file_routes(app, outputs_dir, hub.services)
 
     # ------------------------------------------------------------------ documentation
 

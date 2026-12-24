@@ -17,6 +17,7 @@ from starlette.websockets import WebSocket, WebSocketDisconnect
 from websockets.asyncio.client import connect
 
 from .auth import COOKIE
+from .files import Keeper
 from .hub import Hub
 from .services import Service
 
@@ -38,8 +39,8 @@ class ClientGone(Exception):
 class Relay(StreamingResponse):
     """Streams a service's answer, and hangs up on the service when the client is gone."""
 
-    def __init__(self, upstream: httpx.Response):
-        super().__init__(upstream.aiter_raw(), status_code=upstream.status_code)
+    def __init__(self, upstream: httpx.Response, content: Optional[AsyncIterator[bytes]] = None):
+        super().__init__(content or upstream.aiter_raw(), status_code=upstream.status_code)
         self.upstream = upstream
         self.raw_headers = [(k.lower(), v) for k, v in upstream.headers.raw if k.lower().decode("latin-1") not in HOP_BY_HOP]
 
@@ -111,8 +112,8 @@ def _ui_headers(connection) -> list[tuple[str, str]]:
 
 
 class Proxy:
-    def __init__(self, hub: Hub, password: bool = False, free_gpu: bool = True):
-        self.hub, self.password, self.free_gpu = hub, password, free_gpu
+    def __init__(self, hub: Hub, password: bool = False, free_gpu: bool = True, keeper: Optional[Keeper] = None):
+        self.hub, self.password, self.free_gpu, self.keeper = hub, password, free_gpu, keeper
 
     async def http(self, request: Request, service: Service, path: str, ui: bool = False) -> Response:
         """Pass a request on to ``path`` of the service. ``ui``: it comes from the service's own web UI."""
@@ -154,7 +155,8 @@ class Proxy:
             except httpx.HTTPError as e:
                 raise HTTPException(502, f"{service.name} stopped answering: {e or type(e).__name__}") from e
 
-        out = Relay(response)
+        keep = self.keeper and self.keeper.wants(service, request.method, path, response.status_code, response.headers)
+        out = Relay(response, self.keeper.copy(response.aiter_raw(), service, path, response.headers) if keep else None)
         for name, value in _free_results(self.hub.services, freed).items():
             out.headers[name] = value
         return out

@@ -27,6 +27,8 @@ class Settings:
     services_dir: Path
     web_dir: Path
     tls_dir: Path
+    outputs_dir: Path           # the services' results, a folder for each
+    keep_audio: bool
     auth: str                   # "user:password", empty for none
     free_gpu: bool
     https: bool
@@ -56,6 +58,7 @@ class Settings:
             services_dir=Path(get("SERVICES_DIR", str(root / "services"))),
             web_dir=Path(get("WEB_DIR", str(root / "dist"))),
             tls_dir=Path(get("TLS_DIR", str(root / "data" / "tls"))),
+            outputs_dir=Path(get("OUTPUTS_DIR", str(root / "data" / "outputs"))), keep_audio=get("KEEP_AUDIO", "1").lower() not in OFF,
             auth=auth, free_gpu=get("FREE_GPU", "1").lower() not in OFF, https=get("HTTPS", "0").lower() not in OFF,
             tls_names=[n.strip() for n in get("TLS_SAN").split(",") if n.strip()],
             port=int(get("GATEWAY_PORT", "8080")), https_port=int(get("GATEWAY_HTTPS_PORT", "8443")),
@@ -78,7 +81,7 @@ class Server(uvicorn.Server):
 async def serve(settings: Settings) -> None:
     hub = Hub(load_services(settings.services_dir))
     embed = {"port": settings.public_webui_port, "https_port": settings.public_webui_https_port, "url": settings.public_webui_url}
-    ui = create_app(hub, settings.web_dir, settings.auth, settings.free_gpu, embed)
+    ui = create_app(hub, settings.web_dir, settings.auth, settings.free_gpu, embed, settings.outputs_dir, settings.keep_audio)
     apps = [(ui, settings.port, settings.https_port)]
     embedded = [s for s in hub.services.values() if s.embed]
     if len(embedded) > 1:

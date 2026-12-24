@@ -13,6 +13,8 @@ One web UI and one REST API for text, audio, image and video models on your own 
 
 The tools share the GPU by themselves. When a request needs another tool's model, it waits until the running work is done, the other tools' models are unloaded, and then it starts. **Unload models** at the top right frees the GPU for other programs.
 
+The file button next to it lists everything the tools have made, to look at, download and delete.
+
 ## Quick start
 
 You need:
@@ -44,7 +46,7 @@ Everything is in [.env.example](.env.example), with explanations: copy it to `.e
 | Setting | Default | Holds |
 |---|---|---|
 | `MODELS_DIR` | `./data/models` | Downloaded models, one folder per tool |
-| `OUTPUTS_DIR` | `./data/outputs` | Generated images and videos. Audio isn't kept on the server |
+| `OUTPUTS_DIR` | `./data/outputs` | Generated images, videos and audio, one folder per tool. `KEEP_AUDIO=0` leaves the audio out |
 | `CONFIG_DIR` | `./data/config` | Chats, voices, prompts, presets, settings, WebUI extensions, the certificate |
 | `LORAS_DIR` | `./data/models/framepack-loras` | Your LoRAs for Framepack |
 | `CHAT_MODELS_DIR` | `./data/models/my-chat-models` | Your own chat models |
@@ -91,6 +93,11 @@ The gateway adds:
 | `GET /api/status` | The GPU's memory, and for each tool whether it runs, works, waits or has models loaded |
 | `POST /api/unload` | Unload every tool. `?wait=true` lets running work finish first; otherwise busy tools are skipped. `?keep=qwen-chat` leaves one alone |
 | `POST /api/services/{id}/unload` | Unload one tool |
+| `GET /api/files` | The files all tools have made. Filters: `service`, `kind` (`image`, `video`, `audio`, `folder`, `other`), `search`; also `sort`, `limit` and `offset` |
+| `GET /api/files/content/{path}` · `/thumbnail/{path}` | A file (`?download=true` to save it) · a small version of a picture |
+| `POST /api/files/zip` | Several files as one zip: `paths` (JSON list), or all that match the filters |
+| `POST /api/files/delete` | Delete files: `{"paths": ["qwen-image/3f2a/0.png"]}` |
+| `DELETE /api/files` | Delete all files, or all that match the filters |
 
 A request that had to unload others says so in the `X-GPU-Freed` header. With `AUTH` set, send the name and password (`curl -u name:password`), or only the password as the API key.
 
@@ -178,4 +185,4 @@ cd services/poly-chatterbox && uv run pytest     # the same for poly-qwen-tts an
 
 **When a service's API changes**, save its new description over `openapi.json`: that copy documents the service in `/docs` while it isn't running. New endpoints that don't use the GPU belong in `light` in `service.json`; every other `POST` waits for its turn and unloads the other tools.
 
-**To add a service**, give it a folder in `services/` with a Dockerfile, a `service.json` and a `ui/`, add it to `web/src/tools.ts` and `docker-compose.yml`, and let it answer `POST /api/unload`.
+**To add a service**, give it a folder in `services/` with a Dockerfile, a `service.json` and a `ui/`, add it to `web/src/tools.ts` and `docker-compose.yml`, and let it answer `POST /api/unload`. The file manager shows what it writes to `OUTPUTS_DIR/<id>`. If it only sends its results, name their paths in `saves` in `service.json`, and the gateway stores them.

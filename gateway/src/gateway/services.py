@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
-KNOWN = {"id", "name", "group", "order", "description", "url", "status", "openapi", "routes", "gpu", "light", "embed"}
+KNOWN = {"id", "name", "group", "order", "description", "url", "status", "openapi", "routes", "gpu", "light", "embed", "saves", "bundles"}
 
 
 def _dig(body: Any, path: str) -> Any:
@@ -35,6 +35,8 @@ class Service:
     order: int = 0
     gpu: str = ".*"                     # POST paths that may use the GPU ...
     light: str = "(?!)"                 # ... except these
+    saves: str = "(?!)"                 # POST paths whose answers are results the service doesn't store: the gateway does
+    bundles: str = ""                   # folders in its outputs that are one thing, e.g. frames/*
     embed: bool = False                 # it has a web UI of its own, shown inside AI Studio's
     folder: Optional[Path] = None
 

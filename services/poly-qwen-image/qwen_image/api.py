@@ -671,14 +671,14 @@ def create_app(engine: Engine | None = None, output_dir: str | Path = "outputs")
     @app.get("/api/jobs/{job_id}/extras/{name}", summary="Additional job output, e.g. the control map used")
     def job_extra(job_id: str, name: str):
         job = _job(job_id)
-        if name not in job.extras:
+        if name not in job.extras or not Path(job.extras[name]).is_file():  # it can be deleted in the file manager
             raise HTTPException(404, "No such output")
         return FileResponse(job.extras[name], media_type="image/png")
 
     @app.get("/api/jobs/{job_id}/images/{index}")
     def job_image(job_id: str, index: int, download: bool = False):
         job = _job(job_id)
-        if not 0 <= index < len(job.images):
+        if not 0 <= index < len(job.images) or not Path(job.images[index]).is_file():
             raise HTTPException(404, "No such image")
         name = f"{job.kind}-{job.id}-{index}.png"
         return FileResponse(job.images[index], media_type="image/png", filename=name if download else None)

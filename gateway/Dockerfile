@@ -36,7 +36,7 @@ RUN uv sync --frozen --no-dev --no-editable
 FROM python:3.12-slim-bookworm
 
 RUN useradd --create-home --uid 1000 app \
-    && mkdir -p /data/tls \
+    && mkdir -p /data/tls /data/outputs \
     && chown -R app:app /data
 
 COPY --from=build /opt/venv /opt/venv
@@ -48,7 +48,8 @@ ENV PATH=/opt/venv/bin:$PATH \
     GATEWAY_HOST=0.0.0.0 \
     SERVICES_DIR=/app/services \
     WEB_DIR=/app/dist \
-    TLS_DIR=/data/tls
+    TLS_DIR=/data/tls \
+    OUTPUTS_DIR=/data/outputs
 
 USER app
 WORKDIR /app

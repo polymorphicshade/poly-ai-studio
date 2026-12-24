@@ -15,5 +15,6 @@
   "routes": {
     "/api/chatterbox": "/api"
   },
-  "light": "/api/(unload|prompts)"
+  "light": "/api/(unload|prompts)",
+  "saves": "/api/(tts/[^/]+|vc|denoise|vocals|translate/speech)"
 }

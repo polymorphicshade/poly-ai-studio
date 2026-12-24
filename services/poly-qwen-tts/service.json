@@ -15,5 +15,6 @@
   "routes": {
     "/api/qwen-tts": "/api"
   },
-  "light": "/api/unload"
+  "light": "/api/unload",
+  "saves": "/api/tts/[^/]+"
 }
