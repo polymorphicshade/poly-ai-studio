@@ -9,8 +9,8 @@ services = load_services(SERVICES, {"QWEN_CHAT_URL": "http://127.0.0.1:9000/", "
 
 
 def test_the_manifests():
-    assert list(services) == ["qwen-chat", "chatterbox", "qwen-tts", "qwen-image", "stable-diffusion", "framepack"]
-    assert [s.group for s in services.values()] == ["Text", "Audio", "Audio", "Image", "Image", "Video"]
+    assert list(services) == ["qwen-chat", "character", "chatterbox", "qwen-tts", "qwen-image", "stable-diffusion", "framepack"]
+    assert [s.group for s in services.values()] == ["Chat", "Chat", "Audio", "Audio", "Image", "Image", "Video"]
     assert services["qwen-chat"].url == "http://127.0.0.1:9000" and services["chatterbox"].url == "http://chatterbox:8000"
     assert [s.id for s in services.values() if s.embed] == ["stable-diffusion"]
 
@@ -36,6 +36,7 @@ def test_routes(public, service, internal):
     ("qwen-chat", "POST", "/api/chats/1/messages", True),
     ("qwen-chat", "POST", "/v1/messages", True),
     ("qwen-image", "POST", "/api/controlnet/models/x/download", False),
+    ("character", "POST", "/api/characters/x/messages", False),  # it asks the others, which take turns themselves
     ("qwen-image", "POST", "/api/generate", True),
     ("framepack", "POST", "/api/join", False),
     ("framepack", "POST", "/api/upscale", True),
@@ -58,6 +59,7 @@ def test_every_light_path_exists():
         if doc := s.snapshot():
             posts = [s.openapi.get("prefix", "") + re.sub(r"\{\w+\}", "x", p) for p, item in doc["paths"].items() if "post" in item]
             assert [p for p in posts if not s.needs_gpu("POST", p)], s.id
+            assert s.uses_gpu == any(s.needs_gpu("POST", p) for p in posts)
             assert "/api/unload" in posts and not s.needs_gpu("POST", "/api/unload")
 
 

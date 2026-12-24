@@ -11,7 +11,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, AsyncIterator, Callable, NamedTuple, Optional
 
-from .engine import Engine, EngineError
+from .engine import Engine, EngineError, Hold
 from .store import Store
 from .tools import ToolError, Tools
 
@@ -110,13 +110,13 @@ class Reply:
         self._status = ""
         self._seconds = 0.0  # spent writing, over all rounds
         release = engine.hold()
-        self.task = asyncio.create_task(self._write())
+        self.task = asyncio.create_task(self._write(release))
         # Callbacks, because they also run if the task is cancelled before its first step.
         self.task.add_done_callback(release)
         self.task.add_done_callback(self._finish)
 
-    async def _write(self) -> None:
-        starting = asyncio.create_task(self.engine.ensure())
+    async def _write(self, hold: Hold) -> None:
+        starting = asyncio.create_task(self.engine.ensure(hold))
         try:
             while not (await asyncio.wait({starting}, timeout=0.5))[0]:
                 self._set_status(self.engine.status_text())

@@ -1,7 +1,7 @@
 {
   "id": "qwen-chat",
   "name": "Qwen Chat",
-  "group": "Text",
+  "group": "Chat",
   "order": 10,
   "description": "Chat with Qwen about text, images, video and documents",
   "url": "http://qwen-chat:8000",

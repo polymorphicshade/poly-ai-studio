@@ -17,11 +17,14 @@ x-gpu: &gpu
           device_ids: ["${GPU:-0}"]
           capabilities: [gpu]
 
-x-service: &service
+x-container: &container
   restart: unless-stopped
   depends_on:
     init:
       condition: service_completed_successfully
+
+x-service: &service
+  <<: *container
   deploy: *gpu
 
 services:
@@ -52,7 +55,7 @@ services:
       - ${OUTPUTS_DIR:-./data/outputs}:/data/outputs   # for the file manager
       - ${CONFIG_DIR:-./data/config}/gateway:/data/config   # the certificate, and the settings made in the web UI
 
-  # ------------------------------------------------------------------------------------------------------------ text
+  # ------------------------------------------------------------------------------------------------------------ chat
   qwen-chat:
     <<: *service
     build: ./services/poly-qwen-chat
@@ -71,6 +74,17 @@ services:
       - ${MODELS_DIR:-./data/models}/qwen-chat:/data/cache
       - ${CONFIG_DIR:-./data/config}/qwen-chat:/data/chats
       - ${CHAT_MODELS_DIR:-./data/models/my-chat-models}:/models:ro
+
+  # Has no models: the text comes from qwen-chat, the voices from qwen-tts or chatterbox.
+  character:
+    <<: *container
+    build: ./services/poly-character
+    image: ai-studio-character
+    environment:
+      GATEWAY_URL: http://gateway:8090   # where the other services are
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/character:/data/characters
+      - ${OUTPUTS_DIR:-./data/outputs}/character:/data/outputs
 
   # ----------------------------------------------------------------------------------------------------------- audio
   chatterbox:
@@ -174,8 +188,8 @@ services:
       - |
         for dir in \
             models/qwen-chat models/chatterbox models/qwen-tts models/qwen-image models/stable-diffusion models/framepack \
-            outputs/chatterbox outputs/qwen-tts outputs/qwen-image outputs/stable-diffusion outputs/framepack \
-            config/gateway/tls config/qwen-chat config/chatterbox/library config/chatterbox/prompts config/qwen-tts \
+            outputs/character outputs/chatterbox outputs/qwen-tts outputs/qwen-image outputs/stable-diffusion outputs/framepack \
+            config/gateway/tls config/qwen-chat config/character config/chatterbox/library config/chatterbox/prompts config/qwen-tts \
             config/stable-diffusion/models config/stable-diffusion/outputs config/stable-diffusion \
             config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack
         do

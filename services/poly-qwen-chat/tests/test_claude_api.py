@@ -97,9 +97,9 @@ def test_pings_while_the_model_loads(client, monkeypatch):
     engine = client.app.state.engine
     ensure = engine.ensure
 
-    async def slow():
+    async def slow(*args):
         await asyncio.sleep(0.3)
-        await ensure()
+        await ensure(*args)
 
     monkeypatch.setattr(engine, "ensure", slow)
     kinds = [e["type"] for e in stream(client, user("Hi"))]

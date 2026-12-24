@@ -3,10 +3,11 @@ import subprocess
 import threading
 
 import httpx
+from fastapi.testclient import TestClient
 from live import eventually, serve
 
 from gateway import gpu
-from gateway.app import create_lease_app
+from gateway.app import create_inner_app
 from gateway.gpu import GpuGate
 
 
@@ -132,7 +133,7 @@ def test_the_webui_gets_and_returns_the_gpu(world, monkeypatch):
     monkeypatch.setattr("gateway.app.HEARTBEAT", 0.1)
     active = world.hub.gate.active
     world.fakes["qwen-image"].loaded, world.fakes["qwen-image"].busy = ["x"], True
-    with serve(create_lease_app(world.hub)) as port:
+    with serve(create_inner_app(world.hub)) as port:
         lease, printed = load_webui_lease(monkeypatch, f"http://127.0.0.1:{port}/lease/stable-diffusion")
         order = []
 
@@ -157,6 +158,24 @@ def test_the_webui_gets_and_returns_the_gpu(world, monkeypatch):
             assert next(r.iter_lines()) == "waiting"
         eventually(lambda: not world.hub.gate.waiting["stable-diffusion"])
         world.fakes["qwen-image"].busy = False
+
+
+def test_a_service_uses_the_others(make_world, tmp_path):
+    """Character asks inside for text and speech: no password, a turn on the GPU for each request, and nothing stored twice."""
+    world = make_world(password="secret", outputs_dir=tmp_path)
+    world.fakes["qwen-image"].loaded = ["x"]
+    world.stop("qwen-tts")
+    with TestClient(create_inner_app(world.hub, world.preferences)) as inner:
+        assert inner.post("/v1/chat/completions", json={}).json() == {"ok": True}
+        assert not world.fakes["qwen-image"].loaded and world.log[-1] == "run qwen-chat"
+        assert "unload character" not in world.log and "unload chatterbox" in world.log
+        assert inner.post("/api/chatterbox/tts/turbo", data={"text": "Hi"}).content == b"RIFF" and not list(tmp_path.iterdir())
+        assert {s["id"] for s in inner.get("/api/status").json()["services"]} == set(world.hub.services)
+        r = inner.post("/api/qwen-tts/tts/turbo", data={"text": "Hi"})
+        assert r.status_code == 503 and r.json() == {"detail": "Qwen TTS is not running"}
+        assert inner.get("/api/nothing").status_code == 404
+    with TestClient(world.app) as outside:
+        assert outside.get("/api/status").status_code == 401
 
 
 def test_the_webui_works_without_a_gateway(monkeypatch):

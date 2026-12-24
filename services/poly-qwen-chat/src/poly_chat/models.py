@@ -73,12 +73,19 @@ def parse_ref(text: str, models_dir: Path = Path("models")) -> Union[HubRef, Loc
             if path and candidate.exists():
                 return LocalRef(candidate, quant)
     if re.match(r"[./\\~]|[A-Za-z]:[\\/]", text) or text.lower().endswith((".gguf", ".safetensors")):
-        raise ModelError(f"POLY_CHAT_MODEL: {text} does not exist. In Docker, put the files in MODELS_DIR "
-                         "(./models by default) and use their path inside it.")
+        raise ModelError(f"The model {text} does not exist. Put the files in CHAT_MODELS_DIR and use their path inside it.")
     m = re.fullmatch(rf"([\w.-]+/[\w.-]+)(?::({QUANT}))?", text, re.I)
     if not m:
-        raise ModelError(f"POLY_CHAT_MODEL: {text!r} is not a Hugging Face repo, a Hugging Face URL or an existing path")
+        raise ModelError(f"The model {text!r} is not a Hugging Face repo, a Hugging Face URL or an existing path")
     return HubRef(m[1], quant=m[2] or "")
+
+
+def parse_chosen(text: str, models_dir: Path) -> Union[HubRef, LocalRef]:
+    """The same for a model that a request names. Files on the disk only count inside ``models_dir``."""
+    ref = parse_ref(text, models_dir)
+    if isinstance(ref, LocalRef) and not ref.path.resolve().is_relative_to(models_dir.resolve()):
+        raise ModelError(f"{text} is not in the folder for your own models (CHAT_MODELS_DIR)")
+    return ref
 
 
 def _with_quant(text: str) -> Iterable[tuple[str, str]]:
@@ -91,11 +98,11 @@ def _with_quant(text: str) -> Iterable[tuple[str, str]]:
 def _parse_url(url: str) -> HubRef:
     parts = urlsplit(url)
     if parts.hostname not in HUB_HOSTS:
-        raise ModelError(f"POLY_CHAT_MODEL: only huggingface.co URLs can be downloaded, not {parts.hostname}")
+        raise ModelError(f"Only models from huggingface.co can be downloaded, not {parts.hostname}")
     path, quant = next(reversed(list(_with_quant(unquote(parts.path).strip("/")))))
     words = path.split("/")
     if len(words) < 2 or words[0] in ("datasets", "spaces"):
-        raise ModelError(f"POLY_CHAT_MODEL: {url} is not a Hugging Face model")
+        raise ModelError(f"{url} is not a model on Hugging Face")
     repo = "/".join(words[:2])
     if len(words) > 3 and words[2] in ("tree", "blob", "resolve"):
         return HubRef(repo, words[3], "/".join(words[4:]), quant)
@@ -129,7 +136,7 @@ def pick_variant(found: dict[str, list[str]], quant: str = "") -> list[str]:
         for preferred in PREFERRED:
             if labels := matches(preferred):
                 return found[labels[0]]
-        raise ModelError("There are several models; add one's quant to POLY_CHAT_MODEL, as in name:Q4_K_M. Found: "
+        raise ModelError("There are several models; add one's quant to the name, as in name:Q4_K_M. Found: "
                          + ", ".join(PurePosixPath(x).name for x in found))
     return next(iter(found.values()))
 
@@ -168,9 +175,9 @@ class Resolver:
         self.settings = settings
         self.transport = transport
 
-    async def prepare(self, report: Report) -> ModelFiles:
-        """The model's files, downloaded and converted if need be."""
-        ref = parse_ref(self.settings.model, self.settings.models_dir)
+    async def prepare(self, report: Report, model: str = "") -> ModelFiles:
+        """The files of the model (the configured one by default), downloaded and converted if need be."""
+        ref = parse_ref(model or self.settings.model, self.settings.models_dir)
         if isinstance(ref, LocalRef):
             return await self._local(ref, report)
         return await self._from_hub(ref, report)
@@ -446,9 +453,40 @@ async def _run(command: list[str], failure: str) -> None:
             await process.wait()
 
 
-def describe(settings: Settings) -> str:
-    """A short name for the model before it is loaded."""
-    text = settings.model.strip().strip("\"'").rstrip("/\\")
+def on_disk(settings: Settings) -> list[dict[str, Any]]:
+    """The models that need no download, by the name to ask for them with: your own files, then downloaded ones."""
+    rows: list[dict[str, Any]] = []
+
+    def look(root: Path, own: bool, name_of: Callable[[str], str]) -> None:
+        def add(file: str, name: str, files: Iterable[Path]) -> None:
+            if model := name_of(file):
+                rows.append({"model": model, "name": name, "size_gb": round(sum(f.stat().st_size for f in files) / GB, 1), "own": own})
+
+        paths = [p.relative_to(root).as_posix() for p in root.rglob("*") if p.is_file()]
+        found = variants(paths)
+        for label, files in found.items():
+            try:
+                check_shards(files)
+            except ModelError:  # still downloading
+                continue
+            add(files[0], PurePosixPath(label).name, [root / f for f in files])
+        if own:  # safetensors are converted when they are first used; each model is a folder
+            taken = {PurePosixPath(files[0]).parent for files in found.values()}
+            for folder in sorted({PurePosixPath(p).parent for p in paths if p.lower().endswith(".safetensors")} - taken - {PurePosixPath(".")}):
+                add(str(folder), folder.name, (root / folder).glob("*.safetensors"))
+
+    if settings.models_dir.is_dir():
+        look(settings.models_dir, True, lambda file: file)
+    hub = settings.cache_dir / "hub"
+    for root in sorted(hub.iterdir()) if hub.is_dir() else []:
+        repo = root.name.replace("--", "/", 1)
+        look(root, False, lambda file, repo=repo: "" if file.startswith("revision-") else f"https://huggingface.co/{repo}/blob/main/{quote(file)}")
+    return rows
+
+
+def describe(model: str) -> str:
+    """A short name for a model before it is loaded."""
+    text = model.strip().strip("\"'").rstrip("/\\")
     return re.split(r"[\\/]", text)[-1].removesuffix(".gguf") or text
 
 

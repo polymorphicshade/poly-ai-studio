@@ -1,0 +1,100 @@
+"""A stand-in for AI Studio's gateway with the chat model and the speech services behind it."""
+
+import asyncio
+import io
+import json
+import time
+import wave
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from poly_character.app import create_app
+from poly_character.config import Settings
+
+
+def wav(seconds=0.1, rate=24000):
+    out = io.BytesIO()
+    with wave.open(out, "wb") as w:
+        w.setparams((1, 2, rate, 0, "NONE", ""))
+        w.writeframes(b"\1\0" * round(seconds * rate))
+    return out.getvalue()
+
+
+WAV = wav()
+
+
+def part(text, emotion="neutral", **more):
+    return {"emotion": emotion, "intensity": "moderate", "delivery": "normal", "pace": "normal", "direction": "", "pause": 0, "text": text} | more
+
+
+def answer(reply="Hi!", emotion="neutral", remember=(), parts=None):
+    return json.dumps({"thought": "Hm.", "parts": parts or [part(reply, emotion)], "remember": [{"text": t, "replaces": r} for t, r in remember]})
+
+
+class Gateway(httpx.AsyncBaseTransport):
+    def __init__(self):
+        self.answers = []           # what the chat model says next; when empty, an echo
+        self.chats, self.speech, self.transcribed = [], [], []
+        self.down = set()
+        self.loaded = {"qwen-tts": [], "chatterbox": []}
+        self.hold = set()           # services that don't answer until they are taken out
+
+    async def handle_async_request(self, request):
+        path, body = request.url.path, await request.aread()
+        service = "qwen-chat" if path.startswith("/v1") else path.split("/")[2]
+        if service in self.down:
+            return httpx.Response(503, json={"detail": f"{service} is not running"})
+        while service in self.hold and request.method == "POST":
+            await asyncio.sleep(0.01)
+        if path == "/api/status":
+            rows = [{"id": i, "state": "offline" if i in self.down else "online", "loaded": n} for i, n in self.loaded.items()]
+            return httpx.Response(200, json={"services": rows})
+        if path == "/v1/chat/completions":
+            self.chats.append(json.loads(body))
+            text = self.answers.pop(0) if self.answers else answer(f"Reply {len(self.chats)}")
+            pieces = [text[i:i + 20] for i in range(0, len(text), 20)]
+            lines = [json.dumps({"choices": [{"delta": {"content": p}}]}) for p in pieces]
+            return httpx.Response(200, text="".join(f"data: {x}\n\n" for x in (*lines, "[DONE]")) if text != "cut" else "data: {}\n\n")
+        if path.endswith("/voices"):
+            kinds = {"qwen-tts": [("ryan", "native"), ("noir_detective", "designed"), ("me", "cloned")], "chatterbox": [("default", "builtin")]}
+            return httpx.Response(200, json=[{"id": i, "kind": k} for i, k in kinds[service]])
+        if path.endswith("/transcribe"):
+            self.transcribed.append(service)
+            return httpx.Response(200, json={"text": " Hello there. "})
+        self.speech.append((path, body.decode("utf-8")))
+        return httpx.Response(200, content=WAV)
+
+
+class Client(TestClient):
+    def make(self, **profile):
+        return self.post("/api/characters", json={"name": "Mara", **profile}).json()["id"]
+
+    def say(self, character_id, text, **more):
+        r = self.post(f"/api/characters/{character_id}/messages", json={"text": text, "wait": True, **more})
+        assert r.status_code == 201, r.text
+        return r.json()
+
+    def until(self, character_id, state):
+        end = time.time() + 5
+        while (now := self.get(f"/api/characters/{character_id}/messages").json())["state"] != state:
+            assert time.time() < end, now
+            time.sleep(0.01)
+        return now
+
+
+@pytest.fixture()
+def gateway():
+    return Gateway()
+
+
+@pytest.fixture()
+def settings(tmp_path):
+    return Settings("http://gateway", tmp_path / "data", tmp_path / "outputs")
+
+
+@pytest.fixture()
+def client(gateway, settings):
+    with Client(create_app(settings, gateway)) as c:
+        yield c

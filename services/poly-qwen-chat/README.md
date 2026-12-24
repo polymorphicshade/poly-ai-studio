@@ -33,6 +33,8 @@ For a split model, any one of its parts will do. The vision part (`mmproj-*.gguf
 
 **Safetensors models** are converted to GGUF on first use, because llama.cpp can't load them directly. The result (`CHAT_QUANTIZE`, `Q4_K_M` by default) is kept, so this happens once. It is slow and needs a lot of disk space: about 1.5 times the size of a 16-bit model, on top of the original. If a GGUF version exists, use that instead.
 
+**Another model for one request.** `POST /v1/chat/completions` takes `use_model`, with the same values as above (your own files only from `CHAT_MODELS_DIR`). It loads in place of the running model once that has finished its replies, and the next request without `use_model` brings the configured one back. `GET /api/models` lists what is on the disk. This is how Character gives a character a model of its own.
+
 ### Uncensored Qwen4
 ```ini
 CHAT_MODEL=bartowski/kitaniai_Qwen4-35B-A3B-Uncensored-GGUF:IQ4_XS

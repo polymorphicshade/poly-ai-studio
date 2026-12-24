@@ -14,7 +14,7 @@ import { readStored, Visible, writeStored } from "./lib/hooks"
 import { type ServiceStatus, StatusProvider, useStatus } from "./lib/status"
 import { groups, type Tool, tools } from "./tools"
 
-const ICONS: Record<string, LucideIcon> = { Text: MessageSquareText, Audio: AudioLines, Image, Video: Clapperboard }
+const ICONS: Record<string, LucideIcon> = { Chat: MessageSquareText, Audio: AudioLines, Image, Video: Clapperboard }
 
 const fromHash = () => tools.find((t) => t.id === location.hash.slice(1).split("/")[0])
 

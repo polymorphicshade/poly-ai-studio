@@ -18,7 +18,7 @@ export const useFieldId = () => useContext(FieldId)
 export function Field({ label, hint, action, className, children }: { label?: React.ReactNode; hint?: React.ReactNode; action?: React.ReactNode; className?: string; children: React.ReactNode }) {
   const id = useId()
   return (
-    <div className={cn("grid content-start gap-1.5", className)}>
+    <div className={cn("grid grid-cols-1 content-start gap-1.5", className)}>
       {(label || action) && (
         <div className="flex min-h-5 items-center justify-between gap-2">
           {label && <Label htmlFor={id}>{label}</Label>}

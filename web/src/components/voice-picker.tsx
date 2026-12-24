@@ -1,6 +1,6 @@
 import { cn } from "cn"
 import { Search, Trash2 } from "lucide-react"
-import { useMemo, useState } from "react"
+import { useEffect, useMemo, useRef, useState } from "react"
 import { attempt, request } from "../lib/api"
 import { confirm } from "./dialogs"
 import { Field, Hint, Picker } from "./fields"
@@ -24,6 +24,15 @@ export function VoicePicker({ label = "Voice", voices, value, onChange, language
     return (!kind || v.kind === kind) && (!language || v.language === language) && words.every((w) => text.includes(w))
   })
   const current = voices.find((v) => v.id === value)
+  const list = useRef<HTMLDivElement>(null)
+  const known = current !== undefined
+  // biome-ignore lint: shows the chosen voice when it is one from further down
+  useEffect(() => {
+    const chosen = list.current?.querySelector<HTMLElement>("[aria-checked=true]")
+    if (!chosen || !list.current) return
+    const [box, row] = [list.current.getBoundingClientRect(), chosen.getBoundingClientRect()]
+    if (row.top < box.top || row.bottom > box.bottom) list.current.scrollTop += row.top - box.top - box.height / 2
+  }, [value, known])
 
   const remove = async () => {
     if (!current || !(await confirm({ title: `Delete the voice "${current.name}"?`, description: "Its recording is deleted too.", action: "Delete", destructive: true }))) return
@@ -36,7 +45,7 @@ export function VoicePicker({ label = "Voice", voices, value, onChange, language
   return (
     <Field label={label}>
       <div className="rounded-lg border">
-        <div className="flex gap-1.5 border-b p-1.5">
+        <div className="flex flex-wrap gap-1.5 border-b p-1.5">
           <div className="relative min-w-24 flex-1">
             <Search className="text-muted-foreground absolute top-2 left-2 size-4" />
             <Input aria-label="Search voices" placeholder={`Search ${voices.length} voices`} value={query} onChange={(e) => setQuery(e.target.value)} className="h-8 pl-8" />
@@ -44,7 +53,7 @@ export function VoicePicker({ label = "Voice", voices, value, onChange, language
           {kinds.length > 1 && <Picker aria-label="Kind" size="sm" className="w-36" value={kind} onChange={setKind} options={[{ value: "", label: "All kinds" }, ...kinds.map((k) => ({ value: k, label: KINDS[k] }))]} />}
           {languages.length > 1 && <Picker aria-label="Language" size="sm" className="w-40" value={language} onChange={setLanguage} options={[{ value: "", label: "All languages" }, ...languages.map((l) => ({ value: l, label: languageName(l) }))]} />}
         </div>
-        <div role="radiogroup" aria-label={label} className="max-h-56 overflow-y-auto p-1">
+        <div ref={list} role="radiogroup" aria-label={label} className="max-h-56 overflow-y-auto p-1">
           {kinds.map((k) => {
             const group = shown.filter((v) => v.kind === k)
             if (!group.length) return null

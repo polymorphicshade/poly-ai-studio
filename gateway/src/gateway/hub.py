@@ -89,7 +89,8 @@ class Hub:
             raise ServiceError(502, f"{service.name} answered with something other than JSON") from e
 
     async def unload_many(self, services: Iterable[Service], wait: bool = False) -> list[dict[str, Any]]:
-        """Unload several at once. One that fails gets an ``error``; one that isn't running, ``skipped``."""
+        """Unload several at once. One that fails gets an ``error``; one that isn't running, ``skipped``.
+        Services without models are left out."""
 
         async def one(service: Service) -> dict[str, Any]:
             try:
@@ -98,7 +99,7 @@ class Hub:
                 key = "skipped" if e.status == 503 else "error"
                 return {"id": service.id, "unloaded": [], key: str(e), "busy": e.status == 409}
 
-        return list(await asyncio.gather(*(one(s) for s in services)))
+        return list(await asyncio.gather(*(one(s) for s in services if s.uses_gpu)))
 
     async def free_others(self, service: Service) -> list[dict[str, Any]]:
         """Make room for ``service``: every other one finishes what it is doing and drops its models."""

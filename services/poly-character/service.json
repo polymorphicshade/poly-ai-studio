@@ -1,0 +1,19 @@
+{
+  "id": "character",
+  "name": "Character",
+  "group": "Chat",
+  "order": 15,
+  "description": "Chat with characters of your own, with a personality, a memory and a voice that shows their mood",
+  "url": "http://character:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/character": "/api"
+  },
+  "gpu": "(?!)"
+}

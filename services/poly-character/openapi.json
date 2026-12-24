@@ -1,0 +1,1460 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Character",
+  "description": "Characters to chat with. Each has a personality, a memory of its own and, if you like, a voice that shows its mood.\n\nQwen Chat writes what they say; Qwen TTS or Chatterbox speaks it. These need to run too. Their turns on the GPU are taken care of.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Unload",
+    "description": "There is nothing to unload: the models belong to the other services.",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Wait"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/characters": {
+   "get": {
+    "tags": [
+     "characters"
+    ],
+    "summary": "All characters, with the last message of each",
+    "operationId": "characters_api_characters_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "characters"
+    ],
+    "summary": "Create a character",
+    "operationId": "create_api_characters_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Profile"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/characters/{character_id}": {
+   "get": {
+    "tags": [
+     "characters"
+    ],
+    "summary": "A character",
+    "operationId": "get_api_characters__character_id__get",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "characters"
+    ],
+    "summary": "Change a character",
+    "description": "Replaces the whole profile. The conversation, the memories and the picture stay.",
+    "operationId": "update_api_characters__character_id__put",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Profile"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "characters"
+    ],
+    "summary": "Delete a character with everything that belongs to it",
+    "operationId": "delete_api_characters__character_id__delete",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/characters/{character_id}/avatar": {
+   "get": {
+    "tags": [
+     "characters"
+    ],
+    "summary": "The character's picture",
+    "operationId": "avatar_api_characters__character_id__avatar_get",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "characters"
+    ],
+    "summary": "Give the character a picture",
+    "operationId": "set_avatar_api_characters__character_id__avatar_put",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_set_avatar_api_characters__character_id__avatar_put"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "characters"
+    ],
+    "summary": "Remove the character's picture",
+    "operationId": "delete_avatar_api_characters__character_id__avatar_delete",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/characters/{character_id}/memories": {
+   "get": {
+    "tags": [
+     "memory"
+    ],
+    "summary": "What the character remembers",
+    "description": "``learned``: the character noted it during a conversation. The others are yours, and it never changes those.",
+    "operationId": "memories_api_characters__character_id__memories_get",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "memory"
+    ],
+    "summary": "Give the character a memory",
+    "operationId": "add_memory_api_characters__character_id__memories_post",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Memory"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/characters/{character_id}/memories/{memory_id}": {
+   "put": {
+    "tags": [
+     "memory"
+    ],
+    "summary": "Change a memory",
+    "operationId": "set_memory_api_characters__character_id__memories__memory_id__put",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     },
+     {
+      "name": "memory_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Memory Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Memory"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "memory"
+    ],
+    "summary": "Make the character forget something",
+    "operationId": "delete_memory_api_characters__character_id__memories__memory_id__delete",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     },
+     {
+      "name": "memory_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Memory Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/characters/{character_id}/messages": {
+   "get": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "The conversation",
+    "description": "The newest messages, oldest first. ``state`` is ``thinking`` while the character writes, ``speaking`` while the reply that is\nalready there is being recorded, else ``idle``. ``error`` says why there is no reply.",
+    "operationId": "messages_api_characters__character_id__messages_get",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 1000,
+       "minimum": 1,
+       "default": 100,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "before",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only messages older than this one",
+       "title": "Before"
+      },
+      "description": "Only messages older than this one"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "Say something to the character",
+    "description": "Returns your message, and with ``wait`` also the reply. Otherwise ask for the messages again until ``state`` is ``idle``.",
+    "operationId": "say_api_characters__character_id__messages_post",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewMessage"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "Start the conversation over",
+    "operationId": "clear_api_characters__character_id__messages_delete",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     },
+     {
+      "name": "memories",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Also forget what the character learned about you",
+       "default": false,
+       "title": "Memories"
+      },
+      "description": "Also forget what the character learned about you"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/characters/{character_id}/reply": {
+   "post": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "Answer the last message again",
+    "description": "Replaces the character's last reply. After an error or a stop, writes the missing one.",
+    "operationId": "reply_api_characters__character_id__reply_post",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/How"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/characters/{character_id}/stop": {
+   "post": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "Stop writing or recording the reply",
+    "operationId": "stop_api_characters__character_id__stop_post",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/characters/{character_id}/messages/{message_id}": {
+   "delete": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "Delete a message",
+    "operationId": "delete_message_api_characters__character_id__messages__message_id__delete",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     },
+     {
+      "name": "message_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Message Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/characters/{character_id}/messages/{message_id}/speak": {
+   "post": {
+    "tags": [
+     "speech"
+    ],
+    "summary": "Record a message that has no recording",
+    "operationId": "speak_message_api_characters__character_id__messages__message_id__speak_post",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     },
+     {
+      "name": "message_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Message Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/characters/{character_id}/messages/{message_id}/audio": {
+   "get": {
+    "tags": [
+     "speech"
+    ],
+    "summary": "The recording of a message",
+    "operationId": "audio_api_characters__character_id__messages__message_id__audio_get",
+    "parameters": [
+     {
+      "name": "character_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Character Id"
+      }
+     },
+     {
+      "name": "message_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Message Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "audio/wav": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/speak": {
+   "post": {
+    "tags": [
+     "speech"
+    ],
+    "summary": "Try out a voice",
+    "description": "Says something the way a character with this voice would. Nothing is stored.",
+    "operationId": "speak_api_speak_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Speech"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "audio/wav": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/transcribe": {
+   "post": {
+    "tags": [
+     "speech"
+    ],
+    "summary": "Speech to text",
+    "description": "With Whisper, in Qwen TTS or Chatterbox: the one that has models loaded, so that no other has to load.",
+    "operationId": "transcribe_api_transcribe_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_transcribe_api_transcribe_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_set_avatar_api_characters__character_id__avatar_put": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "format": "binary",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image"
+     }
+    },
+    "type": "object",
+    "required": [
+     "image"
+    ],
+    "title": "Body_set_avatar_api_characters__character_id__avatar_put"
+   },
+   "Body_transcribe_api_transcribe_post": {
+    "properties": {
+     "audio": {
+      "type": "string",
+      "format": "binary",
+      "contentMediaType": "application/octet-stream",
+      "title": "Audio"
+     },
+     "character_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Character Id",
+      "description": "Prefer the speech service of this character's voice"
+     }
+    },
+    "type": "object",
+    "required": [
+     "audio"
+    ],
+    "title": "Body_transcribe_api_transcribe_post"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "How": {
+    "properties": {
+     "speak": {
+      "type": "boolean",
+      "title": "Speak",
+      "description": "Also record the reply, if the character has a voice",
+      "default": true
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when the reply (and its recording) is done, instead of at once",
+      "default": false
+     },
+     "utc_offset": {
+      "type": "integer",
+      "maximum": 1440.0,
+      "minimum": -1440.0,
+      "title": "Utc Offset",
+      "description": "Your time zone in minutes from UTC, so that the character knows what time it is",
+      "default": 0
+     }
+    },
+    "type": "object",
+    "title": "How"
+   },
+   "Memory": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Text"
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "Memory"
+   },
+   "NewMessage": {
+    "properties": {
+     "speak": {
+      "type": "boolean",
+      "title": "Speak",
+      "description": "Also record the reply, if the character has a voice",
+      "default": true
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when the reply (and its recording) is done, instead of at once",
+      "default": false
+     },
+     "utc_offset": {
+      "type": "integer",
+      "maximum": 1440.0,
+      "minimum": -1440.0,
+      "title": "Utc Offset",
+      "description": "Your time zone in minutes from UTC, so that the character knows what time it is",
+      "default": 0
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Text"
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "NewMessage"
+   },
+   "Part": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Text"
+     },
+     "emotion": {
+      "type": "string",
+      "enum": [
+       "neutral",
+       "joy",
+       "excitement",
+       "tenderness",
+       "calm",
+       "sadness",
+       "anger",
+       "fear",
+       "panic",
+       "surprise",
+       "incredulity",
+       "disgust",
+       "sarcasm",
+       "nervousness",
+       "pride"
+      ],
+      "title": "Emotion",
+      "default": "neutral"
+     },
+     "intensity": {
+      "type": "string",
+      "enum": [
+       "slight",
+       "moderate",
+       "strong",
+       "extreme"
+      ],
+      "title": "Intensity",
+      "default": "moderate"
+     },
+     "delivery": {
+      "type": "string",
+      "enum": [
+       "normal",
+       "whisper",
+       "soft",
+       "breathy",
+       "loud",
+       "shouting",
+       "crying",
+       "laughing",
+       "trembling"
+      ],
+      "title": "Delivery",
+      "default": "normal"
+     },
+     "pace": {
+      "type": "string",
+      "enum": [
+       "very_slow",
+       "slow",
+       "normal",
+       "fast",
+       "very_fast"
+      ],
+      "title": "Pace",
+      "default": "normal"
+     },
+     "direction": {
+      "type": "string",
+      "maxLength": 400,
+      "title": "Direction",
+      "description": "How to say it, in plain words, as you would tell an actor. Only qwen-tts follows it",
+      "default": ""
+     },
+     "pause": {
+      "type": "number",
+      "maximum": 5.0,
+      "minimum": 0.0,
+      "title": "Pause",
+      "description": "Seconds of silence before it",
+      "default": 0
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "Part",
+    "description": "A stretch of a reply that is said in one way. A new one starts where the tone changes, or after a pause."
+   },
+   "Profile": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "tagline": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Tagline",
+      "description": "A few words shown under the name",
+      "default": ""
+     },
+     "personality": {
+      "type": "string",
+      "maxLength": 8000,
+      "title": "Personality",
+      "default": ""
+     },
+     "backstory": {
+      "type": "string",
+      "maxLength": 16000,
+      "title": "Backstory",
+      "default": ""
+     },
+     "style": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "Style",
+      "description": "How the character talks",
+      "default": ""
+     },
+     "situation": {
+      "type": "string",
+      "maxLength": 8000,
+      "title": "Situation",
+      "description": "Where the two are and what is going on",
+      "default": ""
+     },
+     "user": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "User",
+      "description": "Who you are to the character",
+      "default": ""
+     },
+     "greeting": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "Greeting",
+      "description": "The character's first message",
+      "default": ""
+     },
+     "voice": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Voice"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "model": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Model",
+      "description": "The chat model that plays the character: a Hugging Face repo (owner/name or owner/name:QUANT), the address of one of its files, or a file in CHAT_MODELS_DIR. GET /api/qwen-chat/models lists those on the disk. Empty: the one Qwen Chat uses",
+      "default": ""
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "Profile",
+    "description": "Everything but the name is optional."
+   },
+   "Speech": {
+    "properties": {
+     "voice": {
+      "$ref": "#/components/schemas/Voice"
+     },
+     "parts": {
+      "items": {
+       "$ref": "#/components/schemas/Part"
+      },
+      "type": "array",
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Parts"
+     }
+    },
+    "type": "object",
+    "required": [
+     "voice",
+     "parts"
+    ],
+    "title": "Speech"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   },
+   "Voice": {
+    "properties": {
+     "engine": {
+      "type": "string",
+      "enum": [
+       "qwen-tts",
+       "chatterbox"
+      ],
+      "title": "Engine"
+     },
+     "id": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Id",
+      "description": "A voice from that service's library: GET /api/<engine>/voices. POST a recording there to add one"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 1500,
+      "title": "Description",
+      "description": "In plain words: how the voice sounds and how it changes, e.g. 'Tired and husky, with an Irish accent. Gets quiet instead of loud when angry.'",
+      "default": ""
+     },
+     "language": {
+      "type": "string",
+      "maxLength": 40,
+      "title": "Language",
+      "description": "What the character speaks, as the service names it: English for qwen-tts, en for chatterbox. Empty: detect it (qwen-tts) or English (chatterbox)",
+      "default": ""
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "engine",
+     "id"
+    ],
+    "title": "Voice",
+    "description": "The sound comes from a voice file in a speech service's library. How it is used changes with every reply: the mood and the\nmoment direct it, along the lines of the description."
+   }
+  }
+ }
+}

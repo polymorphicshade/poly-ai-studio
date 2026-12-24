@@ -195,6 +195,39 @@ def test_openai_api(client, monkeypatch):
     assert client.post("/api/unload").status_code == 200  # nothing is left marked as in use
 
 
+def ask(client, text="Hi", **more):
+    return client.post("/v1/chat/completions", json={"messages": [{"role": "user", "content": text}], **more})
+
+
+def test_another_model_for_one_request(client, chat, settings):
+    assert client.get("/api/models").json()["models"] == []
+    assert ask(client, use_model="owner/other-GGUF:Q4_K_M", model="gpt-4").status_code == 200
+    first = client.app.state.engine._process
+    assert client.get("/api/health").json()["loaded"] == "other-GGUF:Q4_K_M"
+    ask(client, use_model="owner/other-GGUF:Q4_K_M")
+    assert client.app.state.engine._process is first  # it stays loaded
+    say(client, chat, "Hi")  # the chats are still answered by the configured model
+    assert client.get("/api/health").json()["loaded"] == "mock" and first.returncode is not None
+    r = ask(client, use_model="../elsewhere.gguf")
+    assert r.status_code == 400 and "does not exist" in r.json()["error"]["message"]
+    assert client.get("/api/health").json()["loaded"] == "mock"  # a wrong name doesn't unload anything
+    assert client.post("/api/unload").json()["unloaded"] == ["mock"]
+
+
+def test_a_switch_waits_for_the_running_reply(client, chat, monkeypatch):
+    monkeypatch.setenv("POLY_CHAT_MOCK_DELAY", "0.03")
+    done = []
+    first, reply = in_background(lambda: (say(client, chat, "Take your time"), done.append("chat"))[0])
+    wait_for(lambda: client.get("/api/health").json()["loaded"])
+    second, other = in_background(lambda: (ask(client, use_model="a/b"), done.append("other"))[0])
+    third, back = in_background(lambda: (time.sleep(0.1), ask(client), done.append("back"))[1])
+    for thread in (first, second, third):
+        thread.join(30)
+    assert reply[0]["status"] == "done" and other[0].status_code == back[0].status_code == 200
+    assert done[0] == "chat" and len(done) == 3 and not client.get("/api/health").json()["busy"]
+    assert client.post("/api/unload").json()["unloaded"]
+
+
 def test_a_model_that_cannot_start(settings):
     settings.engine, settings.model = "llama", "./missing.gguf"
     with TestClient(create_app(settings)) as client:

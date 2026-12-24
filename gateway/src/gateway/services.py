@@ -15,6 +15,9 @@ from typing import Any, Mapping, Optional
 KNOWN = {"id", "name", "group", "order", "description", "url", "status", "openapi", "routes", "gpu", "light", "embed", "saves", "bundles"}
 
 
+NEVER = "(?!)"                      # a pattern that nothing matches
+
+
 def _dig(body: Any, path: str) -> Any:
     """``_dig({"a": {"b": 1}}, "a.b")`` is 1; None where the path ends early."""
     for key in path.split("."):
@@ -34,11 +37,16 @@ class Service:
     openapi: Mapping[str, str] = field(default_factory=dict)
     order: int = 0
     gpu: str = ".*"                     # POST paths that may use the GPU ...
-    light: str = "(?!)"                 # ... except these
-    saves: str = "(?!)"                 # POST paths whose answers are results the service doesn't store: the gateway does
+    light: str = NEVER                  # ... except these
+    saves: str = NEVER                  # POST paths whose answers are results the service doesn't store: the gateway does
     bundles: str = ""                   # folders in its outputs that are one thing, e.g. frames/*
     embed: bool = False                 # it has a web UI of its own, shown inside AI Studio's
     folder: Optional[Path] = None
+
+    @property
+    def uses_gpu(self) -> bool:
+        """Whether it has models at all. Without any, there is nothing to unload and nobody waits for it."""
+        return self.gpu != NEVER
 
     def needs_gpu(self, method: str, path: str) -> bool:
         return method == "POST" and bool(re.fullmatch(self.gpu, path)) and not re.fullmatch(self.light, path)

@@ -25,6 +25,26 @@
     }
    }
   },
+  "/api/models": {
+   "get": {
+    "tags": [
+     "model"
+    ],
+    "summary": "The models that are on the disk",
+    "description": "``model`` is what to put in ``use_model`` of `/v1/chat/completions`. ``own``: from your own folder, not downloaded.",
+    "operationId": "list_models_api_models_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/load": {
    "post": {
     "tags": [
@@ -1227,6 +1247,19 @@
        }
       ],
       "title": "Presence Penalty"
+     },
+     "use_model": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Use Model",
+      "description": "Answer with this model instead of the configured one: anything that `CHAT_MODEL` can be, or a `model` from `GET /api/models`. Loading it takes a while. The usual `model` field is ignored, because many programs put a name of their own there"
      }
     },
     "additionalProperties": true,

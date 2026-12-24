@@ -1,0 +1,370 @@
+import { cn } from "cn"
+import { ArrowUp, Brain, Loader2, Mic, MoreHorizontal, PanelLeft, Pencil, Play, RotateCcw, RotateCw, Square, Trash2, Volume2, VolumeX } from "lucide-react"
+import { useEffect, useLayoutEffect, useRef, useState } from "react"
+import { Elapsed } from "@/components/audio-input"
+import { CopyButton } from "@/components/common"
+import { confirm } from "@/components/dialogs"
+import { Notice } from "@/components/fields"
+import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Textarea } from "@/components/ui/textarea"
+import { attempt, form, getJson, message as reason, request, send } from "@/lib/api"
+import { record } from "@/lib/audio"
+import { usePolling, useStored, useVisible } from "@/lib/hooks"
+import { type ServiceStatus, useStatus } from "@/lib/status"
+import { API, audioUrl, avatarUrl, type Character, directions, type Message, mood } from "./api"
+import { Avatar } from "./avatar"
+import { usePlayer } from "./player"
+import { useConversation } from "./rooms"
+
+const TIME: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" }
+const dayOf = (seconds: number) => new Date(seconds * 1000).toDateString()
+function dayName(seconds: number): string {
+  const day = dayOf(seconds)
+  if (day === new Date().toDateString()) return "Today"
+  if (day === new Date(Date.now() - 86_400_000).toDateString()) return "Yesterday"
+  return new Date(seconds * 1000).toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+}
+
+/** Why it takes longer than writing or speaking does, if it does. */
+function delay(row: ServiceStatus | undefined, what: string): string | null {
+  if (!row) return null
+  if (row.waiting && !row.running) return "Waiting for the GPU"
+  return row.running && row.loaded?.length === 0 ? `Loading the ${what} model` : null
+}
+
+/** The chat with one character. Mounted anew for each. */
+export function Room({ character, onEdit, onDelete, onMenu, onChange }: { character: Character; onEdit: () => void; onDelete: () => void; onMenu: () => void; onChange: () => void }) {
+  const visible = useVisible()
+  const { status } = useStatus()
+  const [voiceOn, setVoiceOn] = useStored("character.voice", true)
+  const [recording, setRecording] = useState(false) // the microphone would hear the character
+  const player = usePlayer(visible && !recording)
+  const { chat, refresh, more, heardIt } = useConversation(character.id, player, voiceOn, onChange)
+  const { voice, name } = character
+  const how = { speak: voiceOn, utc_offset: -new Date().getTimezoneOffset() }
+  const base = `${API}/characters/${character.id}`
+
+  const say = (text: string) => {
+    player.unlock()
+    return attempt(() => refresh(() => send("POST", `${base}/messages`, { text, ...how })))
+  }
+  const again = () => {
+    player.stop()
+    player.unlock()
+    return attempt(() => refresh(() => send("POST", `${base}/reply`, how)))
+  }
+  const stop = () => attempt(() => refresh(() => send("POST", `${base}/stop`)))
+  const remove = (message: Message) => attempt(() => refresh(() => request(`${base}/messages/${message.id}`, { method: "DELETE" })))
+  const play = (message: Message) => (player.playing === message.id ? player.stop() : player.play({ id: message.id, url: audioUrl(character.id, message.id) }))
+  const speak = (message: Message) =>
+    attempt(async () => {
+      player.unlock()
+      heardIt(message.id)
+      await refresh(() => send("POST", `${base}/messages/${message.id}/speak`))
+      player.add({ id: message.id, url: audioUrl(character.id, message.id) })
+    })
+  const startOver = async (memories: boolean) => {
+    const description = memories ? `The messages are deleted, and ${name} forgets everything you two talked about. The memories you wrote stay.` : `The messages are deleted. What ${name} has learned about you stays.`
+    if (!(await confirm({ title: "Start the conversation over?", description, action: "Start over", destructive: true }))) return
+    player.stop()
+    await attempt(() => refresh(() => request(`${base}/messages?memories=${memories}`, { method: "DELETE" })))
+  }
+
+  const messages = chat?.messages ?? []
+  const last = messages.at(-1)
+  const feeling = mood(messages.findLast((m) => m.role === "character")?.parts.slice(-1) ?? [])
+  const box = useRef<HTMLDivElement>(null)
+  const following = useRef(true)
+  // biome-ignore lint: follows your own message, wherever you were reading
+  useLayoutEffect(() => {
+    if (last?.role === "user") following.current = true
+  }, [last?.id])
+  useLayoutEffect(() => {
+    if (following.current && box.current) box.current.scrollTop = box.current.scrollHeight
+  })
+
+  // Qwen Chat says how far a download is, which can take long when a character has a model of its own.
+  const [engine, setEngine] = useState("")
+  usePolling(async () => setEngine((await getJson<{ status?: string }>("/api/qwen-chat/health")).status ?? ""), 1500, chat?.state === "thinking")
+  const chatWait = engine.replace(/…$/, "") || delay(status?.services.find((s) => s.id === "qwen-chat"), "chat")
+  const speechWait = voice && delay(status?.services.find((s) => s.id === voice.engine), "speech")
+  return (
+    <div className="flex h-full min-w-0 flex-col">
+      <header className="flex items-center gap-3 border-b px-3 py-2">
+        <Button variant="ghost" size="icon" className="md:hidden" aria-label="Show the characters" onClick={onMenu}>
+          <PanelLeft />
+        </Button>
+        <Avatar name={name} src={avatarUrl(character)} className="size-10" />
+        <div className="min-w-0 flex-1">
+          <h1 className="flex items-baseline gap-2 font-medium">
+            <span className="shrink truncate">{name}</span>
+            {feeling && (
+              <span className="text-muted-foreground shrink-[9] truncate text-xs font-normal" title={`${name}'s mood`}>
+                {feeling}
+              </span>
+            )}
+          </h1>
+          <p className="text-muted-foreground truncate text-xs">{chat?.state === "thinking" ? "typing…" : chat?.state === "speaking" ? "recording a voice message…" : character.tagline || "Online"}</p>
+        </div>
+        {voice && (
+          <Button variant="ghost" size="icon" aria-pressed={voiceOn} aria-label={voiceOn ? "Turn the voice off" : "Turn the voice on"} title={voiceOn ? "Replies are spoken. Click for text only, which is faster." : "Replies are text only. Click to have them spoken."} onClick={() => {
+            if (voiceOn) player.stop()
+            setVoiceOn(!voiceOn)
+          }}>
+            {voiceOn ? <Volume2 /> : <VolumeX className="text-muted-foreground" />}
+          </Button>
+        )}
+        <Button variant="ghost" size="icon" aria-label={`Edit ${name}`} title="Personality, voice, memories, picture" onClick={onEdit}>
+          <Pencil />
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button variant="ghost" size="icon" aria-label={`More for ${name}`}>
+              <MoreHorizontal />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onSelect={() => startOver(false)}>
+              <RotateCcw /> Start over
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => startOver(true)}>
+              <Brain /> Start over as strangers
+            </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
+              <Trash2 /> Delete {name}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </header>
+
+      <div
+        ref={box}
+        className="min-h-0 flex-1 overflow-y-auto"
+        onScroll={(e) => {
+          const at = e.currentTarget
+          following.current = at.scrollHeight - at.scrollTop - at.clientHeight < 60
+        }}
+      >
+        <div role="log" aria-label={`Chat with ${name}`} className="mx-auto flex min-h-full max-w-3xl flex-col justify-end gap-1 px-4 py-6">
+          {!chat && <Loader2 className="text-muted-foreground m-auto size-6 animate-spin" />}
+          {chat && !messages.length && (
+            <div className="m-auto max-w-sm space-y-3 text-center">
+              <Avatar name={name} src={avatarUrl(character)} className="mx-auto size-24 text-3xl" />
+              <p className="text-lg font-medium">{name}</p>
+              <p className="text-muted-foreground">{character.tagline || `Say something to ${name}.`}</p>
+            </div>
+          )}
+          {chat && chat.total > messages.length && (
+            <Button variant="ghost" size="sm" className="mx-auto" onClick={() => {
+              following.current = false
+              more()
+            }}>
+              Show earlier messages
+            </Button>
+          )}
+          {messages.map((m, i) => (
+            <div key={m.id} className={cn("space-y-3", i > 0 && messages[i - 1].role !== m.role && "mt-4")}>
+              {(i === 0 || dayOf(messages[i - 1].created) !== dayOf(m.created)) && <p className="text-muted-foreground py-2 text-center text-xs">{dayName(m.created)}</p>}
+              <Bubble
+                message={m}
+                character={character}
+                first={i === 0 || messages[i - 1].role !== m.role}
+                playing={player.playing === m.id}
+                recording={chat?.state === "speaking" && m === messages.findLast((x) => x.role === "character") ? (speechWait ?? "Recording") : null}
+                onPlay={() => play(m)}
+                onSpeak={() => speak(m)}
+                onAgain={m === last && m.role === "character" && messages.some((x) => x.role === "user") ? again : undefined}
+                onRemove={() => remove(m)}
+              />
+            </div>
+          ))}
+          {chat?.state === "thinking" && (
+            <div className="mt-4 flex items-end gap-2.5">
+              <Avatar name={name} src={avatarUrl(character)} className="size-8 text-xs" />
+              <div role="status" className="bg-card flex h-10 items-center gap-1 rounded-2xl rounded-bl-md border px-4">
+                <span className="sr-only">{name} is typing</span>
+                {[0, 150, 300].map((ms) => (
+                  <span key={ms} className="bg-muted-foreground size-1.5 animate-bounce rounded-full" style={{ animationDelay: `${ms}ms` }} />
+                ))}
+              </div>
+              {chatWait && <span className="text-muted-foreground min-w-0 self-center text-xs">{chatWait}…</span>}
+            </div>
+          )}
+          {chat?.state === "idle" && last?.role === "user" && (
+            <div className="mt-4 space-y-2">
+              <Notice>{chat.error}</Notice>
+              <Button variant="outline" size="sm" onClick={again}>
+                <RotateCw /> {chat.error ? "Try again" : `Let ${name} answer`}
+              </Button>
+            </div>
+          )}
+        </div>
+      </div>
+      <Composer character={character} busy={chat !== null && chat.state !== "idle"} onSend={say} onStop={stop} onRecording={(on) => {
+        if (on) player.stop()
+        setRecording(on)
+      }} />
+    </div>
+  )
+}
+
+/** *This* and **this** the way it is meant. */
+const emphasized = (text: string) => text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/).map((part, i) => {
+  // biome-ignore lint: the parts of one text never change places
+  if (i % 2) return part.startsWith("**") ? <strong key={i}>{part.slice(2, -2)}</strong> : <em key={i}>{part.slice(1, -1)}</em>
+  return part
+})
+
+type BubbleProps = { message: Message; character: Character; first: boolean; playing: boolean; recording: string | null; onPlay: () => void; onSpeak: () => Promise<unknown>; onAgain?: () => void; onRemove: () => void }
+
+function Bubble({ message, character, first, playing, recording, onPlay, onSpeak, onAgain, onRemove }: BubbleProps) {
+  const [speaking, setSpeaking] = useState(false)
+  const mine = message.role === "user"
+  const feeling = mood(message.parts)
+  const time = new Date(message.created * 1000).toLocaleTimeString(undefined, TIME)
+  const busy = recording ?? (speaking ? "Recording" : null)
+  const speak = async () => {
+    setSpeaking(true)
+    await onSpeak()
+    setSpeaking(false)
+  }
+  const tools = "size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+  return (
+    <div className={cn("group flex items-start gap-2.5", mine && "flex-row-reverse")}>
+      {!mine && (first ? <Avatar name={character.name} src={avatarUrl(character)} className="size-8 text-xs" /> : <span className="w-8 shrink-0" />)}
+      <div className={cn("flex max-w-[85%] min-w-0 flex-col gap-1", mine ? "items-end" : "items-start")}>
+        <div className={cn("rounded-2xl px-4 py-2.5 leading-relaxed break-words whitespace-pre-wrap", mine ? "bg-accent rounded-tr-md" : "bg-card rounded-tl-md border", playing && "border-primary")}>{emphasized(message.text)}</div>
+        <div className="text-muted-foreground flex min-h-7 flex-wrap items-center gap-x-2 text-xs">
+          {!mine && character.voice && (message.audio || busy) && (
+            <Button variant="outline" size="sm" className="h-7 rounded-full px-2.5 text-xs" disabled={!!busy} aria-label={busy ? undefined : playing ? "Stop playing" : "Play"} onClick={onPlay}>
+              {busy ? <Loader2 className="animate-spin" /> : playing ? <Square className="size-3 fill-current" /> : <Play className="size-3 fill-current" />}
+              {busy ? `${busy}…` : playing ? "Playing" : "Play"}
+            </Button>
+          )}
+          <time dateTime={new Date(message.created * 1000).toISOString()}>{time}</time>
+          {feeling && (
+            <span title={[message.thought && `Thinks: ${message.thought}`, directions(message.parts)].filter(Boolean).join("\n\n")}>{feeling}</span>
+          )}
+          <span className={cn("flex items-center", mine && "order-first")}>
+            {!mine && character.voice && !message.audio && !busy && (
+              <Button variant="ghost" size="icon" className={tools} aria-label="Speak this message" title="Speak this message" onClick={speak}>
+                <Volume2 />
+              </Button>
+            )}
+            {onAgain && (
+              <Button variant="ghost" size="icon" className={tools} aria-label="Another reply" title="Another reply" onClick={onAgain}>
+                <RotateCw />
+              </Button>
+            )}
+            <CopyButton text={message.text} label="" variant="ghost" size="icon" className={tools} aria-label="Copy" title="Copy" />
+            <Button variant="ghost" size="icon" className={tools} aria-label="Delete this message" title="Delete this message" onClick={onRemove}>
+              <Trash2 />
+            </Button>
+          </span>
+        </div>
+        {message.learned.length > 0 && (
+          <p className="text-muted-foreground flex items-start gap-1.5 text-xs">
+            <Brain className="mt-0.5 size-3 shrink-0" /> <span>Will remember: {message.learned.join(" ")}</span>
+          </p>
+        )}
+        {!message.audio && !busy && message.speech_error && <Notice tone="warning">{`No voice: ${message.speech_error}`}</Notice>}
+      </div>
+    </div>
+  )
+}
+
+/** Enter sends, but on a phone it is the only way to start a new line. */
+const isSend = (e: React.KeyboardEvent) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches
+
+function Composer({ character, busy, onSend, onStop, onRecording }: { character: Character; busy: boolean; onSend: (text: string) => Promise<boolean>; onStop: () => Promise<unknown>; onRecording: (on: boolean) => void }) {
+  const [text, setText] = useStored(`character.draft.${character.id}`, "")
+  const [sending, setSending] = useState(false)
+  const [since, setSince] = useState<number | null>(null)
+  const [hearing, setHearing] = useState(false)
+  const [error, setError] = useState("")
+  const recorder = useRef<Awaited<ReturnType<typeof record>> | null>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
+  const visible = useVisible()
+  useEffect(() => {
+    if (visible && matchMedia("(hover: hover)").matches) box.current?.focus({ preventScroll: true })
+  }, [visible])
+  useEffect(() => () => void recorder.current?.stop().catch(() => {}), [])
+
+  const submit = async () => {
+    const said = text.trim()
+    if (!said || sending) return
+    setSending(true)
+    setText("")
+    if (!(await onSend(said))) setText((now) => now || said)
+    setSending(false)
+  }
+  const talk = async () => {
+    setError("")
+    try {
+      if (!recorder.current) {
+        recorder.current = await record()
+        onRecording(true)
+        setSince(Date.now())
+        return
+      }
+      const { stop } = recorder.current
+      recorder.current = null
+      setSince(null)
+      setHearing(true)
+      const { file } = await stop()
+      onRecording(false)
+      const heard = await send<{ text: string }>("POST", `${API}/transcribe`, form({ audio: file, character_id: character.id }))
+      if (heard.text) setText((now) => [now.trim(), heard.text].filter(Boolean).join(" "))
+      else setError("Nothing was said, or it couldn't be understood")
+      box.current?.focus({ preventScroll: true })
+    } catch (e) {
+      onRecording(false)
+      setError(reason(e))
+    } finally {
+      setHearing(false)
+    }
+  }
+
+  return (
+    <form
+      className="mx-auto w-full max-w-3xl space-y-2 px-4 pb-4"
+      onSubmit={(e) => {
+        e.preventDefault()
+        submit()
+      }}
+    >
+      <Notice tone="warning">{error}</Notice>
+      <div className="bg-card focus-within:border-ring flex items-end gap-1 rounded-3xl border p-1.5 shadow-sm transition-colors">
+        <Button type="button" variant={since ? "destructive" : "ghost"} size={since ? "sm" : "icon"} className={cn("h-9 rounded-full", !since && "w-9")} disabled={hearing} aria-label={since ? "Stop recording" : "Speak instead of typing"} title={since ? "Stop, and turn it into text" : "Speak instead of typing"} onClick={talk}>
+          {hearing ? <Loader2 className="animate-spin" /> : since ? <Square className="fill-current" /> : <Mic />}
+          {since && <Elapsed since={since} />}
+        </Button>
+        <Textarea
+          ref={box}
+          aria-label="Message"
+          placeholder={since ? "Listening…" : hearing ? "Turning speech into text…" : `Message ${character.name}`}
+          rows={1}
+          maxLength={8000}
+          className="max-h-[30vh] min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-1.5 text-[0.925rem] shadow-none focus-visible:ring-0 dark:bg-transparent"
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (!isSend(e)) return
+            e.preventDefault()
+            submit()
+          }}
+        />
+        {busy && (
+          <Button type="button" variant="ghost" size="icon" className="size-9 rounded-full" aria-label="Stop the reply" title="Stop the reply" onClick={onStop}>
+            <Square className="size-3.5 fill-current" />
+          </Button>
+        )}
+        <Button type="submit" size="icon" className="size-9 rounded-full" aria-label="Send" title="Send (Enter)" disabled={!text.trim() || sending}>
+          <ArrowUp />
+        </Button>
+      </div>
+    </form>
+  )
+}

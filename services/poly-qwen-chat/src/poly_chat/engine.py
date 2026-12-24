@@ -20,7 +20,7 @@ from typing import Any, AsyncIterator, Callable, Optional
 import httpx
 
 from .config import Settings
-from .models import GB, ModelError, ModelFiles, Resolver, describe
+from .models import GB, ModelError, ModelFiles, Resolver, describe, parse_chosen
 from .winjob import end_with_this_process
 
 VRAM_QUERY = ["nvidia-smi", "--query-gpu=memory.free,memory.total", "--format=csv,noheader,nounits"]
@@ -36,6 +36,33 @@ class EngineError(Exception):
 
 class Busy(Exception):
     """A reply is being written."""
+
+
+class Hold:
+    """Keeps the engine from being unloaded, and once it has the model it wants, from switching to another. Call it to let go."""
+
+    def __init__(self, engine: "Engine"):
+        self.engine, self.held, self.using = engine, True, False
+        engine.active += 1
+        engine._idle.clear()
+
+    def use(self) -> None:
+        if self.held and not self.using:
+            self.using = True
+            self.engine._users += 1
+            self.engine._unused.clear()
+
+    def __call__(self, *_: Any) -> None:
+        engine = self.engine
+        if self.held:
+            self.held = False
+            engine.active -= 1
+            if not engine.active:
+                engine._idle.set()
+            if self.using:
+                engine._users -= 1
+                if not engine._users:
+                    engine._unused.set()
 
 
 def read_vram() -> Optional[dict[str, float]]:
@@ -92,8 +119,12 @@ class Engine:
         self.error = ""         # why the last start failed, or why the server stopped
         self.files: Optional[ModelFiles] = None
         self.props: dict[str, Any] = {}
+        self.model = settings.model  # the one that runs, or ran last
         self.active = 0
         self._idle = asyncio.Event()
+        self._users = 0         # holds that have the model they want
+        self._unused = asyncio.Event()
+        self._unused.set()
         self._lock = asyncio.Lock()  # held while starting or stopping
         self._process: Optional[asyncio.subprocess.Process] = None
         self._log: deque[str] = deque(maxlen=60)
@@ -132,7 +163,7 @@ class Engine:
 
     def status(self) -> dict[str, Any]:
         modalities = self.props.get("modalities") or {}
-        return {"engine": "mock" if self.settings.mock else "llama.cpp", "model": describe(self.settings),
+        return {"engine": "mock" if self.settings.mock else "llama.cpp", "model": describe(self.settings.model),
                 "state": self.state, "status": self.status_text(), "loaded": self.loaded, "busy": self.active > 0,
                 "error": self.error or None,
                 "context": self.context,
@@ -145,21 +176,9 @@ class Engine:
 
     # ------------------------------------------------------------------ in use or not
 
-    def hold(self) -> Callable[..., None]:
-        """Marks the engine as in use until the returned function is called, so that it isn't unloaded."""
-        self.active += 1
-        self._idle.clear()
-        held = True
-
-        def release(*_: Any) -> None:
-            nonlocal held
-            if held:
-                held = False
-                self.active -= 1
-                if not self.active:
-                    self._idle.set()
-
-        return release
+    def hold(self) -> Hold:
+        """Marks the engine as in use until the returned object is called, so that it isn't unloaded."""
+        return Hold(self)
 
     async def unload(self, wait: bool = False) -> list[str]:
         """Stops the server, which frees its memory. Never interrupts a reply."""
@@ -181,16 +200,30 @@ class Engine:
 
     # ------------------------------------------------------------------ starting and stopping
 
-    async def ensure(self) -> None:
-        """Starts the server if it isn't running, downloading the model first if needed."""
+    async def ensure(self, hold: Hold, model: Optional[str] = None) -> None:
+        """Starts the server if it isn't running, downloading the model first if needed.
+
+        ``model``: another one than the configured one, for this ``hold``. Replies by the one that runs are finished first;
+        requests that come later wait for their turn, also those for the model that runs now."""
+        if model:
+            try:
+                await asyncio.to_thread(parse_chosen, model, self.settings.models_dir)
+            except ModelError as e:
+                raise EngineError(str(e), 400) from e
+        wanted = model or self.settings.model
         async with self._lock:
-            if self.running:
+            if self.running and self.model != wanted:
+                await self._unused.wait()
+            if self.running and self.model == wanted:
+                hold.use()
                 return
-            await self._stop()  # tidies up after a crash
+            await self._stop()  # the other model, or what a crash left
+            self.model = wanted
             self.error, self.step, self.state = "", "", "preparing"
             try:
-                files = ModelFiles("mock", Path("mock")) if self.settings.mock else await self.resolver.prepare(self._report)
+                files = ModelFiles(describe(model) if model else "mock", Path("mock")) if self.settings.mock else await self.resolver.prepare(self._report, wanted)
                 await self._start(files)
+                hold.use()
             except (ModelError, EngineError, OSError) as e:
                 self.error = f"Could not start the model: {e}" if isinstance(e, OSError) else str(e)
                 raise EngineError(self.error, 503) from e
@@ -255,8 +288,8 @@ class Engine:
     def _explain_exit(self) -> str:
         log = "\n".join(self._log).lower()
         if any(s in log for s in ("out of memory", "failed to allocate", "unable to allocate")):
-            return ("The model ran out of memory. Free the GPU, or set a smaller quant in POLY_CHAT_MODEL "
-                    "or a smaller POLY_CHAT_CONTEXT.")
+            return ("The model ran out of memory. Free the GPU, or choose a smaller model or quant (CHAT_MODEL) "
+                    "or a smaller CHAT_CONTEXT.")
         code = self._process.returncode if self._process else None
         return f"The model server stopped (exit code {code}). The end of its log:\n" + "\n".join(list(self._log)[-8:])
 

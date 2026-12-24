@@ -13,7 +13,7 @@ from typing import Mapping, Optional
 
 import uvicorn
 
-from .app import create_app, create_embed_app, create_lease_app
+from .app import create_app, create_embed_app, create_inner_app
 from .hub import Hub
 from .preferences import Preferences
 from .services import load_services
@@ -102,7 +102,7 @@ async def serve(settings: Settings) -> None:
 
         cert, key = certificate(settings.tls_dir, settings.tls_names)
         configs += [uvicorn.Config(app, port=port, ssl_certfile=str(cert), ssl_keyfile=str(key), **common) for app, _, port in apps]
-    configs.append(uvicorn.Config(create_lease_app(hub, preferences), port=settings.lease_port, **common))
+    configs.append(uvicorn.Config(create_inner_app(hub, preferences), port=settings.lease_port, **common))
 
     servers = [Server(config) for config in configs]
 

@@ -2,7 +2,7 @@
 
 ``create_app``       the web UI, the gateway's own API and every service's API, as /api/<service>/...
 ``create_embed_app`` the web UI of a service that brings its own, passed through unchanged on a port of its own
-``create_lease_app`` for the services only: asking for a turn on the GPU
+``create_inner_app`` for the services only: each other's APIs, and asking for a turn on the GPU
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.applications import Starlette
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Route, WebSocketRoute
 
 from . import __version__
@@ -47,6 +48,19 @@ class Assets(StaticFiles):
         response = super().file_response(*args, **kwargs)
         response.headers["cache-control"] = "public, max-age=31536000, immutable"
         return response
+
+
+def _forward(hub: Hub, proxy: Proxy):
+    """Passes /api/<service>/... on to that service."""
+
+    async def forward(request: Request):
+        path = _raw_path(request.scope)
+        for service in hub.services.values():
+            if (own := service.to_internal(path)) is not None:
+                return await proxy.http(request, service, own)
+        raise HTTPException(404, "Not Found")
+
+    return forward
 
 
 def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[Preferences] = None,
@@ -111,15 +125,8 @@ def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[P
 
     # ------------------------------------------------------------------ the services' APIs
 
-    async def forward(request: Request):
-        path = _raw_path(request.scope)
-        for service in hub.services.values():
-            if (own := service.to_internal(path)) is not None:
-                return await proxy.http(request, service, own)
-        raise HTTPException(404, "Not Found")
-
     for prefix in ("/api", "/v1"):
-        app.add_api_route(prefix + "/{path:path}", forward, methods=METHODS, include_in_schema=False)
+        app.add_api_route(prefix + "/{path:path}", _forward(hub, proxy), methods=METHODS, include_in_schema=False)
 
     # ------------------------------------------------------------------ web UI
 
@@ -148,9 +155,17 @@ def create_embed_app(hub: Hub, service: Service, preferences: Optional[Preferenc
     return GuardMiddleware(Starlette(routes=[Route("/{path:path}", http, methods=METHODS), WebSocketRoute("/{path:path}", websocket)]), preferences)
 
 
-def create_lease_app(hub: Hub, preferences: Optional[Preferences] = None) -> Starlette:
-    """``GET /lease/<service>`` answers "granted" when the service has the GPU, which it keeps until it hangs up."""
+def create_inner_app(hub: Hub, preferences: Optional[Preferences] = None) -> Starlette:
+    """For the services themselves, without a password, because only they can reach it.
+
+    ``GET /lease/<service>`` answers "granted" when the service has the GPU, which it keeps until it hangs up.
+    ``/api/<service>/...``, ``/v1/...`` and ``/api/status`` are the same as outside: a service that uses the others' models
+    asks here, and each request gets its turn. What comes back isn't kept in the files of the service that made it."""
     preferences = preferences or Preferences()
+    forward = _forward(hub, Proxy(hub, preferences))
+
+    async def status(_: Request):
+        return JSONResponse(await hub.status())
 
     async def lease(request: Request):
         service = hub.services.get(request.path_params["service"])
@@ -186,4 +201,9 @@ def create_lease_app(hub: Hub, preferences: Optional[Preferences] = None) -> Sta
 
         return StreamingResponse(lines(), media_type="text/plain")
 
-    return Starlette(routes=[Route("/lease/{service}", lease)])
+    async def problem(_: Request, e: HTTPException):  # with the reason as JSON, as FastAPI does it
+        return JSONResponse({"detail": e.detail}, e.status_code)
+
+    return Starlette(exception_handlers={StarletteHTTPException: problem},
+                     routes=[Route("/lease/{service}", lease), Route("/api/status", status),
+                             *(Route(prefix + "/{path:path}", forward, methods=METHODS) for prefix in ("/api", "/v1"))])

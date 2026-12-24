@@ -51,6 +51,7 @@ def test_links_go_through_the_gateway():
         if base := service.get("environment", {}).get("API_BASE_URL"):
             assert MANIFESTS[name].to_internal(base + "/x") == "/api/x"
     assert COMPOSE["stable-diffusion"]["environment"]["GPU_LEASE_URL"] == "http://gateway:8090/lease/stable-diffusion"
+    assert COMPOSE["character"]["environment"]["GATEWAY_URL"] == "http://gateway:8090"
 
 
 def test_the_example_settings():
@@ -89,7 +90,10 @@ def test_init_makes_every_folder():
 def test_containers(name):
     service, text = COMPOSE[name], dockerfile(name)
     assert service["image"].startswith("ai-studio-") and service["restart"] == "unless-stopped"
-    assert service["deploy"]["resources"]["reservations"]["devices"][0]["driver"] == "nvidia"
+    if name == "gateway" or MANIFESTS[name].uses_gpu:
+        assert service["deploy"]["resources"]["reservations"]["devices"][0]["driver"] == "nvidia"
+    else:
+        assert "deploy" not in service
     assert service["depends_on"]["init"]["condition"] == "service_completed_successfully"
     assert "HEALTHCHECK" in text and "--uid 1000 app" in text and "\nUSER app\n" in text
     for sources in re.findall(r"^COPY (?!--from)(?:--\S+ )*(.+) \S+$", text, re.M):

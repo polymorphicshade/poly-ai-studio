@@ -11,7 +11,7 @@ from conftest import gguf, qwen
 from poly_chat import models
 from poly_chat.config import DEFAULT_MODEL, Settings
 from poly_chat.engine import build_command
-from poly_chat.models import HubRef, LocalRef, ModelError, ModelFiles, Resolver, parse_ref
+from poly_chat.models import HubRef, LocalRef, ModelError, ModelFiles, Resolver, on_disk, parse_chosen, parse_ref
 from poly_chat.replies import build_request
 
 # The file names of the real repos.
@@ -98,8 +98,36 @@ def test_references(text, expected):
 @pytest.mark.parametrize("text", ["nonsense", "./gone.gguf", "/models/gone", "C:\\models\\gone", "gone.gguf", "a/b/c",
                                   "https://example.com/a/b", "https://huggingface.co/datasets/a/b"])
 def test_bad_references(text):
-    with pytest.raises(ModelError, match="POLY_CHAT_MODEL"):
+    with pytest.raises(ModelError, match="does not exist|is not a|can be downloaded"):
         parse_ref(text)
+
+
+def test_a_model_that_a_request_names(tmp_path):
+    (tmp_path / "models").mkdir()
+    for place in ("models/mine.gguf", "secret.gguf"):
+        qwen(tmp_path / place)
+    assert parse_chosen("mine.gguf", tmp_path / "models") == LocalRef(tmp_path / "models/mine.gguf")
+    assert parse_chosen("a/b:Q4_K_M", tmp_path / "models") == HubRef("a/b", quant="Q4_K_M")
+    for outside in ("../secret.gguf", str(tmp_path / "secret.gguf")):
+        with pytest.raises(ModelError, match="CHAT_MODELS_DIR"):
+            parse_chosen(outside, tmp_path / "models")
+
+
+def test_models_on_disk(settings, tmp_path):
+    assert on_disk(settings) == []
+    own, hub = settings.models_dir, settings.cache_dir / "hub"
+    for file in ("mine.gguf", "mmproj-mine.gguf", "big/big-Q4_K_M-00001-of-00002.gguf", "big/big-Q4_K_M-00002-of-00002.gguf"):
+        qwen(own / file)
+    (own / "raw").mkdir()
+    (own / "raw/model.safetensors").write_bytes(b"x")
+    for file in ("a--b-GGUF/x y-Q4_K_M.gguf", "a--b-GGUF/half-00001-of-00002.gguf", "a--b-GGUF/revision-v2/old.gguf", "a--b-GGUF/new.gguf.part"):
+        qwen(hub / file)
+    rows = on_disk(settings)
+    assert [(r["model"], r["name"], r["own"]) for r in rows] == [
+        ("big/big-Q4_K_M-00001-of-00002.gguf", "big-Q4_K_M", True), ("mine.gguf", "mine", True), ("raw", "raw", True),
+        ("https://huggingface.co/a/b-GGUF/blob/main/x%20y-Q4_K_M.gguf", "x y-Q4_K_M", False)]
+    assert parse_chosen(rows[-1]["model"], own) == HubRef("a/b-GGUF", path="x y-Q4_K_M.gguf")
+    assert all(parse_chosen(r["model"], own).path.exists() for r in rows[:3])
 
 
 def test_local_references(tmp_path):

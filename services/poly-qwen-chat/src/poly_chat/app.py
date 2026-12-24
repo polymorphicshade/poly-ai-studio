@@ -22,6 +22,7 @@ from . import __version__, claude_api, export
 from .config import Settings
 from .documents import DocumentError, read_document
 from .engine import Busy, Engine, EngineError, read_vram
+from .models import describe, on_disk
 from .replies import Options, Replies, Reply
 from .store import UNTITLED, Store, title_from
 from .tools import ToolError, Tools, clean_search_url, find as find_on_web, search
@@ -95,6 +96,9 @@ class ChatCompletion(BaseModel):
     top_p: float | None = None
     top_k: int | None = None
     presence_penalty: float | None = None
+    use_model: str | None = Field(None, max_length=500, description="Answer with this model instead of the configured one: anything that `CHAT_MODEL` can "
+                                  "be, or a `model` from `GET /api/models`. Loading it takes a while. The usual `model` field is ignored, because many "
+                                  "programs put a name of their own there")
 
 
 class Message(BaseModel):
@@ -157,7 +161,7 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
     async def load() -> None:
         release = engine.hold()
         try:
-            await engine.ensure()
+            await engine.ensure(release)
         finally:
             release()
 
@@ -214,6 +218,11 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
     @app.get("/api/health", tags=["model"], summary="Whether the server is up, and what the model is doing")
     async def health():
         return {"ok": True, "version": __version__, **engine.status()}
+
+    @app.get("/api/models", tags=["model"], summary="The models that are on the disk")
+    async def list_models():
+        """``model`` is what to put in ``use_model`` of `/v1/chat/completions`. ``own``: from your own folder, not downloaded."""
+        return {"default": describe(settings.model), "models": await asyncio.to_thread(on_disk, settings)}
 
     @app.post("/api/load", tags=["model"], summary="Load the model now instead of with the next message",
               description="Downloads it first if needed. Answers when the model is ready.")
@@ -487,8 +496,8 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
     async def completions(body: ChatCompletion):
         release = engine.hold()
         try:
-            await engine.ensure()
-            request = engine.request(body.model_dump(exclude_unset=True))
+            await engine.ensure(release, body.use_model)
+            request = engine.request(body.model_dump(exclude_unset=True, exclude={"use_model"}))
             response = await request.__aenter__()
         except EngineError as e:
             release()
@@ -527,7 +536,7 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
 
         async def run() -> AsyncIterator[dict[str, Any]]:
             """The events if the answer is streamed, or else all of it at once."""
-            await engine.ensure()
+            await engine.ensure(release)
             request = await asyncio.to_thread(claude_api.to_llama, body.model_dump(exclude_unset=True), engine.efforts, engine.context * 7 // 10)
             if count:
                 async with engine.request(request, "/v1/messages/count_tokens") as response:
