@@ -109,7 +109,7 @@ SETTINGS = {
     "startup_preset_name": (str, None, None, "The preset of that type a new workspace starts with"),
     "override_system_prompt": (bool, None, None, "Use system_prompt_template for the text encoder instead of the built-in one"),
     "system_prompt_template": (str, None, None, "The text encoder's template: JSON with 'template' and 'crop_start'"),
-    "enhancer_prompt_template": (str, None, None, "What /enhance asks its model; {text_to_enhance} is replaced by the prompt"),
+    "enhancer_prompt_template": (str, None, None, "What /enhance asks its model; {text_to_enhance} is replaced by the prompt, which otherwise goes at the end"),
 }
 
 INTERPOLATION = {"none": "No Interpolation", "2x": "2x Frames", "4x": "4x Frames"}

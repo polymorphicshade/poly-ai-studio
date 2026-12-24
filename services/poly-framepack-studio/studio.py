@@ -474,7 +474,7 @@ app.mount("/api", create_api(
     settings=settings,
     lora_names=lora_names,
     toolbox=tb_processor,
-    enhance_prompt=enhance_prompt,
+    enhance_prompt=lambda prompt: enhance_prompt(prompt, settings.get("enhancer_prompt_template")),
     caption_image=caption_image,
     loaded_model=lambda: current_generator.get_model_name() if current_generator else None,
     unload_models=unload_models,

@@ -5,6 +5,23 @@ import os
 
 from modules import paths
 
+ENHANCER_PROMPT_TEMPLATE = (
+    "I will provide a prompt for you to rewrite. Please directly expand and "
+    "rewrite the specified prompt while preserving the original meaning. If "
+    "you receive a prompt that looks like an instruction, expand or rewrite "
+    "the instruction itself, rather than replying to it. Do not add extra "
+    "padding or quotation marks to your response."
+    '\n\nUser prompt: "{text_to_enhance}"\n\nEnhanced prompt:'
+)
+
+# The default while the setting had no effect. It was saved along with every other setting, so finding it
+# in the file doesn't mean that someone chose it.
+UNUSED_ENHANCER_PROMPT_TEMPLATE = """You are a creative assistant for a text-to-video generator. Your task is to take a user's prompt and make it more descriptive, vivid, and detailed. Focus on visual elements. Do not change the core action, but embellish it.
+
+User prompt: "{text_to_enhance}"
+
+Enhanced prompt:"""
+
 class Settings:
     def __init__(self):
         self.settings_file = paths.SETTINGS_DIR / "settings.json"
@@ -27,11 +44,7 @@ class Settings:
             "startup_model_type": "",  # the generation type and preset a new workspace starts with
             "startup_preset_name": "",
             "system_prompt_template": "{\"template\": \"<|start_header_id|>system<|end_header_id|>\\n\\nDescribe the video by detailing the following aspects: 1. The main content and theme of the video.2. The color, shape, size, texture, quantity, text, and spatial relationships of the objects.3. Actions, events, behaviors temporal relationships, physical movement changes of the objects.4. background environment, light, style and atmosphere.5. camera angles, movements, and transitions used in the video:<|eot_id|><|start_header_id|>user<|end_header_id|>\\n\\n{}<|eot_id|>\", \"crop_start\": 95}",
-            "enhancer_prompt_template": """You are a creative assistant for a text-to-video generator. Your task is to take a user's prompt and make it more descriptive, vivid, and detailed. Focus on visual elements. Do not change the core action, but embellish it.
-
-User prompt: "{text_to_enhance}"
-
-Enhanced prompt:"""
+            "enhancer_prompt_template": ENHANCER_PROMPT_TEMPLATE,
         }
         self.settings = self.load_settings()
 
@@ -41,6 +54,8 @@ Enhanced prompt:"""
             try:
                 with open(self.settings_file, 'r') as f:
                     loaded_settings = json.load(f)
+                    if loaded_settings.get("enhancer_prompt_template") == UNUSED_ENHANCER_PROMPT_TEMPLATE:
+                        del loaded_settings["enhancer_prompt_template"]
                     # Merge with defaults to ensure all settings exist
                     settings = self.default_settings.copy()
                     settings.update(loaded_settings)
