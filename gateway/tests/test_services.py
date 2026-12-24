@@ -39,6 +39,9 @@ def test_routes(public, service, internal):
     ("qwen-image", "POST", "/api/generate", True),
     ("framepack", "POST", "/api/join", False),
     ("framepack", "POST", "/api/upscale", True),
+    ("framepack", "POST", "/api/frames/clip_1/video", False),
+    ("framepack", "POST", "/api/queue/resume", True),
+    ("framepack", "POST", "/api/plot", True),
     ("stable-diffusion", "POST", "/sdapi/v1/txt2img", True),
     ("stable-diffusion", "POST", "/sdapi/v1/interrupt", False),
     ("stable-diffusion", "POST", "/run/predict", False),  # the web UI's: it asks for a lease itself

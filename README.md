@@ -9,7 +9,7 @@ One web UI and one REST API for text, audio, image and video models on your own 
 | Audio | [Qwen TTS](services/poly-qwen-tts/README.md) | Voices from a description, emotion control, cloning across languages |
 | Image | [Qwen Image](services/poly-qwen-image/README.md) | Generation, editing, ControlNet, combining images, cutouts, upscaling |
 | Image | [Stable Diffusion](services/poly-stable-diffusion-webui/README.md) | The Stable Diffusion WebUI, with ControlNet and other extensions |
-| Video | [Framepack](services/poly-framepack-studio/README.md) | Image to video, keyframe sequences, extending and post-processing videos |
+| Video | [Framepack](services/poly-framepack-studio/README.md) | Image to video, keyframe sequences, extending, comparing settings side by side, and post-processing videos |
 
 The tools share the GPU by themselves. When a request needs another tool's model, it waits until the running work is done, the other tools' models are unloaded, and then it starts. **Unload models** at the top right frees the GPU for other programs.
 

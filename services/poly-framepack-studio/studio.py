@@ -235,7 +235,7 @@ print(f"Found LoRAs: {lora_names}")
 
 
 # Create job queue
-job_queue = VideoJobQueue()
+job_queue = VideoJobQueue(settings=settings)
 
 
 
@@ -307,8 +307,9 @@ def add_generation_job(
         sequence_prompts=None,  # Sequence: one prompt per segment; blank ones use prompt_text
         sequence_seconds=None,  # Sequence: one length per segment; missing ones use total_second_length
         chain_segments=True,  # Sequence: start each segment from the last frame of the one before
+        only_params=False,
     ):
-    """Queue a generation job and return its ID."""
+    """Queue a generation job and return its ID, or with ``only_params`` return its parameters."""
 
     sequence_params = {}
     if model_type == "Sequence":
@@ -371,8 +372,8 @@ def add_generation_job(
         try:
             shutil.copy2(input_image, input_image_path)
             print(f"Copied input image to {input_image_path}")
-            # For Video model, we'll use the path
-            if model_type == "Video":
+            # The video models read it when it is their turn, by when the upload may have been cleaned up
+            if model_type in ("Video", "Video F1"):
                 input_image = input_image_path
         except Exception as e:
             print(f"Error copying input image: {e}")
@@ -441,13 +442,10 @@ def add_generation_job(
         lora_values_list = list(lora_values)
         job_params['lora_values'] = lora_values_list
     
+    if only_params:
+        return job_params
     # Add job to queue
     job_id = job_queue.add_job(job_params)
-    
-    # Set the generation_type attribute on the job object directly
-    job = job_queue.get_job(job_id)
-    if job:
-        job.generation_type = model_type  # Set generation_type to model_type for display in queue
     print(f"Added job {job_id} to queue")
     return job_id
 
@@ -466,6 +464,8 @@ from modules.api import create_api
 from modules.llm_captioner import caption_image
 from modules.llm_enhancer import enhance_prompt
 from modules.toolbox_app import tb_processor
+
+tb_processor.settings = settings  # one copy, so that changes over the API count for it as well
 
 app = FastAPI(openapi_url=None)
 app.mount("/api", create_api(

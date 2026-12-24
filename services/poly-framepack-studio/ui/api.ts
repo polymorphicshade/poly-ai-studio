@@ -4,10 +4,12 @@ import { getJson } from "@/lib/api"
 export const API = "/api/framepack"
 
 export type Limits = { default: number; min: number; max: number; description?: string }
+export type AxisKind = "choice" | "text" | "number"
 export type Options = {
   latent_types: string[]
   caches: string[]
   sequence: { min_images: number; max_images: number }
+  plot: { axes: Record<string, { label: string; kind: AxisKind; example: string | string[] }>; max_videos: number }
   options: Record<string, Limits>
   postprocess: {
     upscale_models: Record<string, { scale: number; description: string }>
@@ -20,7 +22,8 @@ export type Options = {
   }
 }
 export type Presets = Record<string, string[]>
-export type Setting = { value: number | boolean | string; min: number | null; max: number | null; description: string }
+export type Operation = { op: string } & Record<string, unknown>
+export type Setting = { value: number | boolean | string; default: number | boolean | string | null; min: number | null; max: number | null; choices: string[] | null; description: string }
 export type Job = {
   id: string
   kind: string
@@ -38,16 +41,53 @@ export type Job = {
   videos: { url: string; final?: boolean; format?: string }[]
   files?: { metadata?: string; image?: string }
   preview?: string | null
+  children?: string[] // of a plot: the addresses of its videos
+  parent?: string | null // the plot it is a part of, and its place in it
+  cell?: string | null
+  info?: { temporary?: boolean; failed?: string[]; frames?: string; count?: number }
+  log?: string[]
 }
-export type LastState = { generation_type: string | null; settings: Record<string, unknown>; files: Record<string, string | null> }
+/** How a video was made. */
+export type State = { generation_type: string | null; settings: Record<string, unknown> }
+export type LastState = State & { files: Record<string, string | null> }
+export type Output = {
+  id: string
+  name: string
+  kind: string
+  created: number
+  size: number
+  format: string
+  prompt: string | null
+  seed: number | null
+  model_type: string | null
+  url: string
+  thumbnail: string
+  last_frame: string
+  info: string | null
+}
 
-/** A video to work on: one of yours, or the result of a job, which stays on the server. */
-export type Video = { file: File } | { job: string; url: string; name: string }
+/** A video on the server: the result of a job, or an earlier one. The API takes its ID as a source. */
+export type ServerVideo = { job: string; url: string; name: string; lastFrame: string; seed?: number | null; settings?: () => Promise<State> }
+/** A video to work on. */
+export type Video = { file: File } | ServerVideo
 
-export type Data = { options: Options; loras: { folder: string; loras: string[] }; presets: Presets; reload: () => Promise<void> }
+export type Data = {
+  options: Options
+  loras: { folder: string; loras: string[] }
+  presets: Presets
+  settings: Record<string, Setting>
+  workflows: Record<string, Operation[]>
+  reload: () => Promise<void>
+}
 export async function load(): Promise<Omit<Data, "reload">> {
-  const [options, loras, presets] = await Promise.all([getJson<Options>(`${API}/options`), getJson<Data["loras"]>(`${API}/loras`), getJson<Presets>(`${API}/presets`)])
-  return { options, loras, presets }
+  const [options, loras, presets, settings, workflows] = await Promise.all([
+    getJson<Options>(`${API}/options`),
+    getJson<Data["loras"]>(`${API}/loras`),
+    getJson<Presets>(`${API}/presets`),
+    getJson<Data["settings"]>(`${API}/settings`),
+    getJson<Data["workflows"]>(`${API}/workflows`),
+  ])
+  return { options, loras, presets, settings, workflows }
 }
 
 export const DataContext = createContext<Data | null>(null)
@@ -58,3 +98,5 @@ export function useData(): Data {
 }
 
 export const isOver = (job: Job) => job.status === "done" || job.status === "error" || job.status === "cancelled"
+/** Post-processing jobs aren't in the queue of the generations. */
+export const isGeneration = (job: Job) => !job.id.startsWith("pp-")

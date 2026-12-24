@@ -22,8 +22,8 @@ def unload_models(studio, wait: bool = False, also_busy: Callable[[], bool] = la
     report work that isn't in the studio's queue.
     """
     def has_jobs() -> bool:
-        # A grid is only a container: its children are the jobs that run.
-        return also_busy() or any(queue_status(job) not in TERMINAL and queue_kind(job) != "grid"
+        # A plot is only a container: its children are the jobs that run.
+        return also_busy() or any(queue_status(job) not in TERMINAL and queue_kind(job) != "plot"
                                   for job in studio.job_queue.get_all_jobs())
 
     while True:

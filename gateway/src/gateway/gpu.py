@@ -8,7 +8,7 @@ from collections import Counter
 from contextlib import asynccontextmanager
 from typing import Any, Awaitable, Callable, Optional
 
-QUERY = ["nvidia-smi", "--query-gpu=index,name,memory.used,memory.total,utilization.gpu", "--format=csv,noheader,nounits"]
+QUERY = ["nvidia-smi", "--query-gpu=index,name,memory.used,memory.total,utilization.gpu,temperature.gpu", "--format=csv,noheader,nounits"]
 
 
 def _number(text: str) -> Optional[float]:
@@ -26,13 +26,24 @@ def read_gpus() -> list[dict[str, Any]]:
         return []
     gpus = []
     for line in out.strip().splitlines():
-        index, name, used, total, load = (part.strip() for part in line.split(","))
+        index, name, used, total, load, heat = (part.strip() for part in line.split(","))
         used, total = _number(used), _number(total)
         if used is None or not total:
             continue
         gpus.append({"index": int(index), "name": name, "used_gb": round(used / 1024, 2),
-                     "total_gb": round(total / 1024, 2), "load_percent": _number(load)})
+                     "total_gb": round(total / 1024, 2), "load_percent": _number(load), "temperature_c": _number(heat)})
     return gpus
+
+
+def read_ram(file: str = "/proc/meminfo") -> Optional[dict[str, float]]:
+    """The computer's memory in GB. None where there is no such file (Windows)."""
+    try:
+        with open(file, encoding="ascii") as f:
+            sizes = {key: int(rest.split()[0]) for key, _, rest in (line.partition(":") for line in f)}
+        total, free = sizes["MemTotal"], sizes["MemAvailable"]
+    except (OSError, KeyError, ValueError, IndexError):
+        return None
+    return {"used_gb": round((total - free) / 1024**2, 1), "total_gb": round(total / 1024**2, 1)}
 
 
 class GpuGate:

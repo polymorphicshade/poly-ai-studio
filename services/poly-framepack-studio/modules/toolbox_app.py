@@ -23,4 +23,7 @@ _ffmpeg = "ffmpeg.exe" if sys.platform == "win32" else "ffmpeg"
 if not os.path.exists(paths.FFMPEG_BIN_DIR / _ffmpeg) and not shutil.which(_ffmpeg):
     setup_ffmpeg()
 
-tb_processor = VideoProcessor(MessageManager(), Settings())
+settings = Settings()
+tb_processor = VideoProcessor(MessageManager(), settings)
+# Where single operations put their results: with the saved videos, or with the temporary files.
+tb_processor.set_autosave_mode(settings.get("toolbox_autosave_enabled"), silent=True)

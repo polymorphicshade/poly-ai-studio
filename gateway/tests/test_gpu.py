@@ -97,8 +97,8 @@ def test_read_gpus(monkeypatch):
     def fake(out):
         monkeypatch.setattr(subprocess, "run", lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=out))
 
-    fake("0, NVIDIA GeForce RTX 3090, 6144, 24576, 12\n1, Odd, [N/A], [N/A], [N/A]\n")
-    assert gpu.read_gpus() == [{"index": 0, "name": "NVIDIA GeForce RTX 3090", "used_gb": 6.0, "total_gb": 24.0, "load_percent": 12.0}]
+    fake("0, NVIDIA GeForce RTX 3090, 6144, 24576, 12, 41\n1, Odd, [N/A], [N/A], [N/A], [N/A]\n")
+    assert gpu.read_gpus() == [{"index": 0, "name": "NVIDIA GeForce RTX 3090", "used_gb": 6.0, "total_gb": 24.0, "load_percent": 12.0, "temperature_c": 41.0}]
 
     def missing(*a, **k):
         raise FileNotFoundError
@@ -167,3 +167,11 @@ def test_the_webui_works_without_a_gateway(monkeypatch):
     lease, printed = load_webui_lease(monkeypatch, "")
     with lease.hold():
         assert not printed
+
+
+def test_read_ram(tmp_path):
+    file = tmp_path / "meminfo"
+    file.write_text("MemTotal:       67108864 kB\nMemFree:         1000000 kB\nMemAvailable:   50331648 kB\nHugePages_Total:       0\n")
+    assert gpu.read_ram(str(file)) == {"used_gb": 16.0, "total_gb": 64.0}
+    file.write_text("nothing useful\n")
+    assert gpu.read_ram(str(file)) is None and gpu.read_ram(str(tmp_path / "missing")) is None

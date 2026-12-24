@@ -51,7 +51,7 @@ def queue_status(job) -> str:
 
 def queue_kind(job) -> str:
     if getattr(job.job_type, "value", None) == "grid":
-        return "grid"
+        return "plot"
     model_type = job.params.get("model_type")
     if model_type == "Sequence":
         return "sequence"
@@ -76,6 +76,23 @@ def queue_progress(job) -> tuple[int, int, str]:
     return step, total, desc or " · ".join(texts)
 
 
+def plot_progress(job, children) -> tuple[int, int, str]:
+    """How far a plot is: the finished videos and the steps of the running one, out of 100 each."""
+    done = sum(queue_status(c) in TERMINAL for c in children)
+    part = 0
+    for child in children:
+        if queue_status(child) == "running":
+            step, total, _ = queue_progress(child)
+            part = int(100 * step / total) if total else 0
+    text = f"{done} of {len(children)} videos" if done < len(children) else "Putting the videos together"
+    return done * 100 + part, len(children) * 100, text
+
+
+def cell_label(cell, plot) -> str:
+    """"Steps: 15 · Seed: 3" for a video in a plot."""
+    return " · ".join(f"{axis['label']}: {axis['values'][i]}" for axis, i in zip(plot, cell))
+
+
 def queue_files(job, settings) -> dict[str, str]:
     """Side outputs on disk: the metadata JSON and the start image."""
     oid = output_id(job)
@@ -91,7 +108,8 @@ def queue_files(job, settings) -> dict[str, str]:
 def describe_queue_job(job, job_queue, settings, base: str = API_BASE_URL) -> dict:
     root = f"{base}/jobs/{job.id}"
     status = queue_status(job)
-    step, total, message = queue_progress(job)
+    children = job_queue.children(job)
+    step, total, message = plot_progress(job, children) if children else queue_progress(job)
     if status == "done":
         message = "Done"
     elif status == "cancelled":
@@ -116,6 +134,8 @@ def describe_queue_job(job, job_queue, settings, base: str = API_BASE_URL) -> di
         "finished": job.completed_at,
         "seed": p.get("seed"),
         "prompt": p.get("prompt_text"),
+        "parent": job.parent_job_id,
+        "cell": cell_label(p["plot_cell"], p["plot"]) if p.get("plot_cell") else None,
         "queue_position": (job_queue.get_queue_position(job.id) or 0) if status == "queued" else 0,
         "params": {k: v for k, v in p.items() if isinstance(v, (str, int, float, bool, type(None)))},
         # While a job runs this is the video so far (FramePack writes a longer one after each section).
@@ -169,6 +189,29 @@ class Progress:
             self._check()
             yield item
             self.job.step = i
+
+
+class PartOf:
+    """The progress of one of several videos, as a part of the whole job's."""
+
+    def __init__(self, progress: Progress, index: int, count: int):
+        self.progress, self.index, self.count = progress, index, count
+
+    def __call__(self, value=None, desc=None, **_):
+        if desc:
+            desc = f"Video {self.index + 1} of {self.count}: {desc}"
+        self.progress((self.index + value) / self.count if isinstance(value, (int, float)) else None, desc=desc)
+
+    def tqdm(self, iterable: Iterable, desc=None, total=None, **_):
+        if total is None:
+            try:
+                total = len(iterable)
+            except TypeError:
+                total = 0
+        self(0, desc)
+        for i, item in enumerate(iterable, 1):
+            yield item
+            self(i / total if total else None, None)
 
 
 @dataclass
@@ -259,6 +302,15 @@ class ToolWorker:
             self.cancel(job.id)
         return len(queued)
 
+    def remove(self, job_id: str) -> bool:
+        """Take a finished job out of the list. Its files stay."""
+        with self._lock:
+            job = self.jobs.get(job_id)
+            return bool(job and job.status in TERMINAL and self.jobs.pop(job_id, None))
+
+    def clear_finished(self) -> int:
+        return sum(self.remove(job.id) for job in self.list())
+
     def queue_position(self, job: ToolJob) -> int:
         queued = sorted((j for j in self.jobs.values() if j.status == "queued"), key=lambda j: j.created)
         return queued.index(job) + 1 if job in queued else 0
@@ -293,7 +345,7 @@ class ToolWorker:
                 result = job.run(Progress(job))
                 if job.cancel_requested:
                     raise Cancelled()
-                if not result or not result.videos:
+                if not result or not (result.videos or result.info):
                     raise RuntimeError(errors[0] if errors else "Post-processing produced no output (see the job log)")
                 job.videos, job.info = list(result.videos), dict(result.info)
                 job.message = "Done"

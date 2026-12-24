@@ -113,6 +113,51 @@ class FakeToolbox:
     def tb_analyze_video_input(self, video_path):
         return f"File: {Path(video_path).name}"
 
+    # What the frames pages use, with text files for pictures' sake
+
+    @property
+    def temp_dir(self):
+        return self.out_dir / "temp"
+
+    @property
+    def extracted_frames_target_path(self):
+        return self.out_dir / "frames"
+
+    def set_autosave_mode(self, enabled, silent=False):
+        self.autosave = enabled
+
+    def tb_clear_temporary_files(self):
+        shutil.rmtree(self.temp_dir, ignore_errors=True)
+        return "Cleaned"
+
+    def tb_copy_video_to_permanent_storage(self, video):
+        return shutil.copy(video, self.out_dir / f"kept_{Path(video).name}")
+
+    def tb_extract_frames(self, video_path, every, progress=None):
+        folder = self.extracted_frames_target_path / f"{Path(video_path).stem}_{every}"
+        folder.mkdir(parents=True)
+        for i in range(0, 12, every):
+            (folder / f"frame_{i}.png").write_bytes(png(color=(i * 20, 0, 0)))
+        return str(folder)
+
+    def tb_get_extracted_frame_folders(self):
+        return sorted(d.name for d in self.extracted_frames_target_path.glob("*"))
+
+    def tb_get_frames_from_folder(self, name):
+        return sorted(map(str, (self.extracted_frames_target_path / name).glob("*.png")), key=lambda p: (len(p), p))
+
+    def tb_delete_extracted_frames_folder(self, name):
+        shutil.rmtree(self.extracted_frames_target_path / name)
+        return True
+
+    def tb_delete_single_frame(self, path):
+        os.remove(path)
+
+    def tb_reassemble_frames_to_video(self, folder, fps, name=None, progress=None):
+        out = self.out_dir / f"{name or 'reassembled'}_{fps}.mp4"
+        out.write_bytes(b"".join(p.read_bytes() for p in Path(folder).glob("*.png")))
+        return str(out)
+
 
 @pytest.fixture()
 def env(tmp_path, monkeypatch):
@@ -120,16 +165,18 @@ def env(tmp_path, monkeypatch):
     settings = Settings()
     settings.settings.update(output_dir=str(tmp_path / "outputs"), metadata_dir=str(tmp_path / "outputs"),
                              temp_dir=str(tmp_path / "temp"))
-    job_queue = VideoJobQueue()
+    settings.settings.update(input_files_dir=str(tmp_path / "input_files"), lora_dir=str(tmp_path / "loras"))
+    job_queue = VideoJobQueue(tmp_path, settings)
     job_queue.set_worker_function(fake_worker)
     submitted = []
 
-    def submit_generation(**kw):
+    def submit_generation(only_params=False, **kw):
         submitted.append(kw)
-        return job_queue.add_job({
+        params = {
             "model_type": kw["model_type"], "input_image": kw["input_image"], "prompt_text": kw["prompt_text"],
-            "seed": kw["seed"], "output_dir": settings.get("output_dir"),
-        })
+            "seed": kw["seed"], "steps": kw["steps"], "output_dir": settings.get("output_dir"),
+        }
+        return params if only_params else job_queue.add_job(params)
 
     (tmp_path / "pp").mkdir()
     toolbox = FakeToolbox(tmp_path / "pp")
@@ -137,7 +184,7 @@ def env(tmp_path, monkeypatch):
                      enhance_prompt=lambda p: p + ", cinematic lighting", caption_image=lambda img: f"a {img.shape[1]}x{img.shape[0]} image")
     app = FastAPI()
     app.mount("/api", api)
-    return types.SimpleNamespace(client=TestClient(app), submitted=submitted, toolbox=toolbox, queue=job_queue)
+    return types.SimpleNamespace(client=TestClient(app), submitted=submitted, toolbox=toolbox, queue=job_queue, settings=settings)
 
 
 def finished(env, body):

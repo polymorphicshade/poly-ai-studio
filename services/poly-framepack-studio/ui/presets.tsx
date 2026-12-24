@@ -1,54 +1,29 @@
-import { FolderOpen, Save, Trash2 } from "lucide-react"
-import { useState } from "react"
+import { FileUp } from "lucide-react"
+import { useRef } from "react"
 import { toast } from "sonner"
-import { ask, confirm } from "@/components/dialogs"
-import { Field, Picker } from "@/components/fields"
 import { Button } from "@/components/ui/button"
-import { attempt, getJson, request, send } from "@/lib/api"
-import { API, useData } from "./api"
+import { attempt, form, getJson, send } from "@/lib/api"
+import { API, type State, useData } from "./api"
+import { SavedBar } from "./saved"
 
-/** Settings kept on the server, for one type of video. */
-export function PresetBar({ type, make, onLoad }: { type: string; make: () => Record<string, unknown>; onLoad: (options: Record<string, unknown>) => void }) {
-  const { presets, reload } = useData()
-  const [picked, setPicked] = useState("")
-  const names = presets[type] ?? []
-  const name = names.includes(picked) ? picked : ""
-  const path = (preset: string) => `${API}/presets/${encodeURIComponent(type)}/${encodeURIComponent(preset)}`
-
-  const save = async () => {
-    const chosen = await ask({ title: `Save a preset for "${type}"`, description: "Keeps the prompt and all settings. A preset with the same name is replaced.", value: name, placeholder: "Name", action: "Save" })
-    if (!chosen) return
-    if (names.includes(chosen) && !(await confirm({ title: `Replace the preset "${chosen}"?`, action: "Replace" }))) return
-    await attempt(async () => {
-      await send("PUT", path(chosen), make())
-      await reload()
-      setPicked(chosen)
-      toast.success(`Saved "${chosen}"`)
-    })
-  }
-  const remove = async () => {
-    if (!(await confirm({ title: `Delete the preset "${name}"?`, action: "Delete", destructive: true }))) return
-    await attempt(async () => {
-      await request(path(name), { method: "DELETE" })
-      await reload()
-    })
-  }
+/** Settings kept on the server for one type of video, and those in the file next to a video. */
+export function PresetBar({ type, make, onLoad, onState }: { type: string; make: () => Record<string, unknown>; onLoad: (options: Record<string, unknown>) => void; onState: (state: State) => void }) {
+  const { presets } = useData()
+  const input = useRef<HTMLInputElement>(null)
+  const path = `${API}/presets/${encodeURIComponent(type)}`
   return (
-    <Field label={`Presets for ${type}`}>
-      <div className="flex gap-1.5">
-        <Picker value={name} onChange={setPicked} disabled={!names.length} options={[{ value: "", label: names.length ? `${names.length} saved` : "None yet" }, ...names.map((n) => ({ value: n, label: n }))]} />
-        <Button type="button" variant="outline" disabled={!name} title="Replaces the prompt and the settings" onClick={() => attempt(async () => onLoad(await getJson(path(name))))}>
-          <FolderOpen /> Load
-        </Button>
-        <Button type="button" variant="outline" onClick={save}>
-          <Save /> Save
-        </Button>
-        {name && (
-          <Button type="button" variant="ghost" size="icon" aria-label="Delete the preset" onClick={remove}>
-            <Trash2 />
-          </Button>
-        )}
-      </div>
-    </Field>
+    <SavedBar label={`Presets for ${type}`} what={`the prompt and all settings for "${type}"`} names={presets[type] ?? []} path={path} make={make} onLoad={async (name) => onLoad(await getJson(`${path}/${encodeURIComponent(name)}`))}>
+      <Button type="button" variant="link" size="sm" className="h-auto justify-self-start p-0 text-xs" title="The JSON file or the start picture (PNG) that is saved next to a video" onClick={() => input.current?.click()}>
+        <FileUp /> Load the settings from a video's file
+      </Button>
+      <input ref={input} type="file" hidden aria-label="File with settings" accept=".json,.png" onChange={(e) => {
+        const file = e.target.files?.[0]
+        e.target.value = ""
+        if (file) attempt(async () => {
+          onState(await send<State>("POST", `${API}/metadata`, form({ file })))
+          toast.success(`These are the settings from ${file.name}`)
+        })
+      }} />
+    </SavedBar>
   )
 }

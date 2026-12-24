@@ -1,3 +1,5 @@
+import type { Operation, Options, State } from "./api"
+
 /** What can be set for a video, in the names of the API. null: the default. */
 export const NUMBERS = [
   "seconds", "width", "height", "steps", "cfg", "distilled_cfg", "cfg_rescale", "latent_window_size", "blend_sections",
@@ -5,8 +7,13 @@ export const NUMBERS = [
 ] as const
 export type Num = (typeof NUMBERS)[number]
 
+export type Mode = "generate" | "extend" | "sequence" | "batch" | "plot" | "process" | "join" | "frames"
+/** An axis of a plot. A choice or a text is a line of ``values``; numbers are "15, 20" or "15-30 [3]". */
+export type Axis = { axis: string; values: string }
+export type Step = { key: string } & Operation
+
 export const DEFAULTS = {
-  mode: "generate" as "generate" | "extend" | "sequence" | "batch" | "process" | "join",
+  mode: "generate" as Mode,
   model: "original",
   prompt: "",
   negative_prompt: "",
@@ -17,9 +24,11 @@ export const DEFAULTS = {
   count: 1 as number | null,
   random_seeds: false,
   combine_with_source: true,
-  save_metadata: true,
   chain: true,
   segments: [] as { prompt: string; seconds: number | null }[], // of a sequence, between its images
+  axes: [{ axis: "steps", values: "15-30 [3]" }] as Axis[],
+  steps: null as Step[] | null, // of the processing; null: not chosen yet
+  every: 1 as number | null, // frame to take out of a video
 }
 export type Settings = typeof DEFAULTS
 
@@ -28,10 +37,10 @@ export function generationType({ mode, model }: Pick<Settings, "mode" | "model">
   if (mode === "sequence") return "Sequence"
   const f1 = model === "f1"
   if (mode === "extend") return f1 ? "Video F1" : hasEndFrame ? "Video with Endframe" : "Video"
-  return f1 ? "F1" : hasEndFrame && mode === "generate" ? "Original with Endframe" : "Original"
+  return f1 ? "F1" : hasEndFrame && mode !== "batch" ? "Original with Endframe" : "Original"
 }
 
-/** The other way around, for restoring what was made last. */
+/** The other way around, for going back to how a video was made. */
 export function choicesOf(type: string | null): Partial<Settings> {
   const model = type?.includes("F1") ? "f1" : "original"
   return { model, mode: type === "Sequence" ? "sequence" : type?.startsWith("Video") ? "extend" : "generate" }
@@ -39,7 +48,7 @@ export function choicesOf(type: string | null): Partial<Settings> {
 
 const TEXTS = ["prompt", "negative_prompt", "cache", "latent_type"] as const
 
-/** The settings from a preset or the last state, over the ones there are. */
+/** The settings from a preset, over the ones there are. */
 export function apply(now: Settings, options: Record<string, unknown>): Partial<Settings> {
   const patch: Partial<Settings> = {}
   for (const key of TEXTS) if (typeof options[key] === "string") patch[key] = options[key]
@@ -50,13 +59,50 @@ export function apply(now: Settings, options: Record<string, unknown>): Partial<
   return { ...patch, numbers: { ...now.numbers, seed: null, ...numbers } }
 }
 
+/** Everything about how a video was made, from the last state or its metadata. */
+export function fromState(now: Settings, { generation_type, settings }: State): Partial<Settings> {
+  const { prompts, segment_seconds: lengths, count, random_seeds, chain, plot } = settings as {
+    prompts?: (string | null)[] | null
+    segment_seconds?: number[] | null
+    count?: number
+    random_seeds?: boolean
+    chain?: boolean
+    plot?: Record<string, { axis: string; values: unknown[] }>
+  }
+  return {
+    ...(generation_type && choicesOf(generation_type)),
+    ...apply(now, settings),
+    ...(count && { count }),
+    ...(random_seeds != null && { random_seeds }),
+    ...(chain != null && { chain }),
+    ...(plot && { mode: "plot", axes: Object.values(plot).map(({ axis, values }) => ({ axis, values: values.join(values.some((v) => typeof v === "string") ? "\n" : ", ") })) }),
+    segments: (prompts ?? lengths ?? []).map((_, i) => ({ prompt: prompts?.[i] ?? "", seconds: lengths?.[i] ?? null })),
+  }
+}
+
 /** The settings as the API takes them, without the ones left at their default. */
 export function optionsOf(s: Settings): Record<string, unknown> {
   return {
     prompt: s.prompt.trim(),
-    negative_prompt: (s.numbers.cfg ?? 1) > 1 ? s.negative_prompt : undefined,
+    negative_prompt: (s.numbers.cfg ?? 1) > 1 || (s.mode === "plot" && s.axes.some((a) => a.axis === "cfg")) ? s.negative_prompt : undefined,
     cache: s.cache,
     ...Object.fromEntries(Object.entries(s.numbers).filter(([, v]) => v != null)),
     loras: Object.keys(s.loras).length ? s.loras : undefined,
   }
 }
+
+const lines = (text: string) => text.split("\n").map((v) => v.trim()).filter(Boolean)
+
+/** An axis as the API takes it. */
+export const axisValues = ({ axis, values }: Axis, axes: Options["plot"]["axes"]): string | string[] => (axes[axis]?.kind === "number" ? values.trim() : lines(values))
+
+/** How many videos an axis makes: "15-30 [3]" and "15, 20, 30" are 3. */
+export function countValues(value: string | string[]): number {
+  if (Array.isArray(value)) return new Set(value).size
+  const range = /\[\s*(\d+)\s*\]\s*$/.exec(value)
+  return range ? Number(range[1]) : new Set(value.split(",").map((v) => v.trim()).filter(Boolean)).size
+}
+
+/** The steps as the API takes them. */
+export const operations = (steps: Step[]): Operation[] =>
+  steps.map(({ key: _, ...step }) => Object.fromEntries(Object.entries(step).filter(([, v]) => v !== null && v !== "")) as Operation)

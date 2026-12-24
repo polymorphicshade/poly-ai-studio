@@ -1,7 +1,7 @@
-import { Loader2 } from "lucide-react"
+import { Loader2, RotateCcw } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
-import { NumberField, Section, SwitchField, TextArea } from "@/components/fields"
+import { NumberField, Row, Section, SelectField, SwitchField, TextArea } from "@/components/fields"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -14,10 +14,22 @@ const LABELS: Record<string, string> = {
   gpu_memory_preservation: "GPU memory to keep free (GB)",
   mp4_crf: "Compression of the videos",
   clean_up_videos: "Delete the partial videos when a job is done",
+  save_metadata: "Save the settings next to every video",
+  toolbox_autosave_enabled: "Keep processed videos",
+  auto_cleanup_on_startup: "Delete the temporary files when AI Studio starts",
+  startup_model_type: "Type of video",
+  startup_preset_name: "Preset",
   override_system_prompt: "Use my own system prompt",
   system_prompt_template: "System prompt of the text encoder",
   enhancer_prompt_template: "Instruction for improving a prompt",
 }
+const HINTS: Record<string, string> = {
+  clean_up_videos: "A longer one is written after every part. Only the last one is kept",
+  auto_cleanup_on_startup: "Uploads, and processed videos that were not kept",
+  save_metadata: "With the start image. The outputs need them to show how a video was made",
+  toolbox_autosave_enabled: "Off: they are temporary, until you press \"Keep it\" on the result",
+}
+const STARTUP = ["startup_model_type", "startup_preset_name"]
 const TECHNICAL = ["override_system_prompt", "system_prompt_template", "enhancer_prompt_template"]
 
 export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
@@ -35,7 +47,7 @@ export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenCh
 }
 
 function Contents({ close }: { close: () => void }) {
-  const { loras } = useData()
+  const { loras, presets, reload } = useData()
   const [settings, setSettings] = useState<Record<string, Setting> | null>(null)
   const [models, setModels] = useState<Models | null>(null)
   const [changed, setChanged] = useState<Record<string, Setting["value"] | null>>({})
@@ -54,17 +66,45 @@ function Contents({ close }: { close: () => void }) {
     const done = await attempt(() => send("PUT", `${API}/settings`, Object.fromEntries(Object.entries(changed).filter(([, v]) => v !== null))))
     setBusy(false)
     if (!done) return
+    await reload()
     toast.success("Saved")
     close()
   }
+  const cleanUp = async () => {
+    setBusy(true)
+    await attempt(async () => {
+      const { report } = await send<{ report: string }>("POST", `${API}/cleanup`)
+      toast.success(report || "The temporary files are gone")
+    })
+    setBusy(false)
+  }
+  const valueOf = (name: string) => String(changed[name] ?? settings[name].value ?? "")
+  const type = valueOf("startup_model_type")
   const field = (name: string) => {
-    const { value, min, max, description } = settings[name]
+    const { value, min, max, default: initial } = settings[name]
+    const description = HINTS[name] ?? settings[name].description
     const now = name in changed ? changed[name] : value
     const change = (v: Setting["value"] | null) => setChanged({ ...changed, [name]: v })
     const label = LABELS[name] ?? name
     if (typeof value === "boolean") return <SwitchField key={name} label={label} hint={description} checked={now === true} onChange={change} />
-    if (typeof value === "number") return <NumberField key={name} label={label} hint={description} integer min={min} max={max} value={now as number | null} onChange={change} />
-    return <TextArea key={name} label={label} hint={description} className="font-mono text-xs md:text-xs" value={String(now)} onChange={change} />
+    if (typeof value === "number") return <NumberField key={name} label={label} hint={description} integer={name !== "gpu_memory_preservation"} min={min} max={max} value={now as number | null} onChange={change} />
+    return (
+      <TextArea
+        key={name}
+        label={label}
+        hint={description}
+        className="font-mono text-xs md:text-xs"
+        value={String(now)}
+        onChange={change}
+        action={
+          now !== initial && (
+            <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => change(initial)}>
+              <RotateCcw /> Original text
+            </Button>
+          )
+        }
+      />
+    )
   }
   return (
     <form
@@ -74,7 +114,13 @@ function Contents({ close }: { close: () => void }) {
         save()
       }}
     >
-      {Object.keys(settings).filter((name) => !TECHNICAL.includes(name)).map(field)}
+      {Object.keys(settings).filter((name) => ![...TECHNICAL, ...STARTUP].includes(name)).map(field)}
+      <Section title="What a new workspace starts with" note={type || undefined}>
+        <Row>
+          <SelectField label={LABELS.startup_model_type} value={type} onChange={(v) => setChanged({ ...changed, startup_model_type: v, startup_preset_name: "" })} options={(settings.startup_model_type.choices ?? []).map((v) => ({ value: v, label: v || "The usual" }))} />
+          <SelectField label={LABELS.startup_preset_name} disabled={!type} value={valueOf("startup_preset_name")} onChange={(v) => setChanged({ ...changed, startup_preset_name: v })} options={[{ value: "", label: "None" }, ...(presets[type] ?? []).map((v) => ({ value: v, label: v }))]} />
+        </Row>
+      </Section>
       <Section title="Prompt templates">{TECHNICAL.filter((name) => name in settings).map(field)}</Section>
       <div className="space-y-2">
         <h3 className="font-medium">Models</h3>
@@ -94,7 +140,10 @@ function Contents({ close }: { close: () => void }) {
           LoRA files are read from <code>{loras.folder}</code> on the server.
         </p>
       </div>
-      <div className="flex justify-end">
+      <div className="flex flex-wrap justify-between gap-2">
+        <Button type="button" variant="outline" disabled={busy} title="Uploads, and processed videos that were not kept" onClick={cleanUp}>
+          Delete the temporary files
+        </Button>
         <Button type="submit" disabled={busy || !Object.keys(changed).length}>
           Save
         </Button>

@@ -11,8 +11,8 @@ export type ServiceStatus = {
   running: number
   waiting: number
 }
-export type Gpu = { index: number; name: string; used_gb: number; total_gb: number; load_percent: number | null }
-type Status = { gpus: Gpu[]; services: ServiceStatus[] }
+export type Gpu = { index: number; name: string; used_gb: number; total_gb: number; load_percent: number | null; temperature_c?: number | null }
+type Status = { gpus: Gpu[]; ram?: { used_gb: number; total_gb: number } | null; services: ServiceStatus[] }
 
 const Context = createContext<{ status: Status | null; reachable: boolean; refresh: () => Promise<void> }>({ status: null, reachable: true, refresh: async () => {} })
 

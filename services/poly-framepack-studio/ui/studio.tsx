@@ -1,74 +1,97 @@
-import { History, Info, Loader2, ScanText, Settings2, Sparkles } from "lucide-react"
-import { useState } from "react"
+import { History, Loader2, ScanText, Settings2, Sparkles } from "lucide-react"
+import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Field, Hint, Notice, NumberField, Row, Section, SeedField, Segmented, SelectField, SliderField, SwitchField, TextArea } from "@/components/fields"
 import { ImageInput, ImageList, usePastedImages } from "@/components/images"
 import { ToolLayout } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { attempt, form, getJson, message, request, send } from "@/lib/api"
+import type { WorkspaceProps } from "@/components/workspaces"
+import { attempt, form, getJson, message, send } from "@/lib/api"
 import { title } from "@/lib/format"
-import { useSettings } from "@/lib/hooks"
-import { API, type Job, type LastState, useData, type Video } from "./api"
-import { JobList, type Use, useJobs } from "./jobs"
+import { readStored, useSettings } from "@/lib/hooks"
+import { API, isOver, type LastState, type State, useData, type Video } from "./api"
+import { Frames } from "./frames"
+import { JobList, useJobs } from "./jobs"
+import { Loras } from "./loras"
+import { Outputs } from "./outputs"
+import { Axes } from "./plot"
 import { PresetBar } from "./presets"
-import { newStep, operations, type Step, Steps } from "./process"
-import { apply, choicesOf, DEFAULTS, generationType, type Num, optionsOf, type Settings } from "./settings"
+import { newStep, Steps } from "./process"
+import { apply, axisValues, choicesOf, DEFAULTS, fromState, generationType, type Num, operations, optionsOf, type Settings, type Step } from "./settings"
 import { SettingsDialog } from "./settings-dialog"
-import { nameOf, VideoArea, VideoInput } from "./video-input"
+import { SizeHint } from "./size"
+import type { Use } from "./use"
+import { fetchFile, sourcesOf, VideoInput, VideoList } from "./video-input"
 
 const MODES: { id: Settings["mode"]; label: string; hint: string; run: string }[] = [
   { id: "generate", label: "Generate", run: "Generate", hint: "Makes a video from an image and a prompt, or from the prompt alone. An end frame sets where it goes." },
   { id: "extend", label: "Extend", run: "Extend", hint: "Continues a video, optionally towards an end frame." },
   { id: "sequence", label: "Sequence", run: "Generate", hint: "One video through several images, with a generated part between each two of them." },
   { id: "batch", label: "Batch", run: "Generate all", hint: "One video for each image, all with the same settings." },
-  { id: "process", label: "Process", run: "Start", hint: "Upscales, smooths, colours, loops or converts a video, in any order." },
+  { id: "plot", label: "Compare", run: "Generate all", hint: "The same video with other settings each time, side by side in one video: an XY plot." },
+  { id: "process", label: "Process", run: "Start", hint: "Upscales, smooths, colours, loops or converts videos, in any order." },
   { id: "join", label: "Join", run: "Join", hint: "Puts videos one after another." },
+  { id: "frames", label: "Frames", run: "Take it apart", hint: "Makes a picture of every frame, to keep one, or to delete the bad ones and make a video of the rest." },
 ]
-const MAKES = ["generate", "extend", "sequence", "batch"]
-
-const jobVideo = (job: Job): Video => ({ job: job.id, url: job.videos[0].url, name: `Result of ${job.kind}${job.prompt ? `: ${job.prompt}` : ""}` })
+const MAKES = ["generate", "extend", "sequence", "batch", "plot"]
 const sourceOf = (video: Video) => ("file" in video ? { video: video.file } : { source_job: video.job })
-const fetchFile = async (url: string, name: string) => {
-  const blob = await (await request(url)).blob()
-  return new File([blob], name, { type: blob.type })
-}
+type View = "jobs" | "outputs" | "frames"
 
-export function Studio() {
-  const { options: { options: limits, latent_types, caches, sequence, postprocess } } = useData()
-  const [s, set] = useSettings("framepack", DEFAULTS)
+export function Studio({ storageKey }: WorkspaceProps) {
+  const { options: { options: limits, latent_types, caches, sequence, postprocess, plot }, settings: general } = useData()
+  const [isNew] = useState(() => readStored(storageKey, null) === null)
+  const [s, set] = useSettings(storageKey, DEFAULTS)
   const [start, setStart] = useState<File | null>(null)
   const [end, setEnd] = useState<File | null>(null)
   const [images, setImages] = useState<File[]>([]) // of a sequence or batch
-  const [video, setVideo] = useState<Video | null>(null) // to extend or process
-  const [videos, setVideos] = useState<Video[]>([]) // to join
-  const [steps, setSteps] = useState<Step[]>(() => [newStep("upscale", postprocess)])
-  const [report, setReport] = useState("")
+  const [video, setVideo] = useState<Video | null>(null) // to extend or take apart
+  const [toProcess, setToProcess] = useState<Video[]>([])
+  const [toJoin, setToJoin] = useState<Video[]>([])
+  const [firstSteps] = useState<Step[]>(() => [newStep("upscale", postprocess)])
   const [working, setWorking] = useState("")
   const [error, setError] = useState("")
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [view, setView] = useState<View>("jobs")
+  const [frameSet, setFrameSet] = useState("")
   const jobs = useJobs()
+  const finished = jobs.jobs?.filter(isOver).map((j) => j.id).join() ?? "" // changes when there may be new files
+
+  // A new workspace starts with the type and preset chosen in the settings.
+  useEffect(() => {
+    const type = general.startup_model_type?.value
+    const preset = general.startup_preset_name?.value
+    if (!isNew || !type) return
+    set(choicesOf(String(type)))
+    if (preset) attempt(async () => {
+      const options = await getJson<Record<string, unknown>>(`${API}/presets/${encodeURIComponent(String(type))}/${encodeURIComponent(String(preset))}`)
+      set((now) => apply(now, options))
+    })
+    // Only once, however often the settings change later.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
 
   const { mode } = s
   const info = MODES.find((m) => m.id === mode)!
   const makes = MAKES.includes(mode)
   const f1 = s.model === "f1" && mode !== "sequence"
-  const takesEnd = (mode === "generate" || mode === "extend") && !f1
+  const steps = s.steps ?? firstSteps
+  const axes = mode === "plot" ? s.axes : []
+  const changes = (axis: string) => axes.some((a) => a.axis === axis)
+  const takesEnd = (mode === "generate" || mode === "extend" || mode === "plot") && (!f1 || axes.some((a) => a.axis === "model" && a.values.includes("original")))
+  const fromImage = mode === "generate" || mode === "plot"
   const type = generationType(s, takesEnd && !!end)
   const number = (key: Num) => s.numbers[key] ?? null
   const setNumber = (key: Num) => (value: number | null) => set((now) => ({ numbers: { ...now.numbers, [key]: value } }))
   const segments = Array.from({ length: Math.max(0, images.length - 1) }, (_, i) => s.segments[i] ?? { prompt: "", seconds: null })
   const setSegment = (at: number, patch: Partial<Settings["segments"][number]>) => set({ segments: segments.map((x, i) => (i === at ? { ...x, ...patch } : x)) })
-  const takeVideo = (next: Video | null) => {
-    setVideo(next)
-    setReport("")
-  }
+  const setAxes = (axes: Settings["axes"]) => set({ axes })
 
   usePastedImages((files) => {
     if (mode === "sequence" || mode === "batch") setImages((now) => [...now, ...files])
-    else if (mode === "generate" && !start) setStart(files[0])
+    else if (fromImage && !start) setStart(files[0])
     else if (takesEnd) setEnd(files[0])
-    else if (mode === "generate") setStart(files[0])
+    else if (fromImage) setStart(files[0])
   })
 
   /** Something that keeps its button busy, and says what went wrong in a message. */
@@ -82,53 +105,47 @@ export function Studio() {
     set({ prompt })
   })
   const describe = () => during("describe", async () => {
-    const { prompt } = await send<{ prompt: string }>("POST", `${API}/caption`, form({ image: start ?? images[0] }))
+    const { prompt } = await send<{ prompt: string }>("POST", `${API}/caption`, form({ image: fromImage ? start : images[0] }))
     set({ prompt })
   })
-  const analyze = () => during("analyze", async () => {
-    if (!video) return
-    const file = "file" in video ? video.file : await fetchFile(video.url, "video.mp4")
-    setReport((await send<{ report: string }>("POST", `${API}/analyze`, form({ video: file }))).report)
-  })
+  const takeState = (state: State) => set((now) => fromState(now, state))
   const restore = () => during("restore", async () => {
     const last = await getJson<LastState>(`${API}/last-state`)
     const files = Object.fromEntries(await Promise.all(Object.entries(last.files).flatMap(([name, url]) => (url ? [fetchFile(url, name).then((file) => [name, file] as const)] : []))))
-    const { prompts, segment_seconds: lengths, count, random_seeds, chain } = last.settings as { prompts?: (string | null)[]; segment_seconds?: number[]; count?: number; random_seeds?: boolean; chain?: boolean }
-    set((now) => ({
-      ...choicesOf(last.generation_type),
-      ...apply(now, last.settings),
-      ...(count && { count }),
-      ...(random_seeds != null && { random_seeds }),
-      ...(chain != null && { chain }),
-      segments: (prompts ?? lengths ?? []).map((_, i) => ({ prompt: prompts?.[i] ?? "", seconds: lengths?.[i] ?? null })),
-    }))
+    set((now) => fromState(now, last))
     setStart(files.input_image ?? null)
     setEnd(files.end_frame_image ?? null)
-    if (files.input_video) takeVideo({ file: files.input_video })
+    if (files.input_video) setVideo({ file: files.input_video })
     const keyframes = Array.from({ length: sequence.max_images }, (_, i) => files[`sequence_image_${i + 1}`]).filter(Boolean)
     if (keyframes.length) setImages(keyframes)
     toast.success("Your last settings are back")
   })
 
-  const makeRequest = (): [path: string, fields: Record<string, unknown>] => {
+  const makeRequest = async (): Promise<[path: string, fields: Record<string, unknown>]> => {
     const need = <T,>(value: T | null | undefined | "", what: string): T => {
       if (!value) throw new Error(what)
       return value
     }
     if (mode === "process") {
       if (!steps.length) throw new Error("Add a step: what should be done with the video?")
-      return ["postprocess", { ...sourceOf(need(video, "Add a video")), operations: operations(steps) }]
+      if (!toProcess.length) throw new Error("Add a video")
+      return ["postprocess", { ...(await sourcesOf(toProcess)), operations: operations(steps) }]
     }
     if (mode === "join") {
-      // The server appends the results of jobs to the files, so a mix is sent as files, in the order that is shown.
-      if (videos.length < 2) throw new Error("Add at least 2 videos")
-      return ["join", { videos }]
+      if (toJoin.length < 2) throw new Error("Add at least 2 videos")
+      return ["join", await sourcesOf(toJoin)]
     }
-    const common = { ...optionsOf(s), save_metadata: s.save_metadata, remember: true }
+    if (mode === "frames") return ["frames", { ...sourceOf(need(video, "Add a video")), every: s.every ?? 1 }]
+    const common = { ...optionsOf(s), remember: true }
     const several = mode === "sequence" && segments.length > 0 && segments.every((x) => x.prompt.trim())
     if (!several) need(s.prompt.trim(), "Write a prompt")
     const endFrame = takesEnd && end ? { end_frame: end } : { end_frame_strength: undefined }
     if (mode === "generate") return ["generate", { ...common, ...endFrame, model: s.model, image: start, latent_type: start ? undefined : s.latent_type, count: s.count ?? 1, random_seeds: s.random_seeds }]
+    if (mode === "plot") {
+      if (!axes.length) throw new Error("Choose what changes from video to video")
+      const [x, y, z] = axes.map((a) => ({ axis: a.axis, values: axisValues(a, plot.axes) }))
+      return ["plot", { ...common, ...endFrame, model: s.model, image: start, latent_type: start ? undefined : s.latent_type, x, y, z }]
+    }
     if (mode === "extend") return ["extend", { ...common, ...endFrame, ...sourceOf(need(video, "Add the video to continue")), model: s.model, combine_with_source: s.combine_with_source }]
     if (mode === "batch") {
       if (!images.length) throw new Error("Add an image for each video")
@@ -143,10 +160,10 @@ export function Studio() {
     if (working) return
     setError("")
     try {
-      const [path, fields] = makeRequest()
       setWorking("send")
-      if (path === "join") fields.videos = await Promise.all(videos.map((v) => ("file" in v ? v.file : fetchFile(v.url, `${v.job}.mp4`))))
+      const [path, fields] = await makeRequest()
       await send("POST", `${API}/${path}`, form(fields))
+      setView("jobs")
       await jobs.refresh()
     } catch (e) {
       setError(message(e))
@@ -162,26 +179,15 @@ export function Studio() {
 
   const inputs = (
     <>
-      {makes && mode !== "sequence" && (
+      {makes && mode !== "sequence" && !changes("model") && (
         <Field label="Model" hint={f1 ? "F1 only works forwards, and usually moves more" : "The original works towards an end, so it can take an end frame, and it drifts less"}>
           <Segmented aria-label="Model" value={s.model} onChange={(model) => set({ model })} options={[{ value: "original", label: "Original" }, { value: "f1", label: "F1" }]} />
         </Field>
       )}
-      {mode === "generate" && <ImageInput label="Start image" hint={start ? undefined : "Without one, the video is made from the prompt alone"} file={start} onChange={setStart} />}
-      {mode === "generate" && !start && <SelectField label="Start from" value={s.latent_type} onChange={(latent_type) => set({ latent_type })} options={latent_types.map((v) => ({ value: v, label: title(v) }))} />}
-      {(mode === "extend" || mode === "process") && (
-        <VideoInput
-          label={mode === "extend" ? "Video to continue" : "Video"}
-          video={video}
-          onChange={takeVideo}
-          action={mode === "process" && video && (
-            <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" disabled={!!working} onClick={analyze}>
-              {working === "analyze" ? <Loader2 className="animate-spin" /> : <Info />} Details
-            </Button>
-          )}
-        />
-      )}
-      {mode === "process" && report && <Notice tone="info" className="max-h-60 overflow-y-auto font-mono">{report}</Notice>}
+      {fromImage && <ImageInput label="Start image" hint={start ? undefined : "Without one, the video is made from the prompt alone"} file={start} onChange={setStart} />}
+      {fromImage && !start && !changes("latent_type") && <SelectField label="Start from" value={s.latent_type} onChange={(latent_type) => set({ latent_type })} options={latent_types.map((v) => ({ value: v, label: title(v) }))} />}
+      {(mode === "extend" || mode === "frames") && <VideoInput label={mode === "extend" ? "Video to continue" : "Video"} video={video} onChange={setVideo} />}
+      {mode === "frames" && <NumberField label="Keep every … frame" hint="1: all of them, 2: every second one" integer min={1} max={1000} placeholder="1" value={s.every} onChange={(every) => set({ every })} />}
       {mode === "extend" && (
         <>
           <SwitchField label="Join the result onto the video" checked={s.combine_with_source} onChange={(combine_with_source) => set({ combine_with_source })} />
@@ -191,7 +197,7 @@ export function Studio() {
       {takesEnd && (
         <>
           <ImageInput label="End frame (optional)" file={end} onChange={setEnd} />
-          {end && slider("end_frame_strength", "Strength of the end frame", 0.05)}
+          {end && !changes("end_frame_strength") && slider("end_frame_strength", "Strength of the end frame", 0.05)}
         </>
       )}
       {mode === "batch" && <ImageList label="Start images" hint="One video for each" files={images} onChange={setImages} max={100} />}
@@ -211,25 +217,14 @@ export function Studio() {
           {slider("end_frame_strength", "Strength of the next image", 0.05)}
         </>
       )}
-      {mode === "process" && <Steps steps={steps} onChange={setSteps} />}
-      {mode === "join" && (
-        <Field label="Videos, in order">
-          {videos.map((v, i) => (
-            // biome-ignore lint: the same video can be in it twice
-            <div key={i} className="flex items-center gap-2 rounded-lg border px-3 py-1.5">
-              <span className="text-muted-foreground tabular-nums">{i + 1}</span>
-              <span className="min-w-0 flex-1 truncate">{nameOf(v)}</span>
-              <Button type="button" variant="ghost" size="sm" disabled={i === 0} onClick={() => setVideos(videos.with(i, videos[i - 1]).with(i - 1, v))}>
-                Up
-              </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => setVideos(videos.toSpliced(i, 1))}>
-                Remove
-              </Button>
-            </div>
-          ))}
-          <VideoArea label="Add videos" multiple onFiles={(files) => setVideos((now) => [...now, ...files.map((file) => ({ file }))])} />
-        </Field>
+      {mode === "plot" && <Axes axes={s.axes} onChange={setAxes} hasImage={!!start} hasEnd={takesEnd && !!end} />}
+      {mode === "process" && (
+        <>
+          <VideoList label="Videos" hint="All of them go through the same steps" videos={toProcess} onChange={setToProcess} />
+          <Steps steps={steps} onChange={(steps) => set({ steps })} />
+        </>
       )}
+      {mode === "join" && <VideoList label="Videos, in order" videos={toJoin} onChange={setToJoin} />}
     </>
   )
 
@@ -241,7 +236,7 @@ export function Studio() {
           <Button type="button" variant="outline" size="sm" disabled={!!working || !s.prompt.trim()} title="A small language model adds visual detail" onClick={enhance}>
             {working === "enhance" ? <Loader2 className="animate-spin" /> : <Sparkles />} Improve it
           </Button>
-          <Button type="button" variant="outline" size="sm" disabled={!!working || !(mode === "generate" ? start : mode !== "extend" && images[0])} title="Describes the image, as a start for the prompt" onClick={describe}>
+          <Button type="button" variant="outline" size="sm" disabled={!!working || !(fromImage ? start : mode !== "extend" && images[0])} title="Describes the image, as a start for the prompt" onClick={describe}>
             {working === "describe" ? <Loader2 className="animate-spin" /> : <ScanText />} Describe the image
           </Button>
         </div>
@@ -255,7 +250,7 @@ export function Studio() {
         <NumberField label="Height" integer min={limits.height.min} max={limits.height.max} placeholder={String(limits.height.default)} value={number("height")} onChange={setNumber("height")} />
         {mode === "generate" && <NumberField label="Videos" integer min={1} max={100} placeholder="1" value={s.count} onChange={(count) => set({ count })} />}
       </Row>
-      <Hint>The closest supported size is used. With an image, the video takes the shape of the image.</Hint>
+      <SizeHint width={number("width") ?? limits.width.default} height={number("height") ?? limits.height.default} image={fromImage ? start : (images[0] ?? null)} from={fromImage || images[0] ? null : mode === "extend" ? "the video" : "each image"} />
       <SeedField value={number("seed")} onChange={setNumber("seed")} />
       {(mode === "batch" || (mode === "generate" && (s.count ?? 1) > 1)) && <SwitchField label="A new random seed for every video" hint="Off: the seed goes up by one" checked={s.random_seeds} onChange={(random_seeds) => set({ random_seeds })} />}
       <Loras values={s.loras} onChange={(loras) => set({ loras })} />
@@ -263,16 +258,15 @@ export function Studio() {
         {slider("steps", "Steps")}
         {slider("distilled_cfg", "Distilled CFG", 0.1)}
         {slider("cfg", "CFG", 0.1)}
-        {(s.numbers.cfg ?? 1) > 1 && <TextArea label="Negative prompt" value={s.negative_prompt} onChange={(negative_prompt) => set({ negative_prompt })} />}
+        {((s.numbers.cfg ?? 1) > 1 || changes("cfg")) && <TextArea label="Negative prompt" value={s.negative_prompt} onChange={(negative_prompt) => set({ negative_prompt })} />}
         {slider("cfg_rescale", "CFG rescale", 0.05)}
         {slider("latent_window_size", "Latent window")}
         {slider("blend_sections", "Blend between timed prompts")}
         <SelectField label="Speed-up" hint="Skips steps that change little. None is slowest and most exact" value={s.cache} onChange={(cache) => set({ cache })} options={caches.map((v) => ({ value: v, label: { magcache: "MagCache", teacache: "TeaCache" }[v] ?? "None" }))} />
-        {s.cache === "magcache" && [slider("magcache_threshold", "MagCache tolerance", 0.01), slider("magcache_max_skips", "Skips in a row"), slider("magcache_retention", "Early steps to keep", 0.01)]}
-        {s.cache === "teacache" && [slider("teacache_steps", "TeaCache steps"), slider("teacache_threshold", "TeaCache threshold", 0.01)]}
-        <SwitchField label="Save the settings next to the video" checked={s.save_metadata} onChange={(save_metadata) => set({ save_metadata })} />
+        {(s.cache === "magcache" || changes("cache")) && [slider("magcache_threshold", "MagCache tolerance", 0.01), slider("magcache_max_skips", "Skips in a row"), slider("magcache_retention", "Early steps to keep", 0.01)]}
+        {(s.cache === "teacache" || changes("cache")) && [slider("teacache_steps", "TeaCache steps"), slider("teacache_threshold", "TeaCache threshold", 0.01)]}
       </Section>
-      <PresetBar type={type} make={() => ({ ...optionsOf(s), latent_type: s.latent_type, combine_with_source: s.combine_with_source })} onLoad={(options) => set((now) => apply(now, options))} />
+      <PresetBar type={type} make={() => ({ ...optionsOf(s), latent_type: s.latent_type, combine_with_source: s.combine_with_source })} onLoad={(options) => set((now) => apply(now, options))} onState={takeState} />
     </>
   )
 
@@ -280,25 +274,50 @@ export function Studio() {
     setError("")
     set({ mode: next })
   }
+  const startFrom = (url: string) => attempt(async () => {
+    setStart(await fetchFile(url, "frame.png"))
+    if (!fromImage) go("generate")
+  })
   const use: Use = {
-    extend: (job) => {
+    extend: (picked) => {
       go("extend")
-      takeVideo(jobVideo(job))
+      setVideo(picked)
     },
-    process: (job) => {
+    frames: (picked) => {
+      go("frames")
+      setVideo(picked)
+    },
+    process: (picked) => {
       go("process")
-      takeVideo(jobVideo(job))
+      setToProcess((now) => [...now, picked])
     },
-    join: (job) => {
+    join: (picked) => {
       go("join")
-      setVideos((now) => [...now, jobVideo(job)])
+      setToJoin((now) => [...now, picked])
     },
-    start: (job) => attempt(async () => {
-      setStart(await fetchFile(`${job.videos[0].url}/last-frame`, "last-frame.png"))
-      go("generate")
+    start: (picked) => startFrom(picked.lastFrame),
+    settings: (picked) => attempt(async () => {
+      if (picked.settings) takeState(await picked.settings())
+      toast.success("The prompt and settings of that video are filled in")
     }),
     seed: setNumber("seed"),
   }
+  const showWork = () => {
+    setView("jobs")
+    jobs.refresh()
+  }
+  const results = {
+    jobs: () => <JobList {...jobs} use={use} onFrames={(name) => {
+      setFrameSet(name)
+      setView("frames")
+    }} />,
+    outputs: () => <Outputs stamp={finished} use={use} />,
+    frames: () => <Frames stamp={finished} set={frameSet} onSet={setFrameSet} onWork={showWork} onStart={startFrom} onEnd={(url) => attempt(async () => {
+      setEnd(await fetchFile(url, "end-frame.png"))
+      set({ model: "original" })
+      if (!takesEnd) go("generate")
+    })} />,
+  }[view]()
 
   return (
     <>
@@ -331,35 +350,14 @@ export function Studio() {
             </div>
           </>
         }
-        results={<JobList {...jobs} use={use} />}
+        results={
+          <div className="flex min-h-full flex-col gap-4">
+            <Segmented aria-label="Show" className="w-full max-w-sm" value={view} onChange={setView} options={[{ value: "jobs", label: "Current work" }, { value: "outputs", label: "All outputs" }, { value: "frames", label: "Frames" }]} />
+            <div className="flex-1">{results}</div>
+          </div>
+        }
       />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} />
     </>
-  )
-}
-
-function Loras({ values, onChange }: { values: Record<string, number>; onChange: (values: Record<string, number>) => void }) {
-  const { loras, reload } = useData()
-  const names = [...new Set([...loras.loras, ...Object.keys(values)])]
-  const chosen = Object.keys(values).length
-  return (
-    <Section title="LoRAs" note={chosen ? `${chosen} in use` : undefined}>
-      {!names.length && <Hint>{`None found. Put LoRA files in ${loras.folder} on the server.`}</Hint>}
-      {names.map((name) => {
-        const on = name in values
-        return (
-          <div key={name} className="space-y-2">
-            <SwitchField label={loras.loras.includes(name) ? name : `${name} (no longer in the folder)`} checked={on} onChange={(use) => {
-              const { [name]: _, ...rest } = values
-              onChange(use ? { ...values, [name]: 1 } : rest)
-            }} />
-            {on && <SliderField label="Weight" value={values[name]} min={0} max={2} step={0.05} onChange={(weight) => onChange({ ...values, [name]: weight ?? 1 })} />}
-          </div>
-        )
-      })}
-      <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => attempt(reload)}>
-        Look for new files
-      </Button>
-    </Section>
   )
 }

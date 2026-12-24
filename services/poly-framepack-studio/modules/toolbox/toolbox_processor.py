@@ -80,6 +80,11 @@ class VideoProcessor:
         self.reassembled_video_target_path = self.frames_io_dir / "reassembled_videos"
         os.makedirs(self.reassembled_video_target_path, exist_ok=True)
 
+    @property
+    def temp_dir(self):
+        """Where results go that are not kept."""
+        return self._base_temp_output_dir
+
     # --- NEW BATCH PROCESSING FUNCTION ---
     @uses_models
     def tb_process_video_batch(self, video_paths: list, pipeline_config: dict, progress=NO_PROGRESS):

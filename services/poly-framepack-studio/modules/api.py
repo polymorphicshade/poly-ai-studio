@@ -19,19 +19,26 @@ import re
 import uuid
 from collections.abc import Callable
 from pathlib import Path
+from zipfile import BadZipFile
 
 import numpy as np
 from fastapi import Body, Depends, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response
 from PIL import Image, ImageOps, UnidentifiedImageError
+from starlette.background import BackgroundTask
 
-from modules import DUMMY_LORA_NAME, last_state, network, paths
+from diffusers_helper.bucket_tools import find_nearest_bucket
+from modules import DUMMY_LORA_NAME, last_state, network, paths, plot
 from modules.activity import BusyError
+from modules.api_files import add_file_routes
 from modules.last_frame import extract_last_frame
 from modules.memory_management import memory_report
+from modules.outputs import PREFIX, Outputs, read_metadata
 from modules.sequence import MAX_SEQUENCE_IMAGES
-from modules.api_jobs import (API_BASE_URL, MEDIA_TYPES, TERMINAL, ToolResult, ToolWorker, describe_queue_job, encode_preview,
-                              queue_files, queue_status)
+from modules.toolbox import presets as toolbox_presets
+from modules.video_queue import JobType
+from modules.api_jobs import (API_BASE_URL, MEDIA_TYPES, TERMINAL, PartOf, ToolResult, ToolWorker, describe_queue_job,
+                              encode_preview, output_id, queue_files, queue_status)
 from modules.version import APP_NAME, APP_VERSION
 
 # ---------------------------------------------------------------------------- choices
@@ -83,14 +90,23 @@ PRESET_KEYS = {
     "num_cleaned_frames": "context_frames", "lora_values": "loras",
 }
 
+# More names, in the metadata files next to the videos.
+METADATA_KEYS = PRESET_KEYS | {"negative_prompt": "negative_prompt", "end_frame_strength": "end_frame_strength", "loras": "loras",
+                               "sequence_prompts": "prompts", "sequence_seconds": "segment_seconds", "chain_segments": "chain"}
+
 PRESET_NAMES = {option: key for key, option in PRESET_KEYS.items()}
 PRESET_TYPES = ("Original", "Original with Endframe", "F1", "Video", "Video with Endframe", "Video F1", "Sequence")
 
-# name: (type, minimum, maximum, description). What can be changed over the API; the rest comes from the environment.
+# name: (type or choices, minimum, maximum, description). What can be changed over the API; the rest comes from the environment.
 SETTINGS = {
-    "gpu_memory_preservation": (int, 1, 128, "VRAM in GB kept free for the VAE and other steps; raise it if they run out of memory"),
+    "gpu_memory_preservation": (float, 1, 128, "VRAM in GB kept free for the VAE and other steps; raise it if they run out of memory"),
     "mp4_crf": (int, 0, 51, "MP4 compression: lower is better quality and a bigger file, 0 is lossless"),
     "clean_up_videos": (bool, None, None, "Delete the partial videos when a job finishes"),
+    "save_metadata": (bool, None, None, "Write the settings and the start image next to every video. The Outputs page and loading settings from a file need them"),
+    "toolbox_autosave_enabled": (bool, None, None, "Keep processed videos; off: they go to the temporary files, until POST /jobs/{id}/save"),
+    "auto_cleanup_on_startup": (bool, None, None, "Delete the temporary files when the app starts"),
+    "startup_model_type": (("", *PRESET_TYPES), None, None, "The generation type a new workspace starts with"),
+    "startup_preset_name": (str, None, None, "The preset of that type a new workspace starts with"),
     "override_system_prompt": (bool, None, None, "Use system_prompt_template for the text encoder instead of the built-in one"),
     "system_prompt_template": (str, None, None, "The text encoder's template: JSON with 'template' and 'crop_start'"),
     "enhancer_prompt_template": (str, None, None, "What /enhance asks its model; {text_to_enhance} is replaced by the prompt"),
@@ -105,15 +121,32 @@ FILTERS = {  # name: (default, minimum, maximum)
     "sharpen": (0, 0, 5), "blur": (0, 0, 5), "denoise": (0, 0, 10), "vignette": (0, 0, 100),
     "s_curve_contrast": (0, 0, 100), "film_grain_strength": (0, 0, 50),
 }
-FILTER_PRESETS = {
-    "none": {},
-    "cinematic": {"brightness": -5, "contrast": 1.3, "saturation": 0.9, "temperature": 20, "vignette": 10, "sharpen": 1.2, "s_curve_contrast": 15, "film_grain_strength": 5},
-    "vintage": {"brightness": 5, "contrast": 1.1, "saturation": 0.7, "temperature": 15, "vignette": 30, "blur": 0.5, "s_curve_contrast": 10, "film_grain_strength": 10},
-    "cool": {"contrast": 1.2, "saturation": 1.1, "temperature": -15, "sharpen": 1.0, "s_curve_contrast": 5},
-    "warm": {"brightness": 5, "contrast": 1.1, "saturation": 1.2, "temperature": 20, "s_curve_contrast": 5},
-    "dramatic": {"brightness": -5, "contrast": 1.2, "saturation": 0.9, "temperature": -10, "vignette": 20, "sharpen": 1.2, "s_curve_contrast": 20, "film_grain_strength": 8},
-}
 POSTPROCESS_OPS = ("upscale", "interpolate", "filters", "loop", "export")
+
+
+def filter_presets() -> dict:
+    return toolbox_presets.filter_presets({name: default for name, (default, _, _) in FILTERS.items()})
+
+
+def _api_names(options: dict) -> dict:
+    """The app's own spelling of the cache and the latent type, as the API has it."""
+    ui_to_api = {v.lower(): k for k, v in LATENT_TYPES.items()}
+    return {k: ui_to_api.get(v.lower(), v.lower()) if k in ("cache", "latent_type") and isinstance(v, str) else v
+            for k, v in options.items()}
+
+
+def from_metadata(meta: dict) -> dict:
+    """{"generation_type", "settings"} from a metadata file, in the shape of GET /last-state."""
+    options = {METADATA_KEYS[k]: v for k, v in meta.items() if k in METADATA_KEYS and v is not None}
+    if "cache" not in options and ("use_magcache" in meta or "use_teacache" in meta):
+        options["cache"] = "magcache" if meta.get("use_magcache") else "teacache" if meta.get("use_teacache") else "none"
+    for name, value in options.items():
+        if (name in INT_OPTIONS or name == "seed") and isinstance(value, float):
+            options[name] = int(value)
+    if isinstance(meta.get("plot"), list):
+        options["plot"] = {name: {"axis": a.get("axis"), "values": a.get("values")} for name, a in zip("xyz", meta["plot"]) if isinstance(a, dict)}
+    kind = meta.get("model_type")
+    return {"generation_type": kind if kind in PRESET_TYPES else None, "settings": _api_names(options)}
 
 
 def _bad(message: str):
@@ -205,6 +238,7 @@ def create_api(
                               "and post-processing: upscaling, frame interpolation, filters, loops, joins and export.")
     tools = ToolWorker(toolbox) if toolbox is not None else None
     uploads = Path(settings.get("temp_dir") or paths.TEMP_DIR) / "api"
+    outputs = Outputs(settings)
     presets_file = paths.SETTINGS_DIR / "generation_presets.json"
     app.state.tools = tools
 
@@ -253,7 +287,13 @@ def create_api(
         return str(path)
 
     def source_video(job_id: str) -> str:
-        """The video of a finished generation or post-processing job, to process it further."""
+        """The video of a finished generation or post-processing job, or an earlier output, to process it further."""
+        if job_id.startswith(PREFIX):
+            path = outputs.path_of(job_id)
+            if path is None:
+                raise HTTPException(404, f"No such output: {job_id}")
+            return str(path)
+        job_id, _, index = job_id.partition("/")  # "<id>/1" is the second video of a job
         job = job_queue.get_job(job_id)
         if job is not None:
             if queue_status(job) != "done" or not job.result or not os.path.isfile(job.result):
@@ -264,7 +304,9 @@ def create_api(
             raise HTTPException(404, f"No such job: {job_id}")
         if tool_job.status != "done" or not tool_job.videos:
             _bad(f"Job {job_id} has no finished video")
-        return tool_job.videos[0]
+        if index and not (index.isdigit() and int(index) < len(tool_job.videos)):
+            raise HTTPException(404, f"Job {job_id} has no video {index}")
+        return tool_job.videos[int(index or 0)]
 
     def resolve(model_type: str, given: dict) -> dict:
         """Merge explicit fields over the preset over the defaults, and validate."""
@@ -282,11 +324,7 @@ def create_api(
                 if key in PRESET_KEYS and value is not None:
                     values[PRESET_KEYS[key]] = value
             randomize = bool(preset.get("randomize_seed"))
-            if isinstance(values.get("cache"), str):
-                values["cache"] = values["cache"].lower()
-            if isinstance(values.get("latent_type"), str):
-                ui_to_api = {v.lower(): k for k, v in LATENT_TYPES.items()}
-                values["latent_type"] = ui_to_api.get(values["latent_type"].lower(), values["latent_type"])
+            values = _api_names(values)
         values |= given
         if randomize and "seed" not in given:
             values["seed"] = None
@@ -315,8 +353,8 @@ def create_api(
         values["loras"] = {n: _number(f"LoRA weight for {n}", w, 0.0, 2.0, False) for n, w in loras.items()}
         return values
 
-    def submit(model_type: str, values: dict, input_image=None, end_frame=None, video_path: str | None = None,
-               **sequence) -> str:
+    def submit(model_type: str, values: dict, input_image=None, end_frame=None, video_path: str | None = None, **more):
+        """Queue a generation job and return its ID (or its parameters, with only_params=True)."""
         weights = values["loras"]
         return submit_generation(
             model_type=model_type,
@@ -352,7 +390,7 @@ def create_api(
             lora_loaded_names=list(lora_names),
             lora_values=[weights.get(n, 1.0) for n in lora_names],
             save_metadata_checked=values.get("save_metadata", True),
-            **sequence,
+            **more,
         )
 
     def describe(job_id: str) -> dict:
@@ -393,6 +431,8 @@ def create_api(
         return {
             "generate_models": list(GENERATE_MODELS), "extend_models": list(EXTEND_MODELS),
             "latent_types": list(LATENT_TYPES), "caches": list(CACHES),
+            "plot": {"axes": {name: {"label": label, "kind": kind, "example": example} for name, (label, kind, example) in plot.AXES.items()},
+                     "max_videos": plot.MAX_VIDEOS},
             "sequence": {"min_images": 2, "max_images": MAX_SEQUENCE_IMAGES},
             "options": {k: {"default": v[0], "min": v[1], "max": v[2], "description": v[3]} for k, v in OPTIONS.items()},
             "postprocess": {
@@ -400,7 +440,7 @@ def create_api(
                 "interpolation": list(INTERPOLATION), "loop_types": list(LOOP_TYPES),
                 "export_formats": list(EXPORT_FORMATS),
                 "filters": {k: {"default": v[0], "min": v[1], "max": v[2]} for k, v in FILTERS.items()},
-                "filter_presets": FILTER_PRESETS,
+                "filter_presets": filter_presets(),
             },
         }
 
@@ -432,11 +472,7 @@ def create_api(
         options = {PRESET_KEYS[k]: v for k, v in preset.items() if k in PRESET_KEYS and v is not None}
         if preset.get("randomize_seed"):
             options.pop("seed", None)
-        ui_to_api = {v.lower(): k for k, v in LATENT_TYPES.items()}
-        for key in ("cache", "latent_type"):
-            if isinstance(options.get(key), str):
-                options[key] = ui_to_api.get(options[key].lower(), options[key].lower())
-        return options
+        return _api_names(options)
 
     @app.put("/presets/{generation_type}/{name}", summary="Save a preset: the options to fill in for this generation type")
     def put_preset(generation_type: str, name: str, options: dict = Body(..., examples=[{"steps": 25, "cache": "magcache", "loras": {}}])):
@@ -459,8 +495,14 @@ def create_api(
 
     @app.get("/settings", summary="Settings that apply to every job")
     def get_settings():
-        return {name: {"value": settings.get(name), "min": lo, "max": hi, "description": description}
-                for name, (_, lo, hi, description) in SETTINGS.items()}
+        def value(name):
+            stored = settings.get(name)
+            # FramePack Studio wrote "None" for no choice.
+            return "" if name.startswith("startup_") and stored in (None, "None") else stored
+
+        return {name: {"value": value(name), "default": settings.default_settings.get(name), "min": lo, "max": hi,
+                       "choices": list(kind) if isinstance(kind, tuple) else None, "description": description}
+                for name, (kind, lo, hi, description) in SETTINGS.items()}
 
     @app.put("/settings", summary="Change settings")
     def put_settings(values: dict = Body(..., examples=[{"mp4_crf": 16}])):
@@ -468,12 +510,42 @@ def create_api(
             if name not in SETTINGS:
                 _bad(f"Unknown setting '{name}'. Available: {', '.join(SETTINGS)}")
             kind, lo, hi, _ = SETTINGS[name]
-            if kind is int:
-                values[name] = _number(name, value, lo, hi, True)
+            if kind in (int, float):
+                values[name] = _number(name, value, lo, hi, kind is int)
+            elif isinstance(kind, tuple):
+                if value not in kind:
+                    _bad(f"{name} must be one of {', '.join(repr(k) for k in kind)}")
             elif not isinstance(value, kind):
                 _bad(f"{name} must be a {'boolean' if kind is bool else 'string'}")
         settings.save_settings(**values)
+        if toolbox is not None and "toolbox_autosave_enabled" in values:
+            toolbox.set_autosave_mode(values["toolbox_autosave_enabled"], silent=True)
         return get_settings()
+
+    @app.post("/cleanup", summary="Delete the temporary files: uploads, and processed videos that were not saved")
+    def cleanup():
+        need_tools()
+        # Waiting jobs may still need them.
+        if any(j.status not in TERMINAL for j in tools.list()) or any(queue_status(j) not in TERMINAL for j in job_queue.get_all_jobs()):
+            raise HTTPException(409, "Some jobs are not finished yet, and may need the temporary files")
+        return {"report": toolbox.tb_clear_temporary_files()}
+
+    @app.get("/size", summary="The size a video will have: the closest supported one")
+    def size(width: int = Query(640, ge=1, le=4096), height: int = Query(640, ge=1, le=4096),
+             image_width: int | None = Query(None, ge=1, description="With a start image: its size; the video takes its shape"),
+             image_height: int | None = Query(None, ge=1)):
+        if image_width and image_height:
+            h, w = find_nearest_bucket(image_height, image_width, resolution=width)
+        else:
+            h, w = find_nearest_bucket(height, width, (width + height) / 2)
+        return {"width": w, "height": h}
+
+    @app.post("/metadata", summary="Read the settings of a video from its JSON file, or from the start image (PNG) next to it")
+    async def metadata(file: UploadFile = File(...)):
+        try:
+            return from_metadata(read_metadata(await file.read()))
+        except (ValueError, OSError) as e:
+            _bad(str(e))
 
     @app.get("/models", summary="The model checkpoints and whether they are downloaded")
     async def models():
@@ -493,7 +565,7 @@ def create_api(
     async def generate(
         model: str = Form("original", description="original or f1"),
         image: UploadFile | None = File(None, description="Start frame; without one the video starts from latent_type"),
-        image_from_job: str | None = Form(None, description="Or: start from the last frame of a finished job's video"),
+        image_from_job: str | None = Form(None, description="Or: start from the last frame of a finished job's video (or an output's, see /outputs)"),
         end_frame: UploadFile | None = File(None, description="Optional end frame (original only: 'Original with Endframe')"),
         end_frame_strength: float | None = Form(None, description=OPTIONS["end_frame_strength"][3]),
         latent_type: str | None = Form(None, description="Start without an image from: noise, white, black or green"),
@@ -525,7 +597,7 @@ def create_api(
     @app.post("/extend", status_code=202, summary="Extend a video (Video / Video F1), optionally towards an end frame")
     async def extend(
         video: UploadFile | None = File(None, description="The video to continue"),
-        source_job: str | None = Form(None, description="Or: continue the video of a finished job"),
+        source_job: str | None = Form(None, description="Or: continue the video of a finished job (or an output, see /outputs)"),
         model: str = Form("original", description="original (Video) or f1 (Video F1)"),
         end_frame: UploadFile | None = File(None, description="Optional end frame (original only: 'Video with Endframe')"),
         end_frame_strength: float | None = Form(None),
@@ -606,6 +678,62 @@ def create_api(
         job_id = await asyncio.to_thread(submit, "Sequence", values, frames[0], sequence_images=frames,
                                          sequence_prompts=segment_prompts, sequence_seconds=lengths, chain_segments=chain)
         return await respond([job_id], wait)
+
+    @app.post("/plot", status_code=202, summary="The same video with one to three options changed step by step, put side by side in one video")
+    async def make_plot(
+        x: str = Form(..., description='The columns, as JSON: {"axis": "steps", "values": [15, 20, 25]}. For "values", "15-30 [3]" means 3 '
+                                       'numbers from 15 to 30, and "a, b" is a list. The axes are in /options; prompt_add appends each value to '
+                                       "the prompt, and prompt_replace puts each value in the place of the first one"),
+        y: str | None = Form(None, description="The rows, like x"),
+        z: str | None = Form(None, description="Blocks of rows below each other, like x; needs y"),
+        model: str = Form("original", description="original or f1"),
+        image: UploadFile | None = File(None, description="Start frame; without one the videos start from latent_type"),
+        end_frame: UploadFile | None = File(None, description="Optional end frame, for the videos made with original"),
+        end_frame_strength: float | None = Form(None), latent_type: str | None = Form(None),
+        wait: bool = Form(False), opts: dict = Depends(generation_options),
+    ):
+        model = model.lower()
+        if model not in GENERATE_MODELS:
+            _bad(f"model must be one of {', '.join(GENERATE_MODELS)}")
+        img, end = _image(image, "image"), _image(end_frame, "end_frame")
+        given = opts | {k: v for k, v in (("end_frame_strength", end_frame_strength), ("latent_type", latent_type)) if v is not None}
+        type_of = lambda m: "Original with Endframe" if end is not None and m == "original" else GENERATE_MODELS[m]
+        base = resolve(type_of(model), given)
+        if z and not y:
+            _bad("z needs y")
+        choices = {"model": list(GENERATE_MODELS), "latent_type": list(LATENT_TYPES), "cache": list(CACHES)}
+        limits = {k: (v[1], v[2]) for k, v in OPTIONS.items()}
+        try:
+            axes = [plot.read_axis(name, _json(text, name), choices, limits, INT_OPTIONS | {"seed"})
+                    for name, text in (("x", x), ("y", y), ("z", z)) if text]
+            plot.check(axes, base["prompt"])
+        except ValueError as e:
+            _bad(str(e))
+        names = {a["axis"] for a in axes}
+        models_used = next((a["values"] for a in axes if a["axis"] == "model"), [model])
+        if end is not None and "original" not in models_used:
+            _bad("end_frame needs model=original")
+        if "end_frame_strength" in names and end is None:
+            _bad("The axis end_frame_strength needs an end_frame")
+        if "latent_type" in names and img is not None:
+            _bad("The axis latent_type is about videos without an image")
+        await remember(type_of(model), given, {"input_image": img, "end_frame_image": end}, model=model, plot={
+            name: axis for name, axis in zip("xyz", axes)})
+
+        def add() -> str:
+            starts, videos = {}, []
+            for place, changes in plot.cells(axes, base["prompt"]):
+                values = base | changes
+                made_with = values.pop("model", model)
+                params = submit(type_of(made_with), values, img, end if made_with == "original" else None, only_params=True)
+                if img is None:  # the same noise for all of them
+                    params["input_image"] = starts.setdefault(values["latent_type"], params["input_image"])
+                videos.append(params | {"plot": axes, "plot_cell": list(place)})
+            shared = {k: v for k, v in videos[0].items() if k != "plot_cell"} | {
+                "model_type": type_of(model), "prompt_text": base["prompt"], "seed": base["seed"], "input_image": None, "end_frame_image": None}
+            return job_queue.add_job(shared, job_type=JobType.GRID, child_job_params_list=videos)
+
+        return await respond([await asyncio.to_thread(add)], wait)
 
     # ------------------------------------------------------------------ prompt helpers
 
@@ -688,26 +816,102 @@ def create_api(
             steps.append({"name": name, "params": build({k: v for k, v in op.items() if k != "op"})})
         return steps
 
+    def result_of(outs: list) -> ToolResult:
+        """The videos an operation made. ``temporary``: they are not kept (see toolbox_autosave_enabled)."""
+        videos = [str(o) for o in outs if o and os.path.isfile(o)]
+        temp = getattr(toolbox, "temp_dir", None)
+        temporary = bool(temp) and any(Path(v).resolve().is_relative_to(Path(temp).resolve()) for v in videos)
+        return ToolResult(videos, {"temporary": True} if temporary else {})
+
     async def run_pipeline(kind: str, steps: list[dict], video: UploadFile | None, source_job: str | None, wait: bool, params: dict):
         need_tools()
         path = source_video(source_job) if source_job and not (video and video.filename) else await save_upload(video, "video")
+        return await process_files(kind, steps, [path], wait, params)
 
+    async def process_files(kind: str, steps: list[dict], files: list[str], wait: bool, params: dict):
         def run(progress):
-            out = toolbox.tb_process_video_batch([path], {"operations": steps}, progress=progress)
-            return ToolResult([str(out)] if out and os.path.isfile(out) else [])
+            outs, failed = [], []
+            for i, path in enumerate(files):
+                part = PartOf(progress, i, len(files)) if len(files) > 1 else progress
+                part(0, desc="Starting")  # also stops here after a cancel
+                outs.append(toolbox.tb_process_video_batch([path], {"operations": steps}, progress=part))
+                if not outs[-1]:
+                    failed.append(os.path.basename(path))
+            result = result_of(outs)
+            if result.videos and failed:
+                result.info["failed"] = failed
+            return result
 
-        job = tools.submit(kind, params | {"source": os.path.basename(path)}, run)
+        job = tools.submit(kind, params | {"source": ", ".join(os.path.basename(f) for f in files)}, run)
         return await respond([job.id], wait)
 
-    @app.post("/postprocess", status_code=202, summary="Run a chain of post-processing operations on a video")
+    async def sources(videos: list[UploadFile], source_jobs: str | None) -> list[str]:
+        """The videos of a request that takes several: the uploads, then those of the jobs."""
+        job_list = _json(source_jobs, "source_jobs") or []
+        if not isinstance(job_list, list) or not all(isinstance(j, str) for j in job_list):
+            _bad("'source_jobs' must be a JSON list of IDs")
+        found = [source_video(j) for j in job_list]
+        return [await save_upload(v, "videos") for v in videos if v.filename] + found
+
+    @app.post("/postprocess", status_code=202, summary="Run a chain of post-processing operations on one or more videos")
     async def postprocess(
         operations: str = Form(..., description='JSON list, e.g. [{"op": "upscale", "model": "RealESRGAN_x2plus"}, {"op": "export", "format": "gif"}]'),
-        video: UploadFile | None = File(None), source_job: str | None = Form(None, description="Or: the video of a finished job"),
+        video: UploadFile | None = File(None),
+        source_job: str | None = Form(None, description="Or: the video of a finished job (or an output, see /outputs)"),
+        videos: list[UploadFile] = File(default=[], description="Several videos, which all go through the same operations"),
+        source_jobs: str | None = Form(None, description="Or/also: a JSON list of job or output IDs"),
         wait: bool = Form(False),
     ):
         need_tools()
         ops = _json(operations, "operations")
-        return await run_pipeline("postprocess", pipeline(ops), video, source_job, wait, {"operations": ops})
+        steps = pipeline(ops)
+        several = await sources(videos, source_jobs)
+        if not several:
+            return await run_pipeline("postprocess", steps, video, source_job, wait, {"operations": ops})
+        if (video and video.filename) or source_job:
+            _bad("Send 'video' or 'source_job', or several with 'videos' and 'source_jobs'")
+        return await process_files("postprocess", steps, several, wait, {"operations": ops})
+
+    # Chains of operations to use again, and the settings of the filters.
+
+    @app.get("/workflows", summary="The saved chains of operations, by name")
+    def workflows():
+        return toolbox_presets.workflows()
+
+    @app.put("/workflows/{name}", summary="Save a chain of operations, as /postprocess takes it")
+    def put_workflow(name: str, operations: list[dict] = Body(..., examples=[[{"op": "upscale", "model": "RealESRGAN_x2plus"}]])):
+        need_tools()
+        pipeline(operations)
+        if name == "None":
+            _bad("Choose another name")
+        toolbox_presets.workflow_file.write(toolbox_presets.workflow_file.read() | {name: {"operations": operations}})
+        return operations
+
+    @app.get("/filter-presets", summary="The saved settings of the filters, by name")
+    def get_filter_presets():
+        return filter_presets()
+
+    @app.put("/filter-presets/{name}", summary="Save settings of the filters, as /filters takes them")
+    def put_filter_preset(name: str, values: dict = Body(..., examples=[{"contrast": 1.2}])):
+        if name == "none":
+            _bad("'none' can't be changed")
+        op_filters(values)
+        toolbox_presets.filter_file.write(toolbox_presets.filter_file.read() | {name: values})
+        return values
+
+    def delete_from(file, name: str, protected: str):
+        data = file.read()
+        if name == protected or data.pop(name, None) is None:
+            raise HTTPException(404, f"No preset named '{name}'")
+        file.write(data)
+
+    @app.delete("/workflows/{name}", status_code=204, summary="Delete a saved chain of operations")
+    def delete_workflow(name: str):
+        delete_from(toolbox_presets.workflow_file, name, "None")
+
+    @app.delete("/filter-presets/{name}", status_code=204, summary="Delete saved settings of the filters")
+    def delete_filter_preset(name: str):
+        delete_from(toolbox_presets.filter_file, name, "none")
 
     @app.post("/upscale", status_code=202, summary="Upscale a video with Real-ESRGAN, optionally restoring faces (GFPGAN)")
     async def upscale(
@@ -772,22 +976,17 @@ def create_api(
     @app.post("/join", status_code=202, summary="Join two or more videos end to end")
     async def join(
         videos: list[UploadFile] = File(default=[], description="Videos in order"),
-        source_jobs: str | None = Form(None, description='Or/also: JSON list of job IDs whose videos to append'),
+        source_jobs: str | None = Form(None, description="Or/also: JSON list of job or output IDs whose videos to append"),
         name: str | None = Form(None), wait: bool = Form(False),
     ):
         need_tools()
-        files = [await save_upload(v, "videos") for v in videos if v.filename]
-        job_list = _json(source_jobs, "source_jobs") or []
-        if not isinstance(job_list, list):
-            _bad("'source_jobs' must be a JSON list")
-        files += [source_video(j) for j in job_list]
+        files = await sources(videos, source_jobs)
         if len(files) < 2:
             _bad("Joining needs at least two videos")
         base = re.sub(r"[^A-Za-z0-9_-]+", "_", name) if name else None
 
         def run(progress):
-            out = toolbox.tb_join_videos(files, base, progress=progress)
-            return ToolResult([str(out)] if out and os.path.isfile(out) else [])
+            return result_of([toolbox.tb_join_videos(files, base, progress=progress)])
 
         job = tools.submit("join", {"videos": [os.path.basename(f) for f in files], "name": base}, run)
         return await respond([job.id], wait)
@@ -798,6 +997,11 @@ def create_api(
         path = await save_upload(video, "video")
         report = await asyncio.to_thread(toolbox.tb_analyze_video_input, path)
         return {"report": report}
+
+    # ------------------------------------------------------------------ files
+
+    unfinished = lambda: {output_id(j) for j in job_queue.get_all_jobs() if queue_status(j) not in TERMINAL}
+    add_file_routes(app, outputs, unfinished, from_metadata, toolbox, tools, save_upload, source_video, respond)
 
     # ------------------------------------------------------------------ last state
 
@@ -840,13 +1044,65 @@ def create_api(
             cancelled += tools.cancel_queued()
         return {"cancelled": cancelled}
 
+    @app.delete("/jobs/finished", summary="Take the finished jobs out of the list. Their files stay")
+    def clear_finished():
+        return {"removed": job_queue.clear_finished() + (tools.clear_finished() if tools else 0)}
+
+    @app.get("/queue/saved", summary="How many videos were still waiting when the app stopped")
+    def saved_queue():
+        return {"waiting": job_queue.saved_count()}
+
+    @app.post("/queue/resume", summary="Queue the videos that were still waiting when the app stopped")
+    def resume_queue():
+        return job_queue.resume()
+
+    @app.delete("/queue/saved", summary="Forget the videos that were still waiting when the app stopped")
+    def discard_queue():
+        return {"discarded": job_queue.discard_saved()}
+
+    @app.get("/queue/export", summary="The waiting and running generation jobs with their images, as a zip file for /queue/import")
+    async def export_queue():
+        uploads.mkdir(parents=True, exist_ok=True)
+        path = uploads / f"queue_{uuid.uuid4().hex[:8]}.zip"
+        if not await asyncio.to_thread(job_queue.export_zip, path):
+            path.unlink(missing_ok=True)
+            raise HTTPException(404, "No videos are waiting")
+        return FileResponse(path, media_type="application/zip", filename="queue_export.zip", background=BackgroundTask(path.unlink, missing_ok=True))
+
+    @app.post("/queue/import", summary="Queue the jobs of an exported zip file, or of a queue.json")
+    async def import_queue(file: UploadFile = File(...)):
+        uploads.mkdir(parents=True, exist_ok=True)
+        path = uploads / f"queue_{uuid.uuid4().hex[:8]}"
+        path.write_bytes(await file.read())
+        try:
+            return await asyncio.to_thread(job_queue.import_file, path)
+        except (ValueError, OSError, BadZipFile) as e:
+            _bad(f"Could not read this queue: {e}")
+        finally:
+            path.unlink(missing_ok=True)
+
     @app.get("/jobs/{job_id}")
     async def get_job(job_id: str, wait: bool = False):
         describe(job_id)  # 404 before waiting
         return await respond([job_id], wait)
 
-    @app.delete("/jobs/{job_id}", summary="Cancel a queued or running job")
-    def cancel_job(job_id: str):
+    @app.post("/jobs/{job_id}/save", summary="Keep the videos of a post-processing job that were only temporary")
+    def save_job(job_id: str):
+        job = tools.get(job_id) if tools else None
+        if job is None:
+            raise HTTPException(404, "No such post-processing job")
+        if job.info.get("temporary"):
+            job.videos = [str(toolbox.tb_copy_video_to_permanent_storage(v)) for v in job.videos if os.path.isfile(v)]
+            job.info.pop("temporary")
+        return describe(job_id)
+
+    @app.delete("/jobs/{job_id}", summary="Cancel a queued or running job, or take a finished one out of the list")
+    def cancel_job(job_id: str, remove: bool = Query(False, description="Take it out of the list if it is finished. Its files stay")):
+        if remove:
+            body = describe(job_id)
+            if body["status"] in TERMINAL:
+                job_queue.remove(job_id) or tools and tools.remove(job_id)
+                return body
         if job_queue.get_job(job_id) is not None:
             job_queue.cancel_job(job_id)
         elif tools and tools.get(job_id):

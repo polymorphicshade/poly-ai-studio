@@ -17,5 +17,5 @@
   "routes": {
     "/api/framepack": "/api"
   },
-  "light": "/api/(unload|analyze|filters|loop|export|join)"
+  "light": "/api/(unload|analyze|filters|loop|export|join|cleanup|metadata|frames(/.*)?|jobs/[^/]+/save)"
 }

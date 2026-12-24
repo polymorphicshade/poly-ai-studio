@@ -315,6 +315,146 @@
     }
    }
   },
+  "/cleanup": {
+   "post": {
+    "summary": "Delete the temporary files: uploads, and processed videos that were not saved",
+    "operationId": "cleanup_cleanup_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/size": {
+   "get": {
+    "summary": "The size a video will have: the closest supported one",
+    "operationId": "size_size_get",
+    "parameters": [
+     {
+      "name": "width",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 4096,
+       "minimum": 1,
+       "default": 640,
+       "title": "Width"
+      }
+     },
+     {
+      "name": "height",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 4096,
+       "minimum": 1,
+       "default": 640,
+       "title": "Height"
+      }
+     },
+     {
+      "name": "image_width",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "minimum": 1
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "With a start image: its size; the video takes its shape",
+       "title": "Image Width"
+      },
+      "description": "With a start image: its size; the video takes its shape"
+     },
+     {
+      "name": "image_height",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "minimum": 1
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Image Height"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/metadata": {
+   "post": {
+    "summary": "Read the settings of a video from its JSON file, or from the start image (PNG) next to it",
+    "operationId": "metadata_metadata_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_metadata_metadata_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/models": {
    "get": {
     "summary": "The model checkpoints and whether they are downloaded",
@@ -473,6 +613,42 @@
     }
    }
   },
+  "/plot": {
+   "post": {
+    "summary": "The same video with one to three options changed step by step, put side by side in one video",
+    "operationId": "make_plot_plot_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_make_plot_plot_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/enhance": {
    "post": {
     "summary": "Rewrite a prompt with more visual detail (a small local LLM)",
@@ -547,7 +723,7 @@
   },
   "/postprocess": {
    "post": {
-    "summary": "Run a chain of post-processing operations on a video",
+    "summary": "Run a chain of post-processing operations on one or more videos",
     "operationId": "postprocess_postprocess_post",
     "requestBody": {
      "content": {
@@ -567,6 +743,212 @@
         "schema": {}
        }
       }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/workflows": {
+   "get": {
+    "summary": "The saved chains of operations, by name",
+    "operationId": "workflows_workflows_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/workflows/{name}": {
+   "put": {
+    "summary": "Save a chain of operations, as /postprocess takes it",
+    "operationId": "put_workflow_workflows__name__put",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "array",
+        "items": {
+         "type": "object",
+         "additionalProperties": true
+        },
+        "examples": [
+         [
+          {
+           "op": "upscale",
+           "model": "RealESRGAN_x2plus"
+          }
+         ]
+        ],
+        "title": "Operations"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete a saved chain of operations",
+    "operationId": "delete_workflow_workflows__name__delete",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/filter-presets": {
+   "get": {
+    "summary": "The saved settings of the filters, by name",
+    "operationId": "get_filter_presets_filter_presets_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/filter-presets/{name}": {
+   "put": {
+    "summary": "Save settings of the filters, as /filters takes them",
+    "operationId": "put_filter_preset_filter_presets__name__put",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": true,
+        "examples": [
+         {
+          "contrast": 1.2
+         }
+        ],
+        "title": "Values"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete saved settings of the filters",
+    "operationId": "delete_filter_preset_filter_presets__name__delete",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
      },
      "422": {
       "description": "Validation Error",
@@ -828,6 +1210,500 @@
     }
    }
   },
+  "/outputs": {
+   "get": {
+    "summary": "The videos made so far, newest first. An item's 'id' can be used wherever a job's ID is taken as a source",
+    "operationId": "list_outputs_outputs_get",
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 500,
+       "minimum": 1,
+       "default": 60,
+       "title": "Limit"
+      }
+     },
+     {
+      "name": "offset",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Offset"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/outputs/video/{name}": {
+   "get": {
+    "summary": "An earlier video",
+    "operationId": "output_video_outputs_video__name__get",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     },
+     {
+      "name": "download",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Download"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/outputs/thumbnail/{name}": {
+   "get": {
+    "summary": "A small picture from the middle of an earlier video (JPEG)",
+    "operationId": "output_thumbnail_outputs_thumbnail__name__get",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/outputs/last-frame/{name}": {
+   "get": {
+    "summary": "The last frame of an earlier video (PNG)",
+    "operationId": "output_last_frame_outputs_last_frame__name__get",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/outputs/info/{name}": {
+   "get": {
+    "summary": "How an earlier video was made: its metadata, and the settings to make it again",
+    "operationId": "output_info_outputs_info__name__get",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/frames": {
+   "get": {
+    "summary": "The videos taken apart into frames, newest first",
+    "operationId": "list_frames_frames_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "summary": "Take a video apart into frames. The job's 'info' has the name of the set",
+    "operationId": "extract_frames_frames_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_extract_frames_frames_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/frames/{name}": {
+   "get": {
+    "summary": "The frames of a set, in order",
+    "operationId": "get_frames_frames__name__get",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Delete a set of frames",
+    "operationId": "delete_frames_frames__name__delete",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/frames/{name}/video": {
+   "post": {
+    "summary": "Make a video from the frames that are left in a set",
+    "operationId": "frames_to_video_frames__name__video_post",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_frames_to_video_frames__name__video_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/frames/{name}/delete": {
+   "post": {
+    "summary": "Delete some frames of a set",
+    "operationId": "delete_some_frames__name__delete_post",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_delete_some_frames__name__delete_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/frames/{name}/{frame}": {
+   "get": {
+    "summary": "One frame",
+    "operationId": "get_frame_frames__name___frame__get",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     },
+     {
+      "name": "frame",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Frame"
+      }
+     },
+     {
+      "name": "width",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "maximum": 2048,
+         "minimum": 16
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "A smaller JPEG for previews",
+       "title": "Width"
+      },
+      "description": "A smaller JPEG for previews"
+     },
+     {
+      "name": "download",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Download"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/last-state": {
    "get": {
     "summary": "The settings and inputs of the last generation sent with remember=true",
@@ -943,6 +1819,120 @@
     }
    }
   },
+  "/jobs/finished": {
+   "delete": {
+    "summary": "Take the finished jobs out of the list. Their files stay",
+    "operationId": "clear_finished_jobs_finished_delete",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/queue/saved": {
+   "get": {
+    "summary": "How many videos were still waiting when the app stopped",
+    "operationId": "saved_queue_queue_saved_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "summary": "Forget the videos that were still waiting when the app stopped",
+    "operationId": "discard_queue_queue_saved_delete",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/queue/resume": {
+   "post": {
+    "summary": "Queue the videos that were still waiting when the app stopped",
+    "operationId": "resume_queue_queue_resume_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/queue/export": {
+   "get": {
+    "summary": "The waiting and running generation jobs with their images, as a zip file for /queue/import",
+    "operationId": "export_queue_queue_export_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/queue/import": {
+   "post": {
+    "summary": "Queue the jobs of an exported zip file, or of a queue.json",
+    "operationId": "import_queue_queue_import_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_import_queue_queue_import_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/jobs/{job_id}": {
    "get": {
     "summary": "Get Job",
@@ -990,8 +1980,57 @@
     }
    },
    "delete": {
-    "summary": "Cancel a queued or running job",
+    "summary": "Cancel a queued or running job, or take a finished one out of the list",
     "operationId": "cancel_job_jobs__job_id__delete",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "remove",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Take it out of the list if it is finished. Its files stay",
+       "default": false,
+       "title": "Remove"
+      },
+      "description": "Take it out of the list if it is finished. Its files stay"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/jobs/{job_id}/save": {
+   "post": {
+    "summary": "Keep the videos of a post-processing job that were only temporary",
+    "operationId": "save_job_jobs__job_id__save_post",
     "parameters": [
      {
       "name": "job_id",
@@ -1538,6 +2577,27 @@
     ],
     "title": "Body_caption_caption_post"
    },
+   "Body_delete_some_frames__name__delete_post": {
+    "properties": {
+     "frames": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Frames",
+      "examples": [
+       [
+        "frame_000004.png"
+       ]
+      ]
+     }
+    },
+    "type": "object",
+    "required": [
+     "frames"
+    ],
+    "title": "Body_delete_some_frames__name__delete_post"
+   },
    "Body_enhance_enhance_post": {
     "properties": {
      "prompt": {
@@ -1640,7 +2700,7 @@
        }
       ],
       "title": "Source Job",
-      "description": "Or: continue the video of a finished job"
+      "description": "Or: continue the video of a finished job (or an output, see /outputs)"
      },
      "model": {
       "type": "string",
@@ -1947,6 +3007,48 @@
     "type": "object",
     "title": "Body_extend_extend_post"
    },
+   "Body_extract_frames_frames_post": {
+    "properties": {
+     "video": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video"
+     },
+     "source_job": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Job",
+      "description": "Or: the video of a finished job or an output"
+     },
+     "every": {
+      "type": "integer",
+      "minimum": 1.0,
+      "title": "Every",
+      "description": "Keep every Nth frame",
+      "default": 1
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Body_extract_frames_frames_post"
+   },
    "Body_filters_filters_post": {
     "properties": {
      "video": {
@@ -1989,6 +3091,36 @@
     ],
     "title": "Body_filters_filters_post"
    },
+   "Body_frames_to_video_frames__name__video_post": {
+    "properties": {
+     "fps": {
+      "type": "integer",
+      "maximum": 240.0,
+      "minimum": 1.0,
+      "title": "Fps",
+      "default": 30
+     },
+     "title": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Title",
+      "description": "The video's file name (optional)"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Body_frames_to_video_frames__name__video_post"
+   },
    "Body_generate_generate_post": {
     "properties": {
      "model": {
@@ -2020,7 +3152,7 @@
        }
       ],
       "title": "Image From Job",
-      "description": "Or: start from the last frame of a finished job's video"
+      "description": "Or: start from the last frame of a finished job's video (or an output's, see /outputs)"
      },
      "end_frame": {
       "anyOf": [
@@ -2324,6 +3456,20 @@
     "type": "object",
     "title": "Body_generate_generate_post"
    },
+   "Body_import_queue_queue_import_post": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "File"
+     }
+    },
+    "type": "object",
+    "required": [
+     "file"
+    ],
+    "title": "Body_import_queue_queue_import_post"
+   },
    "Body_interpolate_interpolate_post": {
     "properties": {
      "video": {
@@ -2397,7 +3543,7 @@
        }
       ],
       "title": "Source Jobs",
-      "description": "Or/also: JSON list of job IDs whose videos to append"
+      "description": "Or/also: JSON list of job or output IDs whose videos to append"
      },
      "name": {
       "anyOf": [
@@ -2465,6 +3611,359 @@
     "type": "object",
     "title": "Body_loop_loop_post"
    },
+   "Body_make_plot_plot_post": {
+    "properties": {
+     "x": {
+      "type": "string",
+      "title": "X",
+      "description": "The columns, as JSON: {\"axis\": \"steps\", \"values\": [15, 20, 25]}. For \"values\", \"15-30 [3]\" means 3 numbers from 15 to 30, and \"a, b\" is a list. The axes are in /options; prompt_add appends each value to the prompt, and prompt_replace puts each value in the place of the first one"
+     },
+     "y": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Y",
+      "description": "The rows, like x"
+     },
+     "z": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Z",
+      "description": "Blocks of rows below each other, like x; needs y"
+     },
+     "model": {
+      "type": "string",
+      "title": "Model",
+      "description": "original or f1",
+      "default": "original"
+     },
+     "image": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image",
+      "description": "Start frame; without one the videos start from latent_type"
+     },
+     "end_frame": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Frame",
+      "description": "Optional end frame, for the videos made with original"
+     },
+     "end_frame_strength": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Frame Strength"
+     },
+     "latent_type": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latent Type"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     },
+     "prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prompt",
+      "description": "Prompt; timestamps give sections their own prompt, e.g. '[1s: waves] [3s: jumps]'"
+     },
+     "negative_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative Prompt"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Random seed; omit or -1 for a random one"
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seconds",
+      "description": "Video length in seconds"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width",
+      "description": "Width; the nearest supported bucket is used (with an image, its aspect ratio wins)"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Height",
+      "description": "Height; the nearest supported bucket is used"
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps"
+     },
+     "cfg": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cfg",
+      "description": "Real CFG scale; above 1 roughly doubles the time"
+     },
+     "distilled_cfg": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Distilled Cfg"
+     },
+     "cfg_rescale": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cfg Rescale"
+     },
+     "latent_window_size": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latent Window Size"
+     },
+     "blend_sections": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Blend Sections",
+      "description": "Sections to blend between timestamped prompts"
+     },
+     "cache": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache",
+      "description": "magcache, teacache or none"
+     },
+     "magcache_threshold": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Threshold"
+     },
+     "magcache_max_skips": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Max Skips"
+     },
+     "magcache_retention": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Retention"
+     },
+     "teacache_steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teacache Steps"
+     },
+     "teacache_threshold": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teacache Threshold"
+     },
+     "loras": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Loras",
+      "description": "JSON {\"name\": weight, ...} (or a list of names, weight 1.0); see /api/loras"
+     },
+     "preset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset",
+      "description": "A saved preset of this generation type (see /presets); explicit fields override it"
+     },
+     "save_metadata": {
+      "type": "boolean",
+      "title": "Save Metadata",
+      "description": "Write the metadata JSON and start image next to the video",
+      "default": true
+     },
+     "remember": {
+      "type": "boolean",
+      "title": "Remember",
+      "description": "Keep these settings and inputs for GET /last-state",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "x"
+    ],
+    "title": "Body_make_plot_plot_post"
+   },
+   "Body_metadata_metadata_post": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "File"
+     }
+    },
+    "type": "object",
+    "required": [
+     "file"
+    ],
+    "title": "Body_metadata_metadata_post"
+   },
    "Body_postprocess_postprocess_post": {
     "properties": {
      "operations": {
@@ -2494,7 +3993,29 @@
        }
       ],
       "title": "Source Job",
-      "description": "Or: the video of a finished job"
+      "description": "Or: the video of a finished job (or an output, see /outputs)"
+     },
+     "videos": {
+      "items": {
+       "type": "string",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Videos",
+      "description": "Several videos, which all go through the same operations",
+      "default": []
+     },
+     "source_jobs": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Jobs",
+      "description": "Or/also: a JSON list of job or output IDs"
      },
      "wait": {
       "type": "boolean",

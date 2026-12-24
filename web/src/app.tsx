@@ -211,10 +211,15 @@ function GpuMeter() {
           <div key={g.index}>
             <p className="font-medium">{g.name}</p>
             <p className="text-muted-foreground text-xs">
-              {g.used_gb} of {g.total_gb} GB used by all programs{g.load_percent != null && ` · ${g.load_percent}% busy`}
+              {g.used_gb} of {g.total_gb} GB used by all programs{g.load_percent != null && ` · ${g.load_percent}% busy`}{g.temperature_c != null && ` · ${g.temperature_c} °C`}
             </p>
           </div>
         ))}
+        {status?.ram && (
+          <p className="text-muted-foreground text-xs">
+            {status.ram.used_gb} of {status.ram.total_gb} GB of the computer's memory used
+          </p>
+        )}
         <ul className="space-y-2">
           {tools.map((tool) => {
             const row = status?.services.find((s) => s.id === tool.id)

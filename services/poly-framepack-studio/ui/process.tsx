@@ -1,11 +1,10 @@
-import { ArrowDown, ArrowUp, X } from "lucide-react"
-import { useState } from "react"
+import { ArrowDown, ArrowUp, RotateCcw, X } from "lucide-react"
 import { Hint, NumberField, Picker, Row, Section, SelectField, SliderField, SwitchField, TextField } from "@/components/fields"
 import { Button } from "@/components/ui/button"
 import { title, uid } from "@/lib/format"
-import { type Options, useData } from "./api"
-
-export type Step = { key: string; op: string } & Record<string, unknown>
+import { API, type Options, useData } from "./api"
+import { SavedBar } from "./saved"
+import { operations, type Step } from "./settings"
 
 const NAMES: Record<string, string> = { upscale: "Upscale", interpolate: "Smooth or change speed", filters: "Colours and filters", loop: "Loop", export: "Convert" }
 
@@ -19,16 +18,14 @@ export function newStep(op: string, post: Options["postprocess"]): Step {
   return { key: uid(), op, ...start[op] }
 }
 
-/** The steps as the API takes them. */
-export const operations = (steps: Step[]) => steps.map(({ key: _, ...step }) => Object.fromEntries(Object.entries(step).filter(([, v]) => v !== null && v !== "")))
-
 /** What is done to a video, one step after another. */
 export function Steps({ steps, onChange }: { steps: Step[]; onChange: (steps: Step[]) => void }) {
-  const { postprocess: post } = useData().options
+  const { options: { postprocess: post }, workflows } = useData()
   const change = (i: number) => (patch: Record<string, unknown>) => onChange(steps.map((s, at) => (at === i ? { ...s, ...patch } : s)))
   const swap = (a: number, b: number) => onChange(steps.map((s, i) => (i === a ? steps[b] : i === b ? steps[a] : s)))
   return (
     <div className="space-y-3">
+      <SavedBar label="Saved workflows" what="these steps" names={Object.keys(workflows)} path={`${API}/workflows`} make={() => operations(steps)} onLoad={(name) => onChange(workflows[name].map((step) => ({ key: uid(), ...step })))} />
       {steps.map((step, i) => (
         <section key={step.key} aria-label={NAMES[step.op]} className="space-y-4 rounded-lg border p-3">
           <div className="flex items-center gap-1">
@@ -49,6 +46,20 @@ export function Steps({ steps, onChange }: { steps: Step[]; onChange: (steps: St
         </section>
       ))}
       <Picker aria-label="Add a step" value="" onChange={(op) => op && onChange([...steps, newStep(op, post)])} options={[{ value: "", label: "Add a step…" }, ...Object.entries(NAMES).map(([value, label]) => ({ value, label }))]} />
+      {steps.length > 0 && (
+        <Button type="button" variant="ghost" size="sm" onClick={() => onChange([])}>
+          <RotateCcw /> Remove all steps
+        </Button>
+      )}
+      <Section title="Tips">
+        <ul className="text-muted-foreground list-disc space-y-1.5 pl-4 text-xs leading-relaxed">
+          <li>The steps run from top to bottom. Smoothing before upscaling is much faster, as there are fewer pixels to work on.</li>
+          <li>If the GPU runs out of memory while upscaling, choose smaller tiles.</li>
+          <li>"Use less memory" works frame by frame, for videos that don't fit into the computer's memory. It is slower, and can't change the speed.</li>
+          <li>For 4x as many frames of a long video, add two smoothing steps of 2x that use less memory.</li>
+          <li>Put Convert last. A GIF gets big quickly: a smaller width helps most.</li>
+        </ul>
+      </Section>
     </div>
   )
 }
@@ -104,22 +115,19 @@ function StepFields({ step, change, post }: { step: Step; change: (patch: Record
 }
 
 function Filters({ step, change, post }: { step: Step; change: (patch: Record<string, unknown>) => void; post: Options["postprocess"] }) {
-  const [preset, setPreset] = useState("")
+  const presets = post.filter_presets
   const none = Object.fromEntries(Object.keys(post.filters).map((name) => [name, null]))
   return (
     <>
-      <SelectField label="Look" value={preset} onChange={(name) => {
-        setPreset(name)
-        change({ ...none, ...post.filter_presets[name] })
-      }} options={[{ value: "", label: "Custom" }, ...Object.keys(post.filter_presets).map((name) => ({ value: name, label: title(name) }))]} />
+      <SavedBar label="Look" what="these filters" instant names={Object.keys(presets).filter((name) => name !== "none")} path={`${API}/filter-presets`} make={() => Object.fromEntries(Object.keys(none).flatMap((name) => (typeof step[name] === "number" ? [[name, step[name]]] : [])))} onLoad={(name) => change({ ...none, ...presets[name] })} />
       <Section title="Adjust" defaultOpen>
         <Hint>An empty box leaves that part of the video as it is.</Hint>
         {Object.entries(post.filters).map(([name, limits]) => (
-          <SliderField key={name} label={title(name)} value={(step[name] as number | null) ?? null} fallback={limits.default} min={limits.min} max={limits.max} step={limits.max > 10 ? 1 : 0.1} onChange={(value) => {
-            setPreset("")
-            change({ [name]: value })
-          }} />
+          <SliderField key={name} label={title(name)} value={(step[name] as number | null) ?? null} fallback={limits.default} min={limits.min} max={limits.max} step={limits.max > 10 ? 1 : 0.1} onChange={(value) => change({ [name]: value })} />
         ))}
+        <Button type="button" variant="ghost" size="sm" className="justify-self-start" onClick={() => change(none)}>
+          <RotateCcw /> Reset all
+        </Button>
       </Section>
     </>
   )

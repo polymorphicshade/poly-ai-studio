@@ -8,7 +8,7 @@ from typing import Any, Iterable, Optional
 
 import httpx
 
-from .gpu import GpuGate, read_gpus
+from .gpu import GpuGate, read_gpus, read_ram
 from .services import Service
 
 QUICK = httpx.Timeout(4.0)
@@ -68,7 +68,7 @@ class Hub:
 
     async def status(self) -> dict[str, Any]:
         gpus, *rows = await asyncio.gather(asyncio.to_thread(read_gpus), *(self.service_status(s) for s in self.services.values()))
-        return {"gpus": gpus, "services": rows}
+        return {"gpus": gpus, "ram": read_ram(), "services": rows}
 
     # ------------------------------------------------------------------ memory
 
