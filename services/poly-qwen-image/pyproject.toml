@@ -10,17 +10,18 @@ requires-python = ">=3.10"
 dependencies = [
     "torch>=2.4",
     "torchvision",
-    # QwenImage21Pipeline is only on diffusers main at the time of writing.
-    "diffusers @ git+https://github.com/huggingface/diffusers",
-    "transformers>=5.17",
-    "accelerate",
-    "huggingface_hub",
-    "gguf",
+    # The versions this was tested with, so that every build gets the same ones. Newer ones have broken it before.
+    # QwenImage21Pipeline was only on diffusers main at the time of writing.
+    "diffusers @ git+https://github.com/huggingface/diffusers@b800f828f3951c4d206e154411bcbfa693cd322e",
+    "transformers==5.20.1",
+    "accelerate==1.15.0",
+    "huggingface_hub==2.2.0",
+    "gguf==0.19.0",
     # ControlNet preprocessors (pose, HED, line art, MLSD); pulls in opencv.
     "controlnet_aux",
     # Loads the super-resolution models used by upscale (Real-ESRGAN, RealPLKSR, ...).
     "spandrel",
-    "bitsandbytes",
+    "bitsandbytes==0.50.2",
     "pillow",
     "numpy",
     "fastapi",

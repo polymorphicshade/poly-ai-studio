@@ -45,6 +45,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     TORCH_HOME=/data/cache/torch \
     XDG_CACHE_HOME=/data/cache \
     HF_HUB_DISABLE_TELEMETRY=1 \
+    USE_HUB_KERNELS=NO \
     QWEN_IMAGE_SERVE_ARGS=""
 
 USER app
