@@ -58,7 +58,30 @@ RUN pip install -r requirements_versions.txt wheel \
 ARG ONNXRUNTIME_PACKAGE=onnxruntime-gpu==1.17.1
 ARG ONNXRUNTIME_INDEX_URL=https://aiinfra.pkgs.visualstudio.com/PublicPackages/_packaging/onnxruntime-cuda-12/pypi/simple/
 
-# launch.py does the rest of the setup: xformers, open_clip, the repositories it clones, and the
+# The repositories launch.py would clone, in their own layer so that source changes don't download them
+# again: only the pinned commits, and with more than one try. The same URLs and commits as in
+# modules/launch_utils.py; launch.py fetches what it needs if they differ.
+RUN clone() { \
+        for wait in 2 5 15 30 0; do \
+            rm -rf "repositories/$1"; \
+            git init -q "repositories/$1" \
+                && git -C "repositories/$1" config core.filemode false \
+                && git -C "repositories/$1" remote add origin "$2" \
+                && git -C "repositories/$1" fetch -q --depth 1 origin "$3" \
+                && git -C "repositories/$1" -c advice.detachedHead=false checkout -q FETCH_HEAD \
+                && return 0; \
+            echo "Could not clone $2"; \
+            sleep $wait; \
+        done; \
+        return 1; \
+    } \
+    && clone stable-diffusion-webui-assets https://github.com/AUTOMATIC1111/stable-diffusion-webui-assets.git 6f7db241d2f8ba7457bac5ca9753331f0c266917 \
+    && clone stable-diffusion-stability-ai https://github.com/w-e-w/stablediffusion.git cf1d67a6fd5ea1aa600c4df58e5b47da45f6bdbf \
+    && clone generative-models https://github.com/Stability-AI/generative-models.git 45c443b316737a4ab6e40413d7794a7f5657c19f \
+    && clone k-diffusion https://github.com/crowsonkb/k-diffusion.git ab527a9a6d347f364e3d185ba6d714e22d80cb3c \
+    && clone BLIP https://github.com/salesforce/BLIP.git 48211a1594f1321b00f14c9f7a5b4813144b2fb9
+
+# launch.py does the rest of the setup: xformers, open_clip, and the
 # extensions in bundled-extensions.txt with the packages their install.py scripts install. It
 # runs again on every start, finds everything in place and moves on.
 #

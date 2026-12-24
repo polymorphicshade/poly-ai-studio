@@ -26,6 +26,7 @@ import pathlib
 import re
 import shutil
 import subprocess
+import time
 from typing import NamedTuple
 
 from packaging.requirements import Requirement
@@ -146,7 +147,16 @@ def install_one(extension: BundledExtension):
             shutil.copytree(seed, partial, symlinks=True)
         else:
             print(f"Installing bundled extension {extension.name} from {extension.url}")
-            clone(extension, partial)
+            for wait in (2, 5, None):  # downloads fail now and then
+                try:
+                    clone(extension, partial)
+                    break
+                except RuntimeError as e:
+                    shutil.rmtree(partial, ignore_errors=True)
+                    if wait is None:
+                        raise
+                    print(f"{e}\nTrying again...")
+                    time.sleep(wait)
 
         os.replace(partial, dest)
     finally:

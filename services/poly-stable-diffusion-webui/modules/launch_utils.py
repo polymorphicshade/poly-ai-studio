@@ -10,6 +10,7 @@ import importlib.metadata
 import platform
 import json
 import shlex
+import time
 from functools import lru_cache
 
 from modules import cmd_args, errors
@@ -188,11 +189,16 @@ def git_clone(url, dir, name, commithash=None):
 
         return
 
-    try:
-        run(f'"{git}" clone --config core.filemode=false "{url}" "{dir}"', f"Cloning {name} into {dir}...", f"Couldn't clone {name}", live=True)
-    except RuntimeError:
-        shutil.rmtree(dir, ignore_errors=True)
-        raise
+    for wait in (2, 5, None):  # downloads fail now and then
+        try:
+            run(f'"{git}" clone --config core.filemode=false "{url}" "{dir}"', f"Cloning {name} into {dir}...", f"Couldn't clone {name}", live=True)
+            break
+        except RuntimeError as e:
+            shutil.rmtree(dir, ignore_errors=True)
+            if wait is None:
+                raise
+            print(f"{e}\nTrying again...")
+            time.sleep(wait)
 
     if commithash is not None:
         run(f'"{git}" -C "{dir}" checkout {commithash}', None, "Couldn't checkout {name}'s hash: {commithash}")
