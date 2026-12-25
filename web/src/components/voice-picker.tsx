@@ -42,10 +42,12 @@ export function VoicePicker({ label = "Voice", voices, value, onChange, language
     })
   }
 
+  // The least height of the list, for ToolLayout: all of its rows, or a good part of the window.
+  const rows = `${shown.length * 2 + new Set(shown.map((v) => v.kind)).size * 1.5}rem`
   return (
-    <Field label={label}>
-      <div className="rounded-lg border">
-        <div className="flex flex-wrap gap-1.5 border-b p-1.5">
+    <Field label={label} className="fill-height flex flex-col" style={{ minHeight: `calc(min(${rows}, max(14rem, 40dvh)) + 7.5rem)` }}>
+      <div className="flex min-h-0 flex-col rounded-lg border">
+        <div className="flex shrink-0 flex-wrap gap-1.5 border-b p-1.5">
           <div className="relative min-w-24 flex-1">
             <Search className="text-muted-foreground absolute top-2 left-2 size-4" />
             <Input aria-label="Search voices" placeholder={`Search ${voices.length} voices`} value={query} onChange={(e) => setQuery(e.target.value)} className="h-8 pl-8" />
@@ -53,7 +55,7 @@ export function VoicePicker({ label = "Voice", voices, value, onChange, language
           {kinds.length > 1 && <Picker aria-label="Kind" size="sm" className="w-36" value={kind} onChange={setKind} options={[{ value: "", label: "All kinds" }, ...kinds.map((k) => ({ value: k, label: KINDS[k] }))]} />}
           {languages.length > 1 && <Picker aria-label="Language" size="sm" className="w-40" value={language} onChange={setLanguage} options={[{ value: "", label: "All languages" }, ...languages.map((l) => ({ value: l, label: languageName(l) }))]} />}
         </div>
-        <div ref={list} role="radiogroup" aria-label={label} className="max-h-56 overflow-y-auto p-1">
+        <div ref={list} role="radiogroup" aria-label={label} className="max-h-[max(14rem,50dvh)] min-h-0 overflow-y-auto p-1 lg:group-has-[>.fill-height]/settings:max-h-none">
           {kinds.map((k) => {
             const group = shown.filter((v) => v.kind === k)
             if (!group.length) return null
@@ -80,7 +82,7 @@ export function VoicePicker({ label = "Voice", voices, value, onChange, language
           {!shown.length && <p className="text-muted-foreground p-4 text-center">No voices match</p>}
         </div>
       </div>
-      <div className="flex min-h-7 items-center gap-2">
+      <div className="flex min-h-7 shrink-0 items-center gap-2">
         <Hint className="flex-1">{current ? current.description : "Pick a voice"}</Hint>
         {current?.kind === "cloned" && (
           <Button type="button" variant="ghost" size="sm" className="text-destructive" onClick={remove}>

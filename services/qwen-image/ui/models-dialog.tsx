@@ -10,7 +10,7 @@ export function ModelsDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const { models } = useModels()
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Models</DialogTitle>
           <DialogDescription>A model downloads by itself the first time it is used. Quantized ones need far less GPU memory: GGUF Q4_K_M is a good choice for 12 to 16 GB.</DialogDescription>

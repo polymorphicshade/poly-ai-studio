@@ -324,7 +324,7 @@ function Details({ entry, languageName }: { entry: Entry<Speech>; languageName: 
   if (json) {
     return (
       <div className="space-y-2">
-        <Textarea readOnly aria-label="Transcript" className="max-h-96" value={String(json.text)} />
+        <Textarea readOnly aria-label="Transcript" className="max-h-[70dvh]" value={String(json.text)} />
         <Facts items={[`${seconds(json.duration as number)} of audio`, `transcribed in ${seconds(json.elapsed as number)}`, !!json.language && languageName(json.language)]} />
         <CopyButton text={String(json.text)} />
       </div>

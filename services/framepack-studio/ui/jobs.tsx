@@ -228,7 +228,7 @@ function JobCard({ job, parts = [], ...actions }: { job: Job; parts?: Job[] } & 
       )}
       {over && !!log?.length && (
         <Section title="Messages">
-          <pre className="text-muted-foreground max-h-60 overflow-y-auto font-mono text-xs whitespace-pre-wrap">{log.join("\n")}</pre>
+          <pre className="text-muted-foreground max-h-[70dvh] overflow-y-auto font-mono text-xs whitespace-pre-wrap">{log.join("\n")}</pre>
         </Section>
       )}
     </li>

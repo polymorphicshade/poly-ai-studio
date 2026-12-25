@@ -95,7 +95,7 @@ function VideoRow({ video, index, onUp, onRemove }: { video: Video; index: numbe
           <X />
         </Button>
       </div>
-      {report?.video === video && <Notice tone="info" className="max-h-60 overflow-y-auto font-mono">{report.text}</Notice>}
+      {report?.video === video && <Notice tone="info" className="max-h-[60dvh] overflow-y-auto font-mono">{report.text}</Notice>}
     </div>
   )
 }

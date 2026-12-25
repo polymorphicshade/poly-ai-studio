@@ -35,7 +35,7 @@ const TECHNICAL = ["override_system_prompt", "system_prompt_template", "enhancer
 export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>Framepack settings</DialogTitle>
           <DialogDescription>They apply to every video, whoever makes it.</DialogDescription>

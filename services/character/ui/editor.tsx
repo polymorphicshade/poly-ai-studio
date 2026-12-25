@@ -26,7 +26,7 @@ export type Subject = { character?: Character; start?: Partial<Profile> }
 export function Editor({ subject, onClose, onSaved }: { subject: Subject | null; onClose: () => void; onSaved: (character: Character) => Promise<void> }) {
   return (
     <Dialog open={subject !== null} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent className="flex h-[min(52rem,calc(100dvh-2rem))] flex-col gap-0 p-0 sm:max-w-2xl" onInteractOutside={(e) => e.preventDefault()}>
+      <DialogContent className="flex h-[calc(100dvh-2rem)] flex-col gap-0 p-0 sm:max-w-4xl" onInteractOutside={(e) => e.preventDefault()}>
         {subject && <Fields subject={subject} onClose={onClose} onSaved={onSaved} />}
       </DialogContent>
     </Dialog>

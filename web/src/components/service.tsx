@@ -96,7 +96,8 @@ export function ToolLayout({ settings, actions, results, onSubmit, wideResults }
           }
         }}
       >
-        <div className="flex-1 space-y-5 p-4 lg:overflow-y-auto">{settings}</div>
+        {/* A list with "fill-height" gets what the other settings leave of the height, instead of scrolling in a small box. */}
+        <div className="group/settings flex-1 space-y-5 p-4 lg:min-h-0 lg:overflow-y-auto lg:has-[>.fill-height]:flex lg:has-[>.fill-height]:flex-col lg:has-[>.fill-height]:*:not-[.fill-height]:shrink-0">{settings}</div>
         <div className="bg-card space-y-2 border-t p-4">{actions}</div>
       </form>
       <div className="min-w-0 border-t p-4 lg:min-h-0 lg:overflow-y-auto lg:border-t-0">{results}</div>

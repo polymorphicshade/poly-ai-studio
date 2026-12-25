@@ -100,7 +100,7 @@ function Fold({ label, tone, children }: { label: React.ReactNode; tone?: string
         <ChevronRight className={cn("size-4 shrink-0 transition-transform", open && "rotate-90")} />
         <span className="min-w-0 truncate">{label}</span>
       </button>
-      {open && <div className="text-muted-foreground mt-2 ml-2 max-h-96 overflow-y-auto border-l pl-4 break-words whitespace-pre-wrap">{children}</div>}
+      {open && <div className="text-muted-foreground mt-2 ml-2 max-h-[70dvh] overflow-y-auto border-l pl-4 break-words whitespace-pre-wrap">{children}</div>}
     </div>
   )
 }
@@ -134,7 +134,7 @@ function Yours({ message, running, edit, versions }: { message: Message; running
           <Textarea
             autoFocus
             aria-label="Edit message"
-            className="max-h-96"
+            className="max-h-[60dvh]"
             value={text}
             onChange={(e) => setText(e.target.value)}
             onKeyDown={(e) => {

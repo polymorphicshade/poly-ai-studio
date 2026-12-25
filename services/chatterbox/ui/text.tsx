@@ -52,7 +52,7 @@ export function SpokenText({ value, onChange, model, generation, voiceId }: { va
         </>
       }
     >
-      <Textarea ref={area} aria-label="Text" className="max-h-96 min-h-36" placeholder="What should be said?" value={value} onChange={(e) => onChange(e.target.value)} />
+      <Textarea ref={area} aria-label="Text" className="max-h-[60dvh] min-h-36" placeholder="What should be said?" value={value} onChange={(e) => onChange(e.target.value)} />
       <div className="flex flex-wrap gap-1">
         {[...(sounds ? info.event_tags : []), "[pause 500ms]"].map((tag) => (
           <Button key={tag} type="button" variant="secondary" size="sm" className="h-6 px-2 text-xs font-normal" onClick={() => insert(tag)}>

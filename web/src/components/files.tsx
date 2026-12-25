@@ -49,7 +49,7 @@ function downloadZip(fields: Record<string, string>) {
 export function FilesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="flex h-[90vh] flex-col gap-3 sm:max-w-5xl">
+      <DialogContent className="flex h-[calc(100dvh-2rem)] flex-col gap-3 sm:max-w-[calc(100%-2rem)]">
         <DialogHeader>
           <DialogTitle>Files</DialogTitle>
           <DialogDescription>What the tools have made and stored on the server.</DialogDescription>

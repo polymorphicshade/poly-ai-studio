@@ -12,7 +12,7 @@ import { API, type Preset, type Settings } from "./api"
 export function SettingsDialog({ open, onOpenChange, settings, presets, reload }: { open: boolean; onOpenChange: (open: boolean) => void; settings: Settings; presets: Preset[]; reload: () => Promise<void> }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Chat settings</DialogTitle>
           <DialogDescription>They apply to everyone who uses this AI Studio.</DialogDescription>

@@ -15,10 +15,10 @@ const FieldId = createContext<string | undefined>(undefined)
 export const useFieldId = () => useContext(FieldId)
 
 /** A labelled control with an optional explanation. */
-export function Field({ label, hint, action, className, children }: { label?: React.ReactNode; hint?: React.ReactNode; action?: React.ReactNode; className?: string; children: React.ReactNode }) {
+export function Field({ label, hint, action, className, style, children }: { label?: React.ReactNode; hint?: React.ReactNode; action?: React.ReactNode; className?: string; style?: React.CSSProperties; children: React.ReactNode }) {
   const id = useId()
   return (
-    <div className={cn("grid grid-cols-1 content-start gap-1.5", className)}>
+    <div className={cn("grid grid-cols-1 content-start gap-1.5", className)} style={style}>
       {(label || action) && (
         <div className="flex min-h-5 items-center justify-between gap-2">
           {label && <Label htmlFor={id}>{label}</Label>}
@@ -60,7 +60,7 @@ export function TextArea({ label, hint, action, value, onChange, className, ...p
 }
 
 function AreaInput({ onChange, className, ...props }: Omit<React.ComponentProps<"textarea">, "onChange"> & { onChange: (value: string) => void }) {
-  return <Textarea id={useFieldId()} className={cn("max-h-96 min-h-20", className)} onChange={(e) => onChange(e.target.value)} {...props} />
+  return <Textarea id={useFieldId()} className={cn("max-h-[60dvh] min-h-20", className)} onChange={(e) => onChange(e.target.value)} {...props} />
 }
 
 export type Option = { value: string; label: string; group?: string }
@@ -87,7 +87,7 @@ export function Picker({ value, onChange, options, placeholder, disabled, classN
       <SelectTrigger id={id} size={size} className={cn("w-full min-w-0 [&>span]:truncate", className)} {...aria}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent className="max-h-80">
+      <SelectContent>
         {groups.map((group) => (
           <SelectGroup key={group ?? ""}>
             {group && <SelectLabel>{group}</SelectLabel>}

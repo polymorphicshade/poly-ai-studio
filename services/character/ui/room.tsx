@@ -348,7 +348,7 @@ function Composer({ character, busy, onSend, onStop, onRecording }: { character:
           placeholder={since ? "Listening…" : hearing ? "Turning speech into text…" : `Message ${character.name}`}
           rows={1}
           maxLength={8000}
-          className="max-h-[30vh] min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-1.5 text-[0.925rem] shadow-none focus-visible:ring-0 dark:bg-transparent"
+          className="max-h-[40dvh] min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-1.5 text-[0.925rem] shadow-none focus-visible:ring-0 dark:bg-transparent"
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
