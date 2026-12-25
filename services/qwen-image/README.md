@@ -42,13 +42,13 @@ To change the default, set `IMAGE_VARIANT` in `.env` (`QWEN_IMAGE_VARIANT` for t
 | POST | `/api/segment` | Auto selection: `image` (or `image_id`), `points` JSON `[[x, y], ...]`, optional `labels` (1 = include, 0 = exclude), `box`, `method` (`ai`/`color`), `output` (`mask`/`alpha`). Returns the mask as a PNG |
 | POST | `/api/segment/color` | The same with `method=color`. It uses no model, so in AI Studio it doesn't wait for the GPU |
 | POST | `/api/segment/download` | fetch the auto-select weights (0.9 GB) |
-| POST | `/api/edit` | `image`, `prompt`, optional `mask` file or `selection` JSON, `mask_mode`, `keep_outside` |
-| POST | `/api/controlnet` | `prompt`, `control_type`, one of `control` (ready map) / `source` (image to extract from) / `pose` (keypoints JSON); optional `references[]`, `strength`, `invert`, inpaint `image` + `mask`/`selection` |
+| POST | `/api/edit` | `image`, `prompt`, optional `mask` file or `selection` JSON, `mask_mode`, `keep_outside`, `feather` |
+| POST | `/api/controlnet` | `prompt`, `control_type`, one of `control` (ready map) / `source` (image to extract from) / `pose` (keypoints JSON); optional `references[]`, `strength`, `invert`, inpaint `image` + `mask`/`selection`, `keep_outside`, `feather` |
 | POST | `/api/controlnet/detect` | `image`, `control_type`, `options` (JSON). Returns the control map, plus editable keypoints in `info.pose` for pose |
 | POST | `/api/controlnet/pose/render` | JSON `{pose, width, height}`. Returns the skeleton map as a PNG |
 | GET | `/api/controlnet/types` | control types and a template pose |
 | POST | `/api/controlnet/download` | fetch the ControlNet weights (7.55 GB) |
-| POST | `/api/face` | `image` (target), `face` (reference) files, optional `mask`/`selection`, `prompt`, `keep_hair`, `keep_expression`, `keep_outside` |
+| POST | `/api/face` | `image` (target), `face` (reference) files, optional `mask`/`selection`, `prompt`, `keep_hair`, `keep_expression`, `keep_outside`, `feather` |
 | POST | `/api/combine` | `images[]` (2–10), `prompt` |
 | POST | `/api/compose` | `images[]` (the sources), `components` JSON list of `{image, mask?, selection?, label?}` (1–10; `image`/`mask` index into `images[]`/`masks[]`; no mask or selection = whole image), optional `masks[]`, `prompt` |
 | POST | `/api/isolate` | `image`, `mask` file or `selection` JSON, `description`, `method`, `crop`, `clip`, `keep_canvas` |
@@ -146,7 +146,7 @@ Qwen-Image-2.1 generates at most about 2048 px, so it cannot enlarge an image 2.
 
 The diffusers pipeline has no mask input. A selection is passed to the model in one of these ways:
 
-- **Edit, `mask_mode=annotate`** (the default): the selected region is outlined in red on the input image, because Qwen-Image-2.1 was trained to follow circled or painted annotations. With `mask_mode=reference`, the mask is passed as a second condition image instead. With `keep_outside`, the result is blended back into the original using a feathered mask, so everything outside the selection keeps its original pixels.
+- **Edit, `mask_mode=annotate`** (the default): the selected region is outlined in red on the input image, because Qwen-Image-2.1 was trained to follow circled or painted annotations. With `mask_mode=reference`, the mask is passed as a second condition image instead. The model draws the whole image anew either way, so without `keep_outside` the rest changes a little too, and more with every edit of an edit. With `keep_outside`, only the selection is put back into the original: the redrawn image is lined up with the original first (`align.py`; `info.moved_px` in the result says by how much, 0 if it wasn't needed or possible), the whole selection is taken from it, and around the selection it fades into the original, half way at `feather` pixels and done at twice that.
 - **Isolate**: the image is first cropped around the selection, so small items fill the model's view. The selection is then outlined in red, and the model is asked for a transparent RGBA extraction using Qwen's recommended RGBA prompt. Its alpha matte is clipped to a slightly dilated copy of the selection. By default the original colours are restored, so the model only decides which pixels are part of the subject. `method=mask` skips the model and uses the selection as the matte.
 
 **Background** has two methods:

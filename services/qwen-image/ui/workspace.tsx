@@ -33,6 +33,7 @@ const DEFAULTS = {
   preview: "fast",
   maskMode: "annotate",
   keepOutside: true,
+  feather: null as number | null, // null: up to the server
   keepHair: true,
   keepExpression: true,
   isolateMethod: "model",
@@ -165,6 +166,7 @@ export function Workspace({ storageKey, report, openWith, initial }: WorkspacePr
           image: need(selection.file, "Open the image to repaint, below the control map"),
           mask: need(await selection.maskBlob(), "Select the region to repaint"),
           keep_outside: s.keepOutside,
+          feather: s.feather,
         }
         return { prompt, transparent, control_type: s.controlType, strength: s.controlStrength, references, ...signal, ...repaint }
       }
@@ -176,9 +178,9 @@ export function Workspace({ storageKey, report, openWith, initial }: WorkspacePr
     }
     const image = need(selection.file, "Open an image first")
     const mask = await selection.maskBlob()
-    if (mode.id === "edit") return { image, mask, prompt: need(prompt, "Describe the change"), transparent, mask_mode: s.maskMode, keep_outside: s.keepOutside }
+    if (mode.id === "edit") return { image, mask, prompt: need(prompt, "Describe the change"), transparent, mask_mode: s.maskMode, keep_outside: s.keepOutside, feather: s.feather }
     if (mode.id === "background") return { image, mask, background: need(slots.background, "Add an image with the background you want"), prompt, method: s.backgroundMethod, keep_subject: s.keepSubject }
-    if (mode.id === "face") return { image, mask, face: need(slots.face, "Add an image that shows the face"), prompt, keep_hair: s.keepHair, keep_expression: s.keepExpression, keep_outside: s.keepOutside }
+    if (mode.id === "face") return { image, mask, face: need(slots.face, "Add an image that shows the face"), prompt, keep_hair: s.keepHair, keep_expression: s.keepExpression, keep_outside: s.keepOutside, feather: s.feather }
     return { image, mask: need(mask, "Outline the subject to isolate first"), description: prompt, method: s.isolateMethod, crop: s.crop, clip: s.clip, restore_pixels: s.restore, keep_canvas: s.keepCanvas }
   }
 
@@ -319,7 +321,12 @@ export function Workspace({ storageKey, report, openWith, initial }: WorkspacePr
         <SelectField label="Live preview" value={s.preview} onChange={(preview) => set({ preview })} options={[{ value: "fast", label: "Fast: rough, at every step" }, { value: "full", label: "Full quality: every 5 steps, a bit slower" }, { value: "off", label: "Off" }]} />
         {is("generate", "edit", "combine", "compose", "controlnet") && <SwitchField label="Transparent background" checked={s.transparent} onChange={(transparent) => set({ transparent })} />}
         {is("edit") && <SelectField label="Show the selection to the model as" value={s.maskMode} onChange={(maskMode) => set({ maskMode })} options={[{ value: "annotate", label: "A red outline on the image" }, { value: "reference", label: "A separate mask image" }]} />}
-        {(is("edit", "face") || (is("controlnet") && s.inpaint)) && <SwitchField label="Keep everything outside the selection as it is" checked={s.keepOutside} onChange={(keepOutside) => set({ keepOutside })} />}
+        {(is("edit", "face") || (is("controlnet") && s.inpaint)) && (
+          <>
+            <SwitchField label="Keep everything outside the selection as it is" checked={s.keepOutside} onChange={(keepOutside) => set({ keepOutside })} />
+            {s.keepOutside && <SliderField label="Softness of the selection's edge" hint="How far the change fades into its surroundings, in pixels. 0 is a hard edge. Lower it if you see a halo, raise it if you see a seam" value={s.feather} fallback={is("face") ? 6 : 8} onChange={(feather) => set({ feather })} min={0} max={40} step={1} />}
+          </>
+        )}
         {is("face") && (
           <>
             <SwitchField label="Keep the hairstyle" checked={s.keepHair} onChange={(keepHair) => set({ keepHair })} />

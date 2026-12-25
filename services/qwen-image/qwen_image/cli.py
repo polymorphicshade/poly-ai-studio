@@ -129,7 +129,7 @@ def build_parser() -> argparse.ArgumentParser:
     _add_selection(p)
     p.add_argument("--mask-mode", choices=["annotate", "reference"], default="annotate")
     p.add_argument("--no-keep-outside", dest="keep_outside", action="store_false", help="let the model change pixels outside the selection")
-    p.add_argument("--feather", type=float, default=8.0)
+    p.add_argument("--feather", type=float, default=8.0, help="softness of the edge of the selection, in pixels; 0 is a hard edge")
     _add_common(p)
 
     p = sub.add_parser("controlnet", help="generate guided by a control map: pose, edges, depth, line art, ...")
@@ -146,6 +146,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--inpaint", help="only repaint part of this image; select the region with --mask/--polygon/--box")
     _add_selection(p)
     p.add_argument("--no-keep-outside", dest="keep_outside", action="store_false", help="inpainting: let pixels outside the mask change")
+    p.add_argument("--feather", type=float, default=8.0, help="softness of the edge of the selection, in pixels; 0 is a hard edge")
     p.add_argument("--save-control", help="also save the control map that was used")
     _add_common(p)
 
@@ -166,7 +167,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--transfer-hair", dest="keep_hair", action="store_false", help="take the hairstyle from the reference too")
     p.add_argument("--transfer-expression", dest="keep_expression", action="store_false", help="take the expression from the reference too")
     p.add_argument("--no-keep-outside", dest="keep_outside", action="store_false", help="let the model change pixels outside the selection")
-    p.add_argument("--feather", type=float, default=6.0)
+    p.add_argument("--feather", type=float, default=6.0, help="softness of the edge of the selection, in pixels; 0 is a hard edge")
     _add_common(p)
 
     p = sub.add_parser("combine", help="combine subjects from 2-10 images into a new image")
@@ -353,7 +354,7 @@ def run_local(args) -> tuple[list, dict]:
             pose=json.loads(Path(args.pose_json).read_text()) if args.pose_json else None,
             references=[_open(p) for p in args.reference],
             inpaint_image=inpaint, mask=_local_mask(args, inpaint, engine.segmenter) if inpaint else None,
-            strength=args.strength, keep_outside=args.keep_outside, invert=args.invert, opts=opts, hooks=hooks,
+            strength=args.strength, keep_outside=args.keep_outside, feather_px=args.feather, invert=args.invert, opts=opts, hooks=hooks,
         )
     elif args.command == "face":
         image = _open(args.image)
@@ -451,7 +452,7 @@ def run_remote(args) -> tuple[list, dict]:
                 data[key] = str(getattr(args, key))
     elif args.command == "controlnet":
         data |= {"prompt": args.prompt, "control_type": args.control_type, "invert": str(args.invert).lower(),
-                 "keep_outside": str(args.keep_outside).lower()}
+                 "keep_outside": str(args.keep_outside).lower(), "feather": str(args.feather)}
         if args.strength is not None:
             data["strength"] = str(args.strength)
         if args.control:

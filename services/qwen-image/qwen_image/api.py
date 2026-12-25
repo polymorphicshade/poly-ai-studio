@@ -113,6 +113,9 @@ def _json_field(text: str | None, name: str) -> dict:
     return value
 
 
+FEATHER = "keep_outside: how softly the selection goes over into the original around it, in pixels. 0 is a hard edge"
+
+
 def create_app(engine: Engine | None = None, output_dir: str | Path = "outputs") -> FastAPI:
     engine = engine or Engine(DEFAULT_VARIANT)
     jobs = JobManager(engine, output_dir)
@@ -243,7 +246,7 @@ def create_app(engine: Engine | None = None, output_dir: str | Path = "outputs")
         selection: str | None = Form(None, description='JSON: {"polygons": [[[x,y],...]], "boxes": [[x0,y0,x1,y1]]}'),
         mask_mode: str = Form("annotate", description="'annotate' (red outline) or 'reference' (mask image)"),
         keep_outside: bool = Form(True, description="Restore original pixels outside the selection"),
-        feather: float = Form(8.0, description="Feather radius for keep_outside blending"),
+        feather: float = Form(8.0, ge=0, le=100, description=FEATHER),
         width: int | None = f["width"], height: int | None = f["height"], steps: int | None = f["steps"],
         seed: int | None = f["seed"], cfg: float = f["cfg"], negative_prompt: str | None = f["negative_prompt"],
         num_images: int = f["num_images"], resolution: int = f["resolution"], transparent: bool = f["transparent"],
@@ -256,7 +259,7 @@ def create_app(engine: Engine | None = None, output_dir: str | Path = "outputs")
         img = _read_image(image, "image")
         m = await selection_mask(img, mask, selection)
         v = _check_variant(variant)
-        params = {"prompt": prompt, "mask_mode": mask_mode, "masked": not sel.is_empty(m), "keep_outside": keep_outside} | opts.__dict__
+        params = {"prompt": prompt, "mask_mode": mask_mode, "masked": not sel.is_empty(m), "keep_outside": keep_outside, "feather": feather} | opts.__dict__
         job = jobs.submit(
             "edit", params,
             lambda hooks: engine.edit(img, prompt, m, mask_mode, keep_outside, feather, opts, hooks, v),
@@ -399,6 +402,7 @@ def create_app(engine: Engine | None = None, output_dir: str | Path = "outputs")
         strength: float | None = Form(None, description="Control strength, 0-1.5 (default 1.0, or 0.8 with references)"),
         invert: bool = Form(False, description="Invert the control map (for black-on-white drawings)"),
         keep_outside: bool = Form(True, description="Inpainting: restore original pixels outside the mask"),
+        feather: float = Form(8.0, ge=0, le=100, description=FEATHER),
         detect_options: str | None = Form(None, description="JSON options for the preprocessor when 'source' is given"),
         width: int | None = f["width"], height: int | None = f["height"], steps: int | None = f["steps"],
         seed: int | None = f["seed"], cfg: float = f["cfg"], negative_prompt: str | None = f["negative_prompt"],
@@ -436,7 +440,7 @@ def create_app(engine: Engine | None = None, output_dir: str | Path = "outputs")
         job = jobs.submit(
             "controlnet", params,
             lambda hooks: engine.controlnet(
-                prompt, control_type, cmap, src, pose_data, refs, base, region, strength, keep_outside,
+                prompt, control_type, cmap, src, pose_data, refs, base, region, strength, keep_outside, feather,
                 invert=invert, detect_options=det, opts=opts, hooks=hooks, variant=v,
             ),
         )
@@ -452,7 +456,7 @@ def create_app(engine: Engine | None = None, output_dir: str | Path = "outputs")
         keep_hair: bool = Form(True, description="Keep the target's hairstyle (false: take hair from the reference too)"),
         keep_expression: bool = Form(True, description="Keep the target's facial expression"),
         keep_outside: bool = Form(True, description="With a selection, restore original pixels outside it"),
-        feather: float = Form(6.0, description="Feather radius for keep_outside blending"),
+        feather: float = Form(6.0, ge=0, le=100, description=FEATHER),
         width: int | None = f["width"], height: int | None = f["height"], steps: int | None = f["steps"],
         seed: int | None = f["seed"], cfg: float = f["cfg"], negative_prompt: str | None = f["negative_prompt"],
         num_images: int = f["num_images"], resolution: int = f["resolution"], transparent: bool = f["transparent"],
@@ -466,7 +470,7 @@ def create_app(engine: Engine | None = None, output_dir: str | Path = "outputs")
         v = _check_variant(variant)
         params = {
             "prompt": prompt, "keep_hair": keep_hair, "keep_expression": keep_expression,
-            "masked": not sel.is_empty(m), "keep_outside": keep_outside,
+            "masked": not sel.is_empty(m), "keep_outside": keep_outside, "feather": feather,
         } | opts.__dict__
         job = jobs.submit(
             "face", params,

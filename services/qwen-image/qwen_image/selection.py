@@ -159,10 +159,13 @@ def apply_alpha(image: Image.Image, alpha: Image.Image) -> Image.Image:
 
 
 def composite_inside(original: Image.Image, edited: Image.Image, mask: Image.Image, feather_px: float) -> Image.Image:
-    """Keep ``edited`` only inside the (feathered) selection and ``original`` everywhere else."""
+    """Keep ``edited`` inside the selection and ``original`` everywhere else.
+
+    The whole selection is ``edited``: it fades into ``original`` around it, half way at ``feather_px`` and done at twice that.
+    """
     edited = edited.resize(original.size, Image.Resampling.LANCZOS)
     mode = "RGBA" if "A" in original.getbands() or "A" in edited.getbands() else "RGB"
-    soft = feather(dilate(mask, int(feather_px)), feather_px)
+    soft = ImageChops.lighter(mask, feather(dilate(mask, round(feather_px)), feather_px / 2))
     return Image.composite(edited.convert(mode), original.convert(mode), soft)
 
 

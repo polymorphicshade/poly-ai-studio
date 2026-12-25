@@ -98,6 +98,15 @@ def _in_shape_of(image: Image.Image, opts: Options) -> Options:
     return Options(**{**opts.__dict__, "width": None, "height": None, "resolution": round(math.sqrt(width * height))})
 
 
+def _put_back(image: Image.Image, edited: Image.Image, mask: Image.Image, feather_px: float, shifts: list[float]) -> Image.Image:
+    """``image`` with only the selection from ``edited``. Adds to ``shifts`` how far that had to be moved to fit."""
+    from .align import align
+
+    edited, shift = align(image, _match_size(edited, image.size), mask)
+    shifts.append(shift)
+    return sel.composite_inside(image, edited, mask, feather_px)
+
+
 def _rgb_if_opaque(img: Image.Image) -> Image.Image:
     return img.convert("RGB") if "A" in img.getbands() and not sel.has_transparency(img) else img
 
@@ -327,14 +336,14 @@ class Engine:
         if has_mask and keep_outside:
             opts = _in_shape_of(image, opts)
         imgs, seed = self._run(full, inputs, opts, hooks, variant)
-        out = []
+        out, shifts = [], []
         for img in imgs:
             if has_mask and keep_outside:
-                img = sel.composite_inside(image, img, mask, feather_px)
+                img = _put_back(image, img, mask, feather_px, shifts)
             elif opts.width is None and opts.height is None:
                 img = img.resize(image.size, Image.Resampling.LANCZOS)
             out.append(img if opts.transparent else _rgb_if_opaque(img))
-        return self._result(out, seed, full, masked=has_mask, mask_mode=mask_mode if has_mask else None)
+        return self._result(out, seed, full, masked=has_mask, mask_mode=mask_mode if has_mask else None, moved_px=shifts)
 
     # ------------------------------------------------------------------ ControlNet
 
@@ -454,20 +463,20 @@ class Engine:
             with cn.attached(self.pipe.transformer, branch, ctx, float(strength)):
                 imgs, seed = self._run(full, references, run_opts, hooks, variant, pipe_kwargs={"use_kv_cache": False})
 
-        out = []
+        out, shifts = [], []
         for img in imgs:
             if final_size is not None:
                 img = _match_size(img, final_size)
             if inpaint is not None and keep_outside:
                 # Composite against the full-resolution original, not the 32 px-grid copy.
-                img = sel.composite_inside(inpaint_image, img, mask.resize(inpaint_image.size, Image.Resampling.NEAREST), feather_px)
+                img = _put_back(inpaint_image, img, mask.resize(inpaint_image.size, Image.Resampling.NEAREST), feather_px, shifts)
             out.append(img if opts.transparent else _rgb_if_opaque(img))
         if cmap is not None and final_size is not None:
             cmap = _match_size(cmap, final_size)
         extras = {"control": cmap} if cmap is not None else {}
         return self._result(
             out, seed, full, control_type=control_type, strength=strength, references=len(references),
-            inpaint=inpaint is not None, size=list(final_size or (width, height)), extras=extras,
+            inpaint=inpaint is not None, moved_px=shifts, size=list(final_size or (width, height)), extras=extras,
         )
 
     def face(
@@ -520,14 +529,14 @@ class Engine:
         if has_mask and keep_outside:
             opts = _in_shape_of(image, opts)
         imgs, seed = self._run(full, [face_ref, target_img], opts, hooks, variant)
-        out = []
+        out, shifts = [], []
         for img in imgs:
             if has_mask and keep_outside:
-                img = sel.composite_inside(image, img, mask, feather_px)
+                img = _put_back(image, img, mask, feather_px, shifts)
             elif opts.width is None and opts.height is None:
                 img = img.resize(image.size, Image.Resampling.LANCZOS)
             out.append(img if opts.transparent else _rgb_if_opaque(img))
-        return self._result(out, seed, full, masked=has_mask, keep_hair=keep_hair, keep_expression=keep_expression)
+        return self._result(out, seed, full, masked=has_mask, keep_hair=keep_hair, keep_expression=keep_expression, moved_px=shifts)
 
     def combine(
         self,

@@ -1670,6 +1670,14 @@
       "description": "Inpainting: restore original pixels outside the mask",
       "default": true
      },
+     "feather": {
+      "type": "number",
+      "maximum": 100.0,
+      "minimum": 0.0,
+      "title": "Feather",
+      "description": "keep_outside: how softly the selection goes over into the original around it, in pixels. 0 is a hard edge",
+      "default": 8.0
+     },
      "detect_options": {
       "anyOf": [
        {
@@ -1926,8 +1934,10 @@
      },
      "feather": {
       "type": "number",
+      "maximum": 100.0,
+      "minimum": 0.0,
       "title": "Feather",
-      "description": "Feather radius for keep_outside blending",
+      "description": "keep_outside: how softly the selection goes over into the original around it, in pixels. 0 is a hard edge",
       "default": 8.0
      },
      "width": {
@@ -2123,8 +2133,10 @@
      },
      "feather": {
       "type": "number",
+      "maximum": 100.0,
+      "minimum": 0.0,
       "title": "Feather",
-      "description": "Feather radius for keep_outside blending",
+      "description": "keep_outside: how softly the selection goes over into the original around it, in pixels. 0 is a hard edge",
       "default": 6.0
      },
      "width": {
