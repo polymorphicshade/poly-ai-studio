@@ -4,6 +4,7 @@ export const MODES = [
   { id: "clone", label: "Clone", hint: "Clones a voice from a clip of 3 seconds or more. The clip's transcript makes the clone more faithful: if you leave it empty, Whisper writes it." },
   { id: "cross", label: "Cross-lingual", hint: "Clones a voice in one language and has it speak another, with the same timbre and accent." },
   { id: "styled", label: "Styled clone", hint: "A cloned voice with emotion and style: a built-in voice performs the line, then voice conversion gives it the cloned voice's timbre." },
+  { id: "convert", label: "Convert voice", hint: "Record yourself and sound like someone else: keeps your words, timing and delivery, but changes the voice to any from the library or from a clip." },
   { id: "voice", label: "Library", hint: "Ready-made voices: native speakers, designed voices and the ones you saved." },
   { id: "style", label: "Style", hint: "A library voice with a style instruction in plain language." },
 ] as const

@@ -1,4 +1,4 @@
-"""Zero-shot voice conversion, used by Styled Clone to give a styled performance a cloned voice's timbre.
+"""Zero-shot voice conversion: gives a recording, or the performance of a Styled Clone, another voice's timbre.
 
 Two converters are supported. Both run from a source checkout (their PyPI packaging pins old numpy /
 protobuf versions that conflict with qwen-tts), with weights downloaded from Hugging Face on first use:

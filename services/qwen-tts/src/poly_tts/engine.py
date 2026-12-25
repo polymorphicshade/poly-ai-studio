@@ -227,14 +227,41 @@ class Engine:
                 wav, sr = self._with_voice(performer, segs, lang, extra, p, warn)
             else:
                 wav, sr = self._design(segs, lang, join_instructions(description, extra), p)
-            wav, sr = vc.convert((wav, sr), reference, conversion or ConversionParams())
-            # Converters can overshoot full scale on loud (e.g. shouted) performances; avoid hard clipping.
-            return (A.peak_normalize(wav) if wav.size and np.max(np.abs(wav)) > 0.99 else wav), sr
+            return self._convert(vc, (wav, sr), reference, conversion)
 
         result = self._run("styled_clone", text, language, target.id if target else None, synth,
                            instruct=extra if performer else join_instructions(description, extra), params=params)
         result.details |= {"performer": performer_label, "converter": vc.name}
         return result
+
+    @uses_models
+    def convert(self, source_audio: Audio, ref_audio: Optional[Audio] = None, voice_id: Optional[str] = None,
+                converter: Optional[str] = None, conversion: Optional[ConversionParams] = None) -> SynthesisResult:
+        """Voice conversion: a recording keeps its words, timing and delivery, but gets another voice.
+
+        The voice is any library voice, or a clip of 3 s or longer.
+        """
+        if (ref_audio is None) == (not voice_id):
+            raise ValueError("Provide exactly one of ref_audio or voice_id (the voice to convert to).")
+        wav, sr = source_audio
+        if not wav.size or float(np.max(np.abs(wav))) < 1e-3:
+            raise ValueError("The recording is silent: there is no speech to convert.")
+        vc = self._converter(converter)
+        t0 = time.perf_counter()
+        vc.load()  # fail fast (missing checkout or weights) before rendering a reference clip
+        warnings: list[str] = []
+        target = self.library.get(voice_id) if voice_id else None
+        if target is None:
+            reference = self._prepare_reference(ref_audio, None, warnings)
+        elif target.kind == "native":
+            reference = self._builtin_reference(target)[0]
+        else:
+            reference = self._voice_reference(target)
+        # Not trimmed, so that the result still lines up with the recording. Quiet microphones are brought up to level.
+        out, out_sr = self._convert(vc, (A.peak_normalize(wav), sr), reference, conversion)
+        return SynthesisResult(audio=out, sample_rate=out_sr, mode="convert", language="Auto",
+                               voice_id=target.id if target else None, elapsed=time.perf_counter() - t0,
+                               warnings=warnings, details={"converter": vc.name})
 
     # ================================================================ library management
 
@@ -383,7 +410,13 @@ class Engine:
             )
         return self._clone(segments, language, self._saved_voice_prompt(voice), params, warnings)
 
-    # ---------------------------------------------------------------- styled clone
+    # ---------------------------------------------------------------- voice conversion
+
+    @staticmethod
+    def _convert(vc: VoiceConverter, source: Audio, reference: Audio, conversion: Optional[ConversionParams]) -> Audio:
+        wav, sr = vc.convert(source, reference, conversion or ConversionParams())
+        # Converters can overshoot full scale on loud (e.g. shouted) speech; avoid hard clipping.
+        return (A.peak_normalize(wav) if wav.size and np.max(np.abs(wav)) > 0.99 else wav), sr
 
     def _converter(self, name: Optional[str]) -> VoiceConverter:
         name = (name or self.settings.voice_converter or "auto").strip().lower()
@@ -400,14 +433,14 @@ class Engine:
             if ok:
                 return self.converters[candidate]
             reasons.append(why)
-        raise BackendError("Styled Clone needs a voice converter. " + " Or: ".join(reasons))
+        raise BackendError("No voice converter is installed. " + " Or: ".join(reasons))
 
     def _voice_reference(self, voice: Voice) -> Audio:
         """Reference audio carrying a library voice's timbre (the target of a Styled Clone)."""
         if voice.kind == "cloned":
             return self.library.reference(voice.id)[0]
         if voice.kind == "designed":
-            return self._preset_reference(voice)[0]
+            return self._builtin_reference(voice)[0]
         raise ValueError(f"'{voice.id}' is a native speaker and takes emotion and style directly: "
                          "use Emotion & Prosody (POST /api/tts/control) instead.")
 
@@ -484,15 +517,18 @@ class Engine:
             return self.backend.create_clone_prompt(ref, ref_text, x_vector_only=not ref_text)
         return self._cached_prompt(f"voice:{voice.id}", build)
 
-    def _preset_reference(self, voice: Voice) -> tuple[Audio, str]:
-        """Reference clip and transcript of a designed preset, rendered with VoiceDesign and cached on first use."""
+    def _builtin_reference(self, voice: Voice) -> tuple[Audio, str]:
+        """Reference clip and transcript of a built-in voice, rendered by its own model and cached on first use."""
         folder = self.settings.presets_dir / self.backend.name
         wav_path, txt_path = folder / f"{voice.id}.wav", folder / f"{voice.id}.txt"
         if wav_path.is_file() and txt_path.is_file():
             return A.load_audio(wav_path), txt_path.read_text(encoding="utf-8")
         text = ANCHOR_TEXT.get(voice.language, ANCHOR_TEXT["English"])
-        wavs, sr = self.backend.voice_design(
-            [text], voice.language, [voice.description], GenerationParams(seed=PRESET_ANCHOR_SEED))
+        params = GenerationParams(seed=PRESET_ANCHOR_SEED)
+        if voice.kind == "native":
+            wavs, sr = self.backend.custom_voice([text], voice.language, NATIVE_SPEAKER_IDS[voice.id], [""], params)
+        else:
+            wavs, sr = self.backend.voice_design([text], voice.language, [voice.description], params)
         ref = (wavs[0], sr)
         A.save_wav(wav_path, *ref)
         txt_path.write_text(text, encoding="utf-8")
@@ -501,7 +537,7 @@ class Engine:
     def _preset_prompt(self, voice: Voice):
         """Clone prompt for a designed preset."""
         def build():
-            ref, text = self._preset_reference(voice)
+            ref, text = self._builtin_reference(voice)
             return self.backend.create_clone_prompt(ref, text, x_vector_only=False)
         return self._cached_prompt(f"preset:{voice.id}", build)
 

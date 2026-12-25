@@ -27,7 +27,7 @@ const DEFAULTS = {
   controls: {} as Record<string, string>,
   controlSource: "library",
   voiceId: "aiden",
-  cloneSource: "upload", // of cross-lingual and styled clones
+  cloneSource: "upload", // of cross-lingual and styled clones, and of converted voices
   cloneVoiceId: "",
   transcript: "",
   heard: false, // whether the transcript came from Whisper, so that it belongs to a clip
@@ -52,6 +52,7 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
   const { info, voices, reload } = useData()
   const [s, set] = useSettings(storageKey, DEFAULTS)
   const [clip, setClip] = useState<Clip | null>(null)
+  const [recording, setRecording] = useState<Clip | null>(null)
   const [error, setError] = useState("")
   const [transcribing, setTranscribing] = useState(false)
   const queue = useQueue<Speech>()
@@ -63,7 +64,9 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
   const languages = info.languages.map((l) => ({ value: l, label: l === "Auto" ? "Detect it" : l }))
   const minSeconds = info.reference_audio.min_seconds
   const voiceName = (id: string) => voices.find((v) => v.id === id)?.name ?? id
-  const usesClip = mode === "clone" || ((mode === "cross" || mode === "styled") && s.cloneSource === "upload")
+  const picksSource = mode === "cross" || mode === "styled" || mode === "convert"
+  const usesClip = mode === "clone" || (picksSource && s.cloneSource === "upload")
+  const usesTranscript = mode === "clone" || mode === "cross"
   const usesControls = mode === "design" || mode === "control" || mode === "styled"
 
   /** Fills in the transcript of the clip. What you typed yourself is only replaced when you ask for it. */
@@ -92,10 +95,10 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
       transcribe(picked, false)
     }
   }
-  const transcriptShown = mode !== "styled" && !s.embeddingOnly
+  const transcriptShown = usesTranscript && !s.embeddingOnly
 
   const makeJob = (take: number): Job<Speech> => {
-    if (!s.text.trim()) throw new Error("Write what should be said")
+    if (mode !== "convert" && !s.text.trim()) throw new Error("Write what should be said")
     const options = setOptions(s.gen)
     if (typeof options?.seed === "number") options.seed += take
     const base = { text: s.text, language: s.language, generation: options }
@@ -110,7 +113,8 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
       return s.description
     }
     const library = s.cloneSource === "library"
-    if (library && (mode === "cross" || mode === "styled") && !voices.some((v) => v.id === s.cloneVoiceId)) throw new Error("Pick the voice to clone")
+    if (library && picksSource && !voices.some((v) => v.id === s.cloneVoiceId)) throw new Error(mode === "convert" ? "Pick the new voice" : "Pick the voice to clone")
+    const converting = { converter: s.converter === "auto" ? undefined : s.converter, conversion: setOptions(s.conversion) }
 
     switch (mode) {
       case "design":
@@ -141,10 +145,15 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
             performer_description: s.performer === "description" ? s.performerDescription.trim() : undefined,
             controls,
             instruct: s.instruct,
-            converter: s.converter === "auto" ? undefined : s.converter,
-            conversion: setOptions(s.conversion),
+            ...converting,
           }),
         )
+      }
+      case "convert": {
+        if (!recording) throw new Error("Add the speech to convert: record it, choose a file or drop one")
+        const { file } = recording
+        const body = form({ source_audio: file, ...(library ? { voice_id: s.cloneVoiceId } : { ref_audio: needClip() }), ...converting })
+        return { label: `${file.name} → ${library ? voiceName(s.cloneVoiceId) : needClip().name}`, run: (signal) => speak(`${API}/tts/convert`, body, signal) }
       }
     }
   }
@@ -192,16 +201,17 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
       {mode === "style" && picker(s.voiceId, (voiceId) => set({ voiceId }), stylable)}
       {mode === "voice" && picker(s.voiceId, (voiceId) => set({ voiceId }), voices)}
 
-      {(mode === "cross" || mode === "styled") && (
-        <Field label="Voice to clone">
-          <Segmented aria-label="Voice to clone" value={s.cloneSource} onChange={(cloneSource) => set({ cloneSource })} options={[{ value: "upload", label: "A clip" }, { value: "library", label: "Library voice" }]} />
+      {mode === "convert" && <AudioInput label="Speech to convert" hint="Say it the way it should sound. Background noise is converted too, so record somewhere quiet." clip={recording} onChange={setRecording} />}
+      {picksSource && (
+        <Field label={mode === "convert" ? "New voice" : "Voice to clone"}>
+          <Segmented aria-label={mode === "convert" ? "New voice" : "Voice to clone"} value={s.cloneSource} onChange={(cloneSource) => set({ cloneSource })} options={[{ value: "upload", label: "A clip" }, { value: "library", label: "Library voice" }]} />
         </Field>
       )}
-      {(mode === "cross" || mode === "styled") && s.cloneSource === "library" && picker(s.cloneVoiceId, (cloneVoiceId) => set({ cloneVoiceId }), mode === "styled" ? voices.filter((v) => v.kind !== "native") : voices, "Library")}
+      {picksSource && s.cloneSource === "library" && picker(s.cloneVoiceId, (cloneVoiceId) => set({ cloneVoiceId }), mode === "styled" ? voices.filter((v) => v.kind !== "native") : voices, "Library")}
       {usesClip && (
         <AudioInput label="Clip of the voice" hint="3 to 15 seconds of clean speech works best" clip={clip} onChange={takeClip} minSeconds={minSeconds} extra={<SaveVoice save={saveVoice} disabled={transcribing} />} />
       )}
-      {usesClip && mode !== "styled" && (
+      {usesClip && usesTranscript && (
         <>
           {transcriptShown && (
             <TextArea
@@ -256,7 +266,7 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
           <SelectField label="Speak in" value={s.targetLanguage} onChange={(targetLanguage) => set({ targetLanguage })} options={languages.filter((l) => l.value !== "Auto")} />
         </Row>
       )}
-      <TextArea
+      {mode !== "convert" && <TextArea
         label={mode === "cross" ? `Text, in ${s.targetLanguage}` : "Text"}
         className="min-h-32"
         placeholder="What should be said?"
@@ -274,16 +284,16 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
             </Button>
           )
         }
-      />
-      {mode !== "cross" && <SelectField label="Language" value={s.language} onChange={(language) => set({ language })} options={languages} />}
-      {mode === "styled" && <Conversion converter={s.converter} values={s.conversion} set={set} />}
-      <GenerationOptions options={info.generation_options} values={s.gen} onChange={(gen) => set({ gen })} />
+      />}
+      {mode !== "cross" && mode !== "convert" && <SelectField label="Language" value={s.language} onChange={(language) => set({ language })} options={languages} />}
+      {(mode === "styled" || mode === "convert") && <Conversion converter={s.converter} values={s.conversion} set={set} />}
+      {mode !== "convert" && <GenerationOptions options={info.generation_options} values={s.gen} onChange={(gen) => set({ gen })} />}
     </>
   )
 
   const useAsReference = ({ result }: Entry<Speech>) => {
     if (!result?.audio) return
-    set({ mode: mode === "cross" || mode === "styled" ? mode : "clone", cloneSource: "upload", transcript: "", heard: false })
+    set({ mode: picksSource ? mode : "clone", cloneSource: "upload", transcript: "", heard: false })
     setTranscribing(false)
     setClip({ file: new File([result.audio], `${result.meta.mode ?? "result"}.wav`, { type: "audio/wav" }), seconds: result.meta.duration ?? null })
   }
@@ -292,7 +302,7 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
     <ToolLayout
       settings={settings}
       onSubmit={submit}
-      actions={<SubmitBar label="Generate" queue={queue} error={error} takes={s.takes} onTakes={(takes) => set({ takes })} />}
+      actions={<SubmitBar label={mode === "convert" ? "Convert" : "Generate"} queue={queue} error={error} takes={s.takes} onTakes={(takes) => set({ takes })} />}
       results={
         <SpeechResults
           queue={queue}
@@ -349,7 +359,7 @@ function Conversion({ converter, values, set }: { converter: string; values: Rec
       {converter !== "openvoice" && (
         <>
           <SliderField label="Steps" hint="30 to 50 gives a cleaner, closer timbre; 4 to 10 is faster" value={values.steps ?? null} fallback={25} min={1} max={200} step={1} onChange={change("steps")} />
-          <SliderField label="Guidance" hint="Higher pushes harder towards the cloned timbre, lower keeps more of the performer" value={values.cfg_rate ?? null} fallback={0.7} min={0} max={1} step={0.05} onChange={change("cfg_rate")} />
+          <SliderField label="Guidance" hint="Higher pushes harder towards the new voice, lower keeps more of the original one" value={values.cfg_rate ?? null} fallback={0.7} min={0} max={1} step={0.05} onChange={change("cfg_rate")} />
         </>
       )}
       {converter !== "seed-vc" && <SliderField label="OpenVoice tau" hint="Lower is steadier, higher can sound more natural but less consistent" value={values.tau ?? null} fallback={0.3} min={0.05} max={1} step={0.05} onChange={change("tau")} />}

@@ -55,7 +55,7 @@ def normalize_language(value: str | None) -> str:
         raise ValueError(f"Unsupported language {value!r}. Supported: {', '.join(LANGUAGES)}") from None
 
 
-# Sentences used to render reference clips for designed presets (roughly 6-10 seconds each).
+# Sentences used to render reference clips for built-in voices (roughly 6-10 seconds each).
 ANCHOR_TEXT: dict[str, str] = {
     "Chinese": "你好，很高兴认识你。今天天气不错，我们一起出去走走，顺便聊聊最近发生的有趣事情吧。",
     "English": "Hello, it's nice to meet you. The weather is lovely today, so let's take a walk and talk about everything that's happened lately.",

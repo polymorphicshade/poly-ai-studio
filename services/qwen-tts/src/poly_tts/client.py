@@ -67,6 +67,13 @@ class LocalClient:
             text, language, ref, voice_id, performer_voice_id, performer_description, self._controls(controls), instruct,
             converter, ConversionParams(**(conversion or {})), self._params(generation)))
 
+    def convert(self, source_audio: Path, ref_audio: Optional[Path] = None, voice_id=None, converter=None,
+                conversion=None) -> Result:
+        from .vc import ConversionParams
+
+        ref = load_audio(ref_audio) if ref_audio else None
+        return self._out(self.engine.convert(load_audio(source_audio), ref, voice_id, converter, ConversionParams(**(conversion or {}))))
+
     def voices(self) -> list[dict]:
         return [v.to_dict() for v in self.engine.library.list()]
 
@@ -127,13 +134,12 @@ class HttpClient:
     def _post_json(self, path, body) -> Result:
         return self._audio(self.http.post(path, json=self._drop_none(body)))
 
-    def _post_form(self, path, data: dict, ref_audio: Optional[Path]) -> Result:
+    def _post_form(self, path, data: dict, ref_audio: Optional[Path], **audio: Path) -> Result:
         data = {k: (json.dumps(v) if isinstance(v, dict) else str(v).lower() if isinstance(v, bool) else v)
                 for k, v in self._drop_none(data).items()}
-        files = None
-        if ref_audio:
-            files = {"ref_audio": (Path(ref_audio).name, Path(ref_audio).read_bytes(), "application/octet-stream")}
-        return self._audio(self.http.post(path, data=data, files=files))
+        files = {name: (Path(p).name, Path(p).read_bytes(), "application/octet-stream")
+                 for name, p in {"ref_audio": ref_audio, **audio}.items() if p}
+        return self._audio(self.http.post(path, data=data, files=files or None))
 
     def design(self, text, voice_description, language="Auto", controls=None, generation=None) -> Result:
         return self._post_json("/tts/design", dict(text=text, voice_description=voice_description, language=language,
@@ -166,6 +172,11 @@ class HttpClient:
             text=text, language=language, voice_id=voice_id, performer_voice_id=performer_voice_id,
             performer_description=performer_description, controls=controls, instruct=instruct, converter=converter,
             conversion=conversion, generation=generation), ref_audio)
+
+    def convert(self, source_audio: Path, ref_audio: Optional[Path] = None, voice_id=None, converter=None,
+                conversion=None) -> Result:
+        return self._post_form("/tts/convert", dict(voice_id=voice_id, converter=converter, conversion=conversion),
+                               ref_audio, source_audio=source_audio)
 
     def voices(self) -> list[dict]:
         return self._check(self.http.get("/voices")).json()

@@ -602,6 +602,44 @@
      }
     }
    }
+  },
+  "/api/tts/convert": {
+   "post": {
+    "tags": [
+     "tts"
+    ],
+    "summary": "Convert",
+    "description": "Voice conversion: keeps the words, timing and delivery of a recording, but changes the voice.",
+    "operationId": "convert_api_tts_convert_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_convert_api_tts_convert_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "audio/wav": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -662,6 +700,70 @@
      "ref_audio"
     ],
     "title": "Body_clone_api_tts_clone_post"
+   },
+   "Body_convert_api_tts_convert_post": {
+    "properties": {
+     "source_audio": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Source Audio",
+      "description": "Recording of the speech to convert (WAV/FLAC/OGG/MP3)."
+     },
+     "voice_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Voice Id",
+      "description": "Library voice to convert it to (see GET /api/voices)."
+     },
+     "ref_audio": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Ref Audio",
+      "description": "Or a clip of that voice (3 s or longer)."
+     },
+     "converter": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Converter",
+      "description": "auto (default), seed-vc or openvoice."
+     },
+     "conversion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Conversion",
+      "description": "ConversionOptions as JSON."
+     }
+    },
+    "type": "object",
+    "required": [
+     "source_audio"
+    ],
+    "title": "Body_convert_api_tts_convert_post"
    },
    "Body_cross_lingual_api_tts_cross_lingual_post": {
     "properties": {

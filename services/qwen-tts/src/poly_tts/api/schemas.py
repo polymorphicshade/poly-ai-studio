@@ -77,14 +77,14 @@ class StyleRequest(_Base):
 
 
 class ConversionOptions(BaseModel):
-    """Voice-conversion options for Styled Clone. Unset fields use the converter's defaults."""
+    """Voice-conversion options for Styled Clone and voice conversion. Unset fields use the converter's defaults."""
 
     model_config = ConfigDict(extra="forbid")
 
     steps: Optional[int] = Field(None, ge=1, le=200, description=(
         "Seed-VC diffusion steps (default 25). More steps (30-50) give cleaner, more faithful timbre; fewer (4-10) are faster."))
     cfg_rate: Optional[float] = Field(None, ge=0, le=1, description=(
-        "Seed-VC guidance strength (default 0.7). Higher pushes harder toward the cloned timbre; lower keeps more of the performer."))
+        "Seed-VC guidance strength (default 0.7). Higher pushes harder toward the target timbre; lower keeps more of the performer or recording."))
     tau: Optional[float] = Field(None, gt=0, le=1, description=(
         "OpenVoice sampling temperature (default 0.3). Lower is more stable; higher can sound more natural but less consistent."))
 

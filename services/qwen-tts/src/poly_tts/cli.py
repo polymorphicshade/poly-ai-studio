@@ -46,6 +46,11 @@ def _controls(args) -> Optional[dict]:
     return c or None
 
 
+def _conversion(args) -> Optional[dict]:
+    c = {"steps": args.vc_steps, "cfg_rate": args.vc_cfg_rate, "tau": args.vc_tau}
+    return {k: v for k, v in c.items() if v is not None} or None
+
+
 def _write_output(args, wav: bytes, meta: dict) -> None:
     if args.output == "-":
         sys.stdout.buffer.write(wav)
@@ -65,20 +70,25 @@ def _write_output(args, wav: bytes, meta: dict) -> None:
         if meta.get("ref_text_auto"):
             print(f"reference transcript (Whisper): {meta['ref_text_auto']}", file=sys.stderr)
         if meta.get("converter"):
-            print(f"performer: {meta['performer']}, converter: {meta['converter']}", file=sys.stderr)
+            performer = f"performer: {meta['performer']}, " if meta.get("performer") else ""
+            print(f"{performer}converter: {meta['converter']}", file=sys.stderr)
         for w in meta.get("warnings", []):
             print(f"warning: {w}", file=sys.stderr)
 
 
 # ---------------------------------------------------------------------------- parser
 
+def _add_output(p: argparse.ArgumentParser) -> None:
+    p.add_argument("-o", "--output", default="output.wav", help="Output WAV path, or '-' for stdout (default: output.wav).")
+    p.add_argument("--json", action="store_true", help="Print result metadata as JSON.")
+
+
 def _add_common(p: argparse.ArgumentParser, *, language: bool = True) -> None:
     p.add_argument("text", nargs="?", help="Text to speak ('-' or omitted: read stdin). Supports [pause 500ms] and [style: ...]...[/style].")
     p.add_argument("--text-file", help="Read the text from a file.")
     if language:
         p.add_argument("-l", "--language", default="Auto", help="Language name or code (default: Auto).")
-    p.add_argument("-o", "--output", default="output.wav", help="Output WAV path, or '-' for stdout (default: output.wav).")
-    p.add_argument("--json", action="store_true", help="Print result metadata as JSON.")
+    _add_output(p)
     g = p.add_argument_group("generation options", "Unset options use the model defaults.")
     for name, opt in GENERATION_OPTIONS.items():
         default = f" (default: {opt['default']})" if opt["default"] is not None else ""
@@ -91,6 +101,14 @@ def _add_controls(p: argparse.ArgumentParser) -> None:
     g = p.add_argument_group("emotion & prosody controls")
     for name, choices in control_options().items():
         g.add_argument(f"--{name}", choices=choices, metavar=name.upper(), help=f"one of: {', '.join(choices)}")
+
+
+def _add_conversion(p: argparse.ArgumentParser) -> None:
+    g = p.add_argument_group("voice conversion")
+    g.add_argument("--converter", choices=["auto", "seed-vc", "openvoice"], help="Default: auto (Seed-VC if installed).")
+    g.add_argument("--vc-steps", type=int, help="Seed-VC diffusion steps (default 25; 30-50 = best quality, 4-10 = fast).")
+    g.add_argument("--vc-cfg-rate", type=float, help="Seed-VC guidance strength 0-1 (default 0.7).")
+    g.add_argument("--vc-tau", type=float, help="OpenVoice temperature (default 0.3).")
 
 
 def _add_reference(p: argparse.ArgumentParser, required: bool) -> None:
@@ -147,11 +165,16 @@ def build_parser() -> argparse.ArgumentParser:
     performer.add_argument("--performer-description", help="Describe the performer's voice instead.")
     p.add_argument("--instruct", help="Extra free-text style instruction.")
     _add_controls(p)
-    g = p.add_argument_group("voice conversion")
-    g.add_argument("--converter", choices=["auto", "seed-vc", "openvoice"], help="Default: auto (Seed-VC if installed).")
-    g.add_argument("--vc-steps", type=int, help="Seed-VC diffusion steps (default 25; 30-50 = best quality, 4-10 = fast).")
-    g.add_argument("--vc-cfg-rate", type=float, help="Seed-VC guidance strength 0-1 (default 0.7).")
-    g.add_argument("--vc-tau", type=float, help="OpenVoice temperature (default 0.3).")
+    _add_conversion(p)
+
+    p = sub.add_parser("convert", help="Voice conversion: re-voice a recording with a library voice or a clip.",
+                       description="Keeps the words, timing and delivery of a recording, but changes the voice.")
+    p.add_argument("audio", type=Path, help="Recording of the speech to convert (WAV/FLAC/OGG/MP3).")
+    target = p.add_mutually_exclusive_group(required=True)
+    target.add_argument("--voice", help="Library voice to convert it to (see `qwen-tts voices list`).")
+    target.add_argument("--ref-audio", type=Path, help="Or a clip of that voice (>= 3 s).")
+    _add_output(p)
+    _add_conversion(p)
 
     p = sub.add_parser("speak", help="Speak with a voice from the library.")
     _add_common(p)
@@ -238,6 +261,10 @@ def run(args) -> int:
         print(json.dumps(result, ensure_ascii=False) if args.json else result["text"])
         return 0
 
+    if cmd == "convert":
+        _write_output(args, *client.convert(args.audio, args.ref_audio, args.voice, args.converter, _conversion(args)))
+        return 0
+
     text = _read_text(args)
     gen = _generation(args)
     if cmd == "design":
@@ -256,11 +283,9 @@ def run(args) -> int:
         wav, meta = client.cross_lingual(text, args.target_language, args.ref_audio, _read_ref_text(args), args.voice,
                                          args.source_language, args.x_vector_only, gen)
     elif cmd == "styled-clone":
-        conversion = {k: v for k, v in (("steps", args.vc_steps), ("cfg_rate", args.vc_cfg_rate), ("tau", args.vc_tau))
-                      if v is not None}
         wav, meta = client.styled_clone(text, args.language, args.ref_audio, args.voice, args.performer,
                                         args.performer_description, _controls(args), args.instruct, args.converter,
-                                        conversion or None, gen)
+                                        _conversion(args), gen)
     elif cmd == "speak":
         wav, meta = client.speak(text, args.voice, args.language, gen)
     elif cmd == "style":

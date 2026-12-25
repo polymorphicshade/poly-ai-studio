@@ -40,7 +40,7 @@ async def _read_upload(upload: Optional[UploadFile]) -> Optional[Audio]:
         return None
     data = await upload.read(MAX_UPLOAD_BYTES + 1)
     if len(data) > MAX_UPLOAD_BYTES:
-        raise HTTPException(413, "Reference audio is larger than 25 MB.")
+        raise HTTPException(413, "The audio is larger than 25 MB.")
     if not data:
         return None
     return load_audio(data)
@@ -268,6 +268,25 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
         result = await run_in_threadpool(
             eng().styled_clone, text, language, ref, voice_id or None, performer_voice_id or None,
             performer_description, ctl, instruct, converter, conv.to_params() if conv else None, params(gen))
+        return _audio_response(result)
+
+    @app.post("/api/tts/convert", tags=["tts"], response_class=Response,
+              responses={200: {"content": {"audio/wav": {}}}})
+    async def convert(
+        source_audio: UploadFile = File(..., description="Recording of the speech to convert (WAV/FLAC/OGG/MP3)."),
+        voice_id: Optional[str] = Form(None, description="Library voice to convert it to (see GET /api/voices)."),
+        ref_audio: Optional[UploadFile] = File(None, description="Or a clip of that voice (3 s or longer)."),
+        converter: Optional[str] = Form(None, description="auto (default), seed-vc or openvoice."),
+        conversion: Optional[str] = Form(None, description="ConversionOptions as JSON."),
+    ):
+        """Voice conversion: keeps the words, timing and delivery of a recording, but changes the voice."""
+        source = await _read_upload(source_audio)
+        if source is None:
+            raise HTTPException(400, "source_audio is empty.")
+        ref = await _read_upload(ref_audio)
+        conv = _json_form(conversion, ConversionOptions, "conversion")
+        result = await run_in_threadpool(
+            eng().convert, source, ref, voice_id or None, converter, conv.to_params() if conv else None)
         return _audio_response(result)
 
     return app

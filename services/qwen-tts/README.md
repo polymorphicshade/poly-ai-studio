@@ -14,6 +14,7 @@ A toolkit around [Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) with a REST AP
 | Preset voice + style instruction | Style | `POST /api/tts/style` | `qwen-tts style` |
 | Speech-to-text for reference clips (Whisper) | automatic in the clone modes | `POST /api/transcribe` | `qwen-tts transcribe` |
 | Cloned voice with full emotion/style control | Styled Clone | `POST /api/tts/styled-clone` | `qwen-tts styled-clone` |
+| Your own recording in another voice | Convert voice | `POST /api/tts/convert` | `qwen-tts convert` |
 
 Supported languages: Chinese, English, Japanese, Korean, German, French, Russian, Portuguese, Spanish, Italian (or `Auto`).
 
@@ -76,9 +77,21 @@ curl -X POST localhost:8080/api/qwen-tts/tts/styled-clone -F text="No way!" -F r
 
 Conversion options are `steps` (Seed-VC diffusion steps, default 25: 30–50 sound best, 4–10 are fast), `cfg_rate` (Seed-VC guidance, default 0.7) and `tau` (OpenVoice, default 0.3). `GET /api/info` reports which converters are installed under `voice_conversion`.
 
+## Voice conversion
+
+Convert voice takes a recording instead of text. It keeps the words, timing and delivery and changes the voice, with the same converters, setup and options as Styled Clone. Qwen3-TTS itself is only used to render a built-in voice's reference clip, the first time that voice is picked.
+
+The new voice is any library voice (native, designed or saved) or a clip of 3 seconds or more. To use a voice made with Voice Design, save a result to the library or pass it as the clip. Accent and speaking style come from the recording, not from the new voice.
+
+```sh
+qwen-tts convert me.wav --voice noir_detective -o detective.wav
+qwen-tts convert me.wav --ref-audio designed.wav --vc-steps 40
+curl -X POST localhost:8080/api/qwen-tts/tts/convert -F source_audio=@me.wav -F voice_id=noir_detective -o detective.wav
+```
+
 ## Voice library
 
-* **9 native speakers** (`vivian`, `serena`, `uncle_fu`, `dylan`, `eric`, `ryan`, `aiden`, `ono_anna`, `sohee`) from the CustomVoice model. They accept style instructions directly.
+* **9 native speakers** (`vivian`, `serena`, `uncle_fu`, `dylan`, `eric`, `ryan`, `aiden`, `ono_anna`, `sohee`) from the CustomVoice model. They accept style instructions directly. Converting a recording to one of them renders a reference clip first, which is cached in `data/presets/` too.
 * **41 designed presets** spanning children to seniors, many character roles and all 10 languages (e.g. `narrator_deep`, `noir_detective`, `grandma_story`, `zh_storyteller`, `ja_anime_hero`, `fr_parisian`). The first time a preset is used, a reference clip is rendered with VoiceDesign and cached in `data/presets/`. Plain requests then clone that clip, so the timbre stays the same every time. Requests with a style instruction re-run VoiceDesign with the description plus the style.
 * **Your clones**: save one with `qwen-tts voices add`, `POST /api/voices` or the UI. They are stored in `data/voices/`.
 
@@ -140,7 +153,7 @@ curl -X POST localhost:8080/api/qwen-tts/tts/clone -F text="Hello there" -F ref_
 | `TTS_MIN_REF_SECONDS` / `_MAX_REF_SECONDS` | `3` / `60` |
 | `TTS_AUTO_TRANSCRIBE` | `1` (transcribe reference clips that have no transcript; `0` to disable) |
 | `TTS_ASR_MODEL` | `openai/whisper-large-v3-turbo` |
-| `TTS_VOICE_CONVERTER` | `auto` (Styled Clone converter: Seed-VC if installed, else OpenVoice; or `seed-vc` / `openvoice`) |
+| `TTS_VOICE_CONVERTER` | `auto` (converter for Styled Clone and Convert voice: Seed-VC if installed, else OpenVoice; or `seed-vc` / `openvoice`) |
 | `TTS_SEED_VC_DIR` / `_OPENVOICE_DIR` | `<data dir>/vendor/seed-vc` / `<data dir>/vendor/OpenVoice` |
 
 The 0.6B CustomVoice checkpoint ignores instructions, so the defaults use 1.7B.
@@ -153,4 +166,4 @@ uv run qwen-tts --backend mock serve     # the API with placeholder tones, on po
 uv sync --extra qwen                     # the real models
 ```
 
-Layout: `src/poly_tts/` contains `engine.py` (the feature logic), `backends/` (qwen, mock), `asr.py` (Whisper transcription), `vc.py` (Styled Clone voice conversion), `controls.py` (controls and markup), `voices.py` and `library.py` (the voice library), `api/` (FastAPI) and `cli.py`.
+Layout: `src/poly_tts/` contains `engine.py` (the feature logic), `backends/` (qwen, mock), `asr.py` (Whisper transcription), `vc.py` (voice conversion), `controls.py` (controls and markup), `voices.py` and `library.py` (the voice library), `api/` (FastAPI) and `cli.py`.
