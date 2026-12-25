@@ -27,9 +27,9 @@ SPOOL_BYTES = 16 * 1024 * 1024
 HOP_BY_HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "te",
               "trailer", "transfer-encoding", "upgrade"}
 # Cookies and Origin belong to the gateway's address, not the service's; content-length is set from the spooled body.
-NOT_FORWARDED = HOP_BY_HOP | {"host", "cookie", "origin", "referer", "content-length", "expect", "x-free-gpu"}
+NOT_FORWARDED = HOP_BY_HOP | {"host", "cookie", "origin", "referer", "content-length", "expect", "x-free-gpu", "x-share-gpu"}
 # A web UI needs to know the address it is seen at.
-NOT_FORWARDED_TO_UI = HOP_BY_HOP | {"cookie", "content-length", "expect", "x-free-gpu", "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"}
+NOT_FORWARDED_TO_UI = HOP_BY_HOP | {"cookie", "content-length", "expect", "x-free-gpu", "x-share-gpu", "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"}
 OFF = {"0", "false", "no", "off"}
 
 
@@ -123,6 +123,7 @@ class Proxy:
             headers = [(k, v) for k, v in headers if k not in ("authorization", "x-api-key")]
         want = request.headers.get("x-free-gpu")
         exclusive = self.preferences.auto_unload if want is None else want.strip().lower() not in OFF
+        share = request.headers.get("x-share-gpu")
 
         with tempfile.SpooledTemporaryFile(max_size=SPOOL_BYTES) as body:
             async for chunk in request.stream():
@@ -142,7 +143,9 @@ class Proxy:
             async def send() -> tuple[httpx.Response, Any]:
                 if not service.needs_gpu(request.method, path):
                     return await self.hub.client.send(upstream, stream=True), None
-                free = (lambda: self.hub.free_others(service)) if exclusive else None
+                if not exclusive:
+                    self.hub.sharing = None  # nobody knows how much room there is after this
+                free = (lambda: self.hub.free_others(service, share)) if exclusive else None
                 # The answer starts once the work is done, or queued in the service, which then counts as busy.
                 async with self.hub.gate.use(service.id, free) as freed:
                     return await self.hub.client.send(upstream, stream=True), freed

@@ -10,7 +10,7 @@ import pytest
 from conftest import gguf, qwen
 from poly_chat import models
 from poly_chat.config import DEFAULT_MODEL, Settings
-from poly_chat.engine import build_command
+from poly_chat.engine import build_command, still_to_leave
 from poly_chat.models import HubRef, LocalRef, ModelError, ModelFiles, Resolver, on_disk, parse_chosen, parse_ref
 from poly_chat.replies import build_request
 
@@ -304,6 +304,16 @@ def test_safetensors_repo(resolve, hub, converter):
 
 def command(settings, **files):
     return build_command(settings, ModelFiles("m", Path("m.gguf"), **files), 1234)
+
+
+def test_room_for_others(settings):
+    assert still_to_leave(8, None) == 8192
+    assert still_to_leave(8, {"total_gb": 24, "free_gb": 23.5}) == 7680
+    assert still_to_leave(8, {"total_gb": 24, "free_gb": 10}) == 0  # they have it already
+    files = ModelFiles("m", Path("m.gguf"))
+    assert "--fit-target" not in build_command(settings, files, 1234)
+    settings.engine_args = ["--fit-target", "2048"]
+    assert build_command(settings, files, 1234, 7680)[-2:] == ["--fit-target", "8704"]  # llama.cpp's own margin comes on top
 
 
 def test_engine_command(settings):

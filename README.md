@@ -131,7 +131,7 @@ browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, qw
 
 - Requests for the same tool run together. One for another tool waits for running work, also for image and video jobs that go on after their request has returned, then has the other tools unload. With **Auto Unload Models** off, it starts at once and unloads nothing. If the GPU's memory isn't enough for both, one of them fails: press **Unload models** and try again.
 - Requests that don't need a model, such as reading a list or a finished picture, never wait and unload nothing.
-- Character has no models and never needs the GPU itself. It asks Qwen Chat for the words and a speech tool for the voice, and each of these requests gets its turn like any other. Animation does the same with Qwen Image and Framepack.
+- Character has no models and never needs the GPU itself. It asks Qwen Chat for the words and a speech tool for the voice, and each of these requests gets its turn like any other. Only for Character, these two stay loaded side by side: the chat model [leaves room](services/character/README.md#speed) for the speech model. Animation does the same with Qwen Image and Framepack.
 - The Stable Diffusion WebUI works over a connection the gateway can't look into, so it asks for its turn itself. The buttons that its extensions add, such as ControlNet's preprocessor preview, don't ask. If one runs out of memory, press **Unload models** first.
 - A tool that has used the GPU keeps a few hundred MB of it until its container stops. `docker compose stop <name>` frees that too.
 

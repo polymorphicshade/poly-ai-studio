@@ -99,6 +99,8 @@ class ChatCompletion(BaseModel):
     use_model: str | None = Field(None, max_length=500, description="Answer with this model instead of the configured one: anything that `CHAT_MODEL` can "
                                   "be, or a `model` from `GET /api/models`. Loading it takes a while. The usual `model` field is ignored, because many "
                                   "programs put a name of their own there")
+    leave_gb: float = Field(0, ge=0, le=1000, description="Load the model so that others can use this much of the GPU's memory, in GB. What doesn't fit "
+                                  "then stays in RAM, which is slower. A model that was loaded without it, or with another number, loads again")
 
 
 class Message(BaseModel):
@@ -496,8 +498,8 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
     async def completions(body: ChatCompletion):
         release = engine.hold()
         try:
-            await engine.ensure(release, body.use_model)
-            request = engine.request(body.model_dump(exclude_unset=True, exclude={"use_model"}))
+            await engine.ensure(release, body.use_model, body.leave_gb)
+            request = engine.request(body.model_dump(exclude_unset=True, exclude={"use_model", "leave_gb"}))
             response = await request.__aenter__()
         except EngineError as e:
             release()

@@ -83,6 +83,7 @@ services:
     image: ai-studio-character
     environment:
       GATEWAY_URL: http://gateway:8090   # where the other services are
+      CHARACTER_SPEECH_GB: ${CHARACTER_SPEECH_GB:-8}
     volumes:
       - ${CONFIG_DIR:-./data/config}/character:/data/characters
       - ${OUTPUTS_DIR:-./data/outputs}/character:/data/outputs

@@ -214,6 +214,20 @@ def test_another_model_for_one_request(client, chat, settings):
     assert client.post("/api/unload").json()["unloaded"] == ["mock"]
 
 
+def test_leaving_room_for_others(client, chat):
+    engine = client.app.state.engine
+    assert ask(client, leave_gb=8).status_code == 200
+    first = engine._process
+    ask(client, leave_gb=8)
+    assert engine._process is first and engine.leave_gb == 8
+    say(client, chat, "Hi")  # the chats get the whole GPU
+    assert engine._process is not first and first.returncode is not None and engine.leave_gb == 0
+    second = engine._process
+    ask(client)
+    assert engine._process is second
+    assert ask(client, leave_gb=-1).status_code == 422
+
+
 def test_a_switch_waits_for_the_running_reply(client, chat, monkeypatch):
     monkeypatch.setenv("CHAT_MOCK_DELAY", "0.03")
     done = []

@@ -41,6 +41,8 @@ class Gateway(httpx.AsyncBaseTransport):
         self.loaded = {"qwen-tts": [], "chatterbox": []}
         self.context = 65536
         self.hold = set()           # services that don't answer until they are taken out
+        self.gpu = []               # who asked for the GPU, and whom it shares it with
+        self.full = lambda service, share: False  # whether the GPU's memory isn't enough for a request
 
     async def handle_async_request(self, request):
         path, body = request.url.path, await request.aread()
@@ -54,6 +56,15 @@ class Gateway(httpx.AsyncBaseTransport):
             return httpx.Response(200, json={"services": rows})
         if path == "/api/qwen-chat/health":
             return httpx.Response(200, json={"ok": True, "context": self.context})
+        if path.endswith("/unload"):
+            self.gpu.append((service, "unload"))
+            return httpx.Response(200, json={"unloaded": []})
+        if request.method == "POST":
+            share = request.headers.get("x-share-gpu")
+            self.gpu.append((service, share))
+            if self.full(service, share):
+                message = "The GPU ran out of memory. Try a shorter text."
+                return httpx.Response(503, json={"error": {"message": message}} if service == "qwen-chat" else {"detail": message})
         if path == "/v1/chat/completions":
             self.chats.append(json.loads(body))
             text = self.answers.pop(0) if self.answers else answer(f"Reply {len(self.chats)}")

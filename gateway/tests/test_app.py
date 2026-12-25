@@ -76,6 +76,39 @@ def test_freeing_can_be_turned_off(world, client, make_world):
         assert "unload framepack" in other.log
 
 
+def test_two_services_side_by_side(world, client):
+    """Character asks for this. Every other request is treated as if it didn't exist."""
+    share = {"X-Share-GPU": "qwen-tts"}
+
+    def ran(request):
+        world.log.clear()
+        assert request().status_code == 200
+        return {line.removeprefix("unload ") for line in world.log if line.startswith("unload")}
+
+    chat = lambda headers=None: client.post("/v1/chat/completions", json={}, headers=headers)
+    speak = lambda headers=None, service="qwen-tts": client.post(f"/api/{service}/tts/turbo", data={"text": "hi"}, headers=headers)
+    everyone = {s.id for s in world.hub.services.values() if s.uses_gpu}
+
+    assert "qwen-chat" in ran(lambda: speak(share))     # no room was left for it yet
+    assert "qwen-tts" in ran(lambda: chat(share))       # begins: what was loaded before may be too much
+    for _ in range(2):
+        assert ran(lambda: speak(share)) == ran(lambda: chat(share)) == everyone - {"qwen-chat", "qwen-tts"}
+
+    assert ran(chat) == everyone - {"qwen-chat"}        # Qwen Chat's own page
+    assert "qwen-chat" in ran(lambda: speak(share))     # it is over
+    ran(lambda: chat(share))
+    assert ran(speak) == everyone - {"qwen-tts"}        # Qwen TTS's own page
+    ran(lambda: chat(share))
+    assert ran(lambda: speak(service="chatterbox")) == everyone - {"chatterbox"}
+    ran(lambda: chat(share))
+    assert "qwen-tts" in ran(lambda: chat({"X-Share-GPU": "chatterbox"}))  # another voice, another partner
+    assert "qwen-chat" not in ran(lambda: speak({"X-Share-GPU": "chatterbox"}, "chatterbox"))
+    client.post("/api/unload")
+    assert "qwen-chat" in ran(lambda: speak({"X-Share-GPU": "chatterbox"}, "chatterbox"))
+    assert ran(lambda: chat({"X-Share-GPU": "nonsense"})) == everyone - {"qwen-chat"}
+    assert "x-share-gpu" not in client.put("/api/qwen-tts/echo/a", headers=share).json()["headers"]
+
+
 def test_requests_that_need_no_gpu_free_nothing(world, client):
     client.get("/api/chatterbox/info")
     client.post("/api/chatterbox/unload")

@@ -123,7 +123,7 @@ class Rooms:
             # Messages that arrive while the character speaks are answered after that.
             while replaces or ((last := self.store.last(character_id)) and last["role"] == "user"):
                 room.state = "thinking"
-                message_id = await self._reply(character_id, room.utc_offset, replaces)
+                message_id = await self._reply(character_id, room, replaces)
                 replaces = ()
                 character = self.store.get(character_id)
                 if room.speak and character["voice"] and _parts(self.store.message(character_id, message_id)):
@@ -142,18 +142,19 @@ class Rooms:
         finally:
             room.state, room.task = "idle", None
 
-    async def _reply(self, character_id: str, utc_offset: int, replaces: Sequence[int]) -> int:
+    async def _reply(self, character_id: str, room: Room, replaces: Sequence[int]) -> int:
         """``replaces``: the messages that make way for this one. The character doesn't know about them."""
         character = self.store.get(character_id)
+        speech = character["voice"]["engine"] if room.speak and character["voice"] else None
         summary, upto = self.store.summary(character_id)
         messages = [m for m in self.store.messages(character_id, after=upto) if m["id"] not in replaces]
         memories = self.store.memories(character_id, without=replaces)
         full = room_for_chat(await self.studio.context(), character, memories, summary)
         while old := to_summarize(messages, full):
-            summary = read_text(await self.studio.chat(summary_request(character, summary, old))) or summary
+            summary = read_text(await self.studio.chat(summary_request(character, summary, old), speech)) or summary
             self.store.set_summary(character_id, summary, old[-1]["id"])
             messages = messages[len(old):]
-        answer = read_answer(await self.studio.chat(reply_request(character, memories, summary, messages, utc_offset)))
+        answer = read_answer(await self.studio.chat(reply_request(character, memories, summary, messages, room.utc_offset), speech))
         message_id = self.store.add_message(character_id, "character", answer.text, answer.parts, answer.thought)
         for replaced in replaces:
             with suppress(NotFound):  # you may have deleted it in the meantime

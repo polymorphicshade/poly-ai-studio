@@ -72,7 +72,7 @@ def _avatar(data: bytes) -> bytes:
 def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport] = None) -> FastAPI:
     """``transport``: for tests, instead of the network."""
     store = Store(settings.data_dir, settings.outputs_dir)
-    studio = Studio(settings.gateway_url, transport)
+    studio = Studio(settings.gateway_url, transport, settings.speech_gb)
     rooms = Rooms(store, studio)
 
     @asynccontextmanager

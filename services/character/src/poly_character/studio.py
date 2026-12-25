@@ -3,14 +3,19 @@
 from __future__ import annotations
 
 import json
+import logging
 import wave
-from typing import Any, Optional
+from typing import Any, Awaitable, Callable, Optional
 
 import httpx
 
 from .models import Part, Voice
 from .speech import chatterbox_requests, join_wavs, qwen_request
 
+log = logging.getLogger("uvicorn.error")
+
+SHARE = "X-Share-GPU"  # tells the gateway which speech service and the chat model may stay loaded side by side
+MOST_GB = 16           # a speech model that needs more room than this gets the GPU to itself
 CONTEXT = 65536  # what Qwen Chat uses unless it is set up otherwise
 ENGINES = {"qwen-tts": "Qwen TTS", "chatterbox": "Chatterbox"}
 
@@ -39,8 +44,17 @@ def _failed(who: str, response: httpx.Response) -> StudioError:
     return StudioError(reason if who in reason else f"{who}: {reason}")
 
 
+def _full(e: StudioError) -> bool:
+    """Whether the GPU's memory wasn't enough. All services say it with these words."""
+    return "out of memory" in str(e)
+
+
 class Studio:
-    def __init__(self, gateway_url: str, transport: Optional[httpx.AsyncBaseTransport] = None):
+    """``speech_gb``: how much of the GPU the chat model leaves free when its answer will be spoken, so that neither model has to be
+    unloaded for the other. 0: they take turns."""
+
+    def __init__(self, gateway_url: str, transport: Optional[httpx.AsyncBaseTransport] = None, speech_gb: float = 0):
+        self.speech_gb = speech_gb
         # A first request downloads and loads a model, so only connecting has a limit.
         self.client = httpx.AsyncClient(base_url=gateway_url, transport=transport, timeout=httpx.Timeout(None, connect=5.0), trust_env=False)
 
@@ -71,11 +85,55 @@ class Studio:
         except (StudioError, KeyError, TypeError, ValueError):
             return CONTEXT  # if something is wrong with the service, the request for the reply says so
 
-    async def chat(self, request: dict[str, Any]) -> str:
+    # ------------------------------------------------------------------ the chat and the speech model side by side
+
+    async def chat(self, request: dict[str, Any], speech: Optional[str] = None) -> str:
+        """``speech``: the service that will say the answer, if one will."""
+        if not speech or not self.speech_gb:
+            return await self._chat(request)
+        try:
+            return await self._chat(request | {"leave_gb": self.speech_gb}, {SHARE: speech})
+        except StudioError as e:
+            if not _full(e):
+                raise
+        text = await self._chat(request)
+        self._set_room(0)  # it only runs with the GPU to itself
+        return text
+
+    async def _with_speech(self, engine: str, ask: Callable[[dict[str, str]], Awaitable[httpx.Response]]) -> httpx.Response:
+        """Runs ``ask``, which sends a request with these headers to a speech service, in the room that the chat model left."""
+        room = self.speech_gb
+        if not room:
+            return await ask({})
+        try:
+            return await ask({SHARE: engine})
+        except StudioError as e:
+            if not _full(e):
+                raise
+        # What it loaded for other voices may be in the way.
+        await self._send(ENGINES[engine], "POST", f"/api/{engine}/unload", params={"wait": "true"})
+        try:
+            return await ask({SHARE: engine})
+        except StudioError as e:
+            if not _full(e):
+                raise
+        response = await ask({})  # without the chat model
+        if self.speech_gb == room:
+            self._set_room(room + 4 if room + 4 <= MOST_GB else 0)
+        return response
+
+    def _set_room(self, gb: float) -> None:
+        self.speech_gb = gb
+        log.warning("The GPU was too full for the chat and the speech model together. From now on, %s", f"the chat model leaves {gb:g} GB free"
+                    if gb else "they take turns, until this service starts again")
+
+    # ------------------------------------------------------------------ requests
+
+    async def _chat(self, request: dict[str, Any], headers: Optional[dict[str, str]] = None) -> str:
         """Streamed, so that hanging up makes the model stop at once."""
         text = ""
         try:
-            async with self.client.stream("POST", "/v1/chat/completions", json=request | {"stream": True}) as response:
+            async with self.client.stream("POST", "/v1/chat/completions", json=request | {"stream": True}, headers=headers) as response:
                 if response.status_code != 200:
                     await response.aread()
                     raise _failed("Qwen Chat", response)
@@ -107,17 +165,17 @@ class Studio:
             raise StudioError(f"{name} no longer has the voice of this character. Choose another one")
         if voice.engine == "qwen-tts":
             path, options = qwen_request(voice, kind, parts)
-            return await self._audio(name, path, options)
-        clips = [(pause, await self._audio(name, path, options)) for pause, path, options in chatterbox_requests(voice, parts)]
+            return await self._audio(voice.engine, path, options)
+        clips = [(pause, await self._audio(voice.engine, path, options)) for pause, path, options in chatterbox_requests(voice, parts)]
         try:
             return clips[0][1] if len(clips) == 1 else join_wavs(clips)
         except (wave.Error, EOFError) as e:
             raise StudioError(f"The recordings from {name} can't be joined: {e}") from e
 
-    async def _audio(self, name: str, path: str, options: dict[str, Any]) -> bytes:
-        response = await self._send(name, "POST", path, **options)
+    async def _audio(self, engine: str, path: str, options: dict[str, Any]) -> bytes:
+        response = await self._with_speech(engine, lambda headers: self._send(ENGINES[engine], "POST", path, headers=headers, **options))
         if not response.content.startswith(b"RIFF"):
-            raise StudioError(f"{name} gave something other than audio")
+            raise StudioError(f"{ENGINES[engine]} gave something other than audio")
         return response.content
 
     async def transcribe(self, name: str, audio: bytes, prefer: Optional[str] = None) -> str:
@@ -127,5 +185,9 @@ class Studio:
         if not running:
             raise StudioError("Speech to text needs Qwen TTS or Chatterbox, and neither is running")
         engine = min(running, key=lambda i: (not running[i].get("loaded"), i != prefer, list(ENGINES).index(i)))
-        answer = await self._json(ENGINES[engine], "POST", f"/api/{engine}/transcribe", files={"audio": (name, audio)})
-        return str(answer.get("text") or "").strip()
+        answer = await self._with_speech(engine, lambda headers: self._send(
+            ENGINES[engine], "POST", f"/api/{engine}/transcribe", files={"audio": (name, audio)}, headers=headers))
+        try:
+            return str(answer.json().get("text") or "").strip()
+        except (ValueError, AttributeError) as e:
+            raise StudioError(f"{ENGINES[engine]} gave an answer that can't be read") from e

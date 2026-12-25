@@ -33,7 +33,13 @@ With Qwen TTS, the native speakers follow directions directly. For any other voi
 
 ## Speed
 
-The chat model of the default setup fills most of a 24 GB card, so with **Auto Unload Models** on, a spoken reply loads two models in turn: the chat model for the text, then the speech model. To avoid that, turn the voice off, or give the character a smaller chat model and turn **Auto Unload Models** off, so that both stay loaded.
+The chat model of the default setup fills most of a 24 GB card. For a character that speaks, it leaves 8 GB of the GPU's memory free (`CHARACTER_SPEECH_GB`), so that the speech model fits next to it and both stay loaded from one reply to the next. The part of the chat model that no longer fits waits in RAM, which makes it write a little slower.
+
+- This only concerns characters. The next request to another tool, or to Qwen Chat itself, unloads the others as always, and Qwen Chat's model loads again with the whole GPU. The first spoken reply after that loads both models.
+- The native speakers of Qwen TTS are the fastest and need the least room. Other voices take a second model, which changes the sound.
+- If the room isn't enough, the speech service first drops what it loaded for other voices. If that doesn't help, it gets the GPU to itself for that reply, and the chat model leaves 4 GB more from then on, until this service starts again. The log says so. To start with more, raise `CHARACTER_SPEECH_GB`.
+- With `CHARACTER_SPEECH_GB=0`, the models take turns: each spoken reply loads the chat model, then the speech model.
+- The fastest is no voice at all.
 
 ## API
 

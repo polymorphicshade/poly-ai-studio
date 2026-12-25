@@ -38,6 +38,8 @@ class Hub:
     def __init__(self, services: dict[str, Service], transport: Optional[httpx.AsyncBaseTransport] = None):
         self.services = services
         self.gate = GpuGate()
+        # Two services that may keep their models loaded side by side: the one that left room, and the one it is for.
+        self.sharing: Optional[tuple[str, str]] = None
         # identity: otherwise httpx asks for compressed answers the browser didn't ask for.
         # trust_env off: a system proxy must not get requests for the local services.
         self.client = httpx.AsyncClient(
@@ -101,9 +103,20 @@ class Hub:
 
         return list(await asyncio.gather(*(one(s) for s in services if s.uses_gpu)))
 
-    async def free_others(self, service: Service) -> list[dict[str, Any]]:
-        """Make room for ``service``: every other one finishes what it is doing and drops its models."""
-        return await self.unload_many([s for s in self.services.values() if s.id != service.id], wait=True)
+    async def free_others(self, service: Service, share: Optional[str] = None) -> list[dict[str, Any]]:
+        """Make room for ``service``: every other one finishes what it is doing and drops its models.
+
+        ``share``: what the request's X-Share-GPU header says. With another service's id, this one leaves room for that one,
+        and with its own, it uses the room that was left for it. From then on the two leave each other loaded, until a
+        request comes that doesn't ask for that."""
+        if share == service.id:
+            sharing = self.sharing if self.sharing and self.sharing[1] == share else None
+        else:
+            sharing = (service.id, share) if share in self.services else None
+        # When it begins, the other one goes too: it may have more loaded than there will be room for.
+        keep = sharing if sharing and sharing == self.sharing else (service.id,)
+        self.sharing = sharing
+        return await self.unload_many([s for s in self.services.values() if s.id not in keep], wait=True)
 
     # ------------------------------------------------------------------ API documents
 

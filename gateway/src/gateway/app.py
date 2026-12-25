@@ -36,6 +36,10 @@ A request that needs the GPU waits for the other services to finish and unloads 
 *Auto Unload Models* is off in the settings: then it starts at once and leaves them loaded. The header `X-Free-GPU: 0` or
 `X-Free-GPU: 1` decides it for one request. The answer's `X-GPU-Freed` header names the services that were unloaded.
 
+Two services can stay loaded side by side, if the first leaves room for the second. Character does this with the chat and the speech
+model: it sends `X-Share-GPU: qwen-tts` to Qwen Chat, along with `leave_gb`, and the same header to Qwen TTS. The next request
+without the header ends it.
+
 Qwen Chat can also be used with programs made for the OpenAI API (`/v1/chat/completions`) or the Anthropic API (`/v1/messages`).
 
 If a password is set, send it with every request: `Authorization: Bearer <password>`."""
@@ -100,10 +104,12 @@ def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[P
                          wait: bool = Query(False, description="Let running jobs finish first instead of skipping busy services")):
         if keep:
             find(keep)
+        hub.sharing = None
         return {"services": await hub.unload_many([s for s in hub.services.values() if s.id != keep], wait)}
 
     @app.post("/api/services/{service_id}/unload", tags=["AI Studio"], summary="Unload one service's models from the GPU")
     async def unload(service_id: str, wait: bool = Query(False, description="Let its running jobs finish first instead of answering 409")):
+        hub.sharing = None
         try:
             return await hub.unload(find(service_id), wait)
         except ServiceError as e:

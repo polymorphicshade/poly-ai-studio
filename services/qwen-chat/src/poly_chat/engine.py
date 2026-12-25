@@ -23,6 +23,7 @@ from .config import Settings
 from .models import GB, ModelError, ModelFiles, Resolver, describe, parse_chosen
 from .winjob import end_with_this_process
 
+MARGIN = 1024  # MiB of GPU memory that llama.cpp keeps free by itself
 VRAM_QUERY = ["nvidia-smi", "--query-gpu=memory.free,memory.total", "--format=csv,noheader,nounits"]
 
 
@@ -75,8 +76,16 @@ def read_vram() -> Optional[dict[str, float]]:
         return None
 
 
-def build_command(settings: Settings, files: ModelFiles, port: int) -> list[str]:
-    """The llama-server command. A flag given in CHAT_ENGINE_ARGS replaces the one set here."""
+def still_to_leave(leave_gb: float, vram: Optional[dict[str, float]]) -> int:
+    """MiB of the GPU to keep free so that others have ``leave_gb`` in all. What they use already counts."""
+    used = vram["total_gb"] - vram["free_gb"] if vram else 0
+    return max(0, round((leave_gb - used) * 1024))
+
+
+def build_command(settings: Settings, files: ModelFiles, port: int, leave: int = 0) -> list[str]:
+    """The llama-server command. A flag given in CHAT_ENGINE_ARGS replaces the one set here.
+
+    ``leave``: MiB of GPU memory to keep free for others."""
     given = {a.split("=", 1)[0] for a in settings.engine_args}
     # Absolute paths, because the server runs in its own folder.
     server = str(Path(settings.tool("llama-server") or "llama-server").resolve())
@@ -106,7 +115,8 @@ def build_command(settings: Settings, files: ModelFiles, port: int) -> list[str]
     # The model card's sampling settings, for API requests that don't set their own.
     for name, value in (("--temp", "1.0"), ("--top-p", "0.95"), ("--top-k", "20"), ("--min-p", "0")):
         default(name, value)
-    return command + settings.engine_args
+    # At the end, because the last one counts if CHAT_ENGINE_ARGS has it too.
+    return command + settings.engine_args + (["--fit-target", str(MARGIN + leave)] if leave else [])
 
 
 class Engine:
@@ -120,6 +130,7 @@ class Engine:
         self.files: Optional[ModelFiles] = None
         self.props: dict[str, Any] = {}
         self.model = settings.model  # the one that runs, or ran last
+        self.leave_gb = 0.0          # how much of the GPU it left to others
         self.active = 0
         self._idle = asyncio.Event()
         self._users = 0         # holds that have the model they want
@@ -200,11 +211,12 @@ class Engine:
 
     # ------------------------------------------------------------------ starting and stopping
 
-    async def ensure(self, hold: Hold, model: Optional[str] = None) -> None:
+    async def ensure(self, hold: Hold, model: Optional[str] = None, leave_gb: float = 0) -> None:
         """Starts the server if it isn't running, downloading the model first if needed.
 
         ``model``: another one than the configured one, for this ``hold``. Replies by the one that runs are finished first;
-        requests that come later wait for their turn, also those for the model that runs now."""
+        requests that come later wait for their turn, also those for the model that runs now.
+        ``leave_gb``: how much of the GPU's memory others need. A model that was loaded for a different amount loads again."""
         if model:
             try:
                 await asyncio.to_thread(parse_chosen, model, self.settings.models_dir)
@@ -212,13 +224,14 @@ class Engine:
                 raise EngineError(str(e), 400) from e
         wanted = model or self.settings.model
         async with self._lock:
-            if self.running and self.model != wanted:
+            fits = (self.model, self.leave_gb) == (wanted, leave_gb)
+            if self.running and not fits:
                 await self._unused.wait()
-            if self.running and self.model == wanted:
+            if self.running and fits:
                 hold.use()
                 return
             await self._stop()  # the other model, or what a crash left
-            self.model = wanted
+            self.model, self.leave_gb = wanted, leave_gb
             self.error, self.step, self.state = "", "", "preparing"
             try:
                 files = ModelFiles(describe(model) if model else "mock", Path("mock")) if self.settings.mock else await self.resolver.prepare(self._report, wanted)
@@ -241,7 +254,8 @@ class Engine:
         if self.settings.mock:
             command = [sys.executable, "-m", "poly_chat.mock_server", "--port", str(port), "--ctx-size", str(self.settings.context)]
         else:
-            command = build_command(self.settings, files, port)
+            leave = still_to_leave(self.leave_gb, await asyncio.to_thread(read_vram)) if self.leave_gb else 0
+            command = build_command(self.settings, files, port, leave)
             # llama.cpp looks for its libraries and GPU backends next to the program.
             cwd = str(Path(command[0]).parent)
             env["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, [cwd, env.get("LD_LIBRARY_PATH")]))
