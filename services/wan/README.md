@@ -1,0 +1,83 @@
+# Wan
+
+This is one of the services of [AI Studio](../../README.md), which has its web UI (the `ui` folder here), starts it with `docker-compose.yml` and passes requests on to it. Paths below are the service's own: AI Studio serves `/api/…` as `http://<host>:8080/api/wan/…`, and `http://<host>:8080/docs` documents them all.
+
+A picture of a character and a video of a movement become a video of the character making that movement. The model is [Wan2.2-Animate-14B](https://huggingface.co/Wan-AI/Wan2.2-Animate-14B).
+
+| Mode | What it does |
+|---|---|
+| **Animate** | The character moves like the person in the video, in its own picture |
+| **Replace** | The character takes the place of the person in the video. The rest of the video stays, and the light is matched |
+
+- **Motions**: a library of clips, such as the animations of a game character, to use with any picture. Results can go into it too.
+- **Check the motion** draws the skeleton over the character in seconds, before the long part.
+- **Fit the motion to the character**: body proportions (each limb keeps its direction and gets the character's length), size and position only, or as in the video.
+- Use a part of a video, follow one of several people, smooth the poses, leave out fingers or facial expressions.
+- **Fast** makes a video in 6 steps with the LightX2V LoRA; **Quality** takes 20.
+- Your own LoRAs for Wan 2.1 or 2.2 with 14B, from `WAN_LORAS_DIR`.
+- Videos of any length, made in parts of 77 frames that continue each other. Download as MP4, WebM or GIF.
+
+## What works best
+
+- A picture from the front that shows as much of the body as the motion needs. If only the head and shoulders are visible, the model has to make up the rest.
+- A video of one person whose whole body can be seen, without cuts. Rendered game characters work if their body looks like a person's. Turn **Facial expressions** off if they have no face that moves.
+- For **Replace**, a character about as wide as the person in the video. For a bigger one, give it more room under **Motion**.
+
+If the pose detector finds no body in the picture (animals, very simple drawings), the motion is used as it is in the video, and the result says so.
+
+## Models
+
+They download when they are first used. Each needs another 13.2 GB once, for what they share, and 3.6 GB for the fast mode and the relighting.
+
+| Name | Download | |
+|---|---|---|
+| `q8_0` | 18.7 GB | Looks like the original. On 24 GB only for 480p and short parts |
+| `q6_k` | 14.6 GB | Close to the original, at 480p |
+| `q5_k_m` | 13.0 GB | A little better than the default |
+| `q4_k_m` | 11.5 GB | The default, chosen to leave room for 720p on 24 GB |
+| `q3_k_m` · `q2_k` | 8.6 · 6.5 GB | For 16 and 12 GB |
+
+The names are for `WAN_VARIANT` in `.env`, and for `variant` in the API. If the GPU's memory isn't enough, choose 480p, a smaller model, or fewer **Frames per part**.
+
+## API
+
+```bash
+S=http://localhost:8080/api/wan
+
+curl $S/animate -F image=@knight.png -F video=@sword-swing.mp4
+curl $S/animate -F image=@knight.png -F video=@street.mp4 -F mode=replace -F start=2 -F seconds=5
+curl $S/jobs/<id>                                                   # until status is done
+curl -o knight.mp4 "$S/jobs/<id>/videos/0?download=true"
+curl -o knight.gif "$S/jobs/<id>/videos/0?format=gif&fps=15&width=400"
+
+curl $S/motions -F name="Sword swing" -F video=@sword-swing.mp4     # into the library
+curl $S/animate -F image=@orc.png -F motion=<motion id>
+```
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/api/animate` | `image`, and one of `video`, `motion` (of the library) and `source_job` (an earlier result); optional `prompt` and all options |
+| POST | `/api/motion` | The same without the model: the skeleton over the character. `image` is optional |
+| GET | `/api/options` | Every option with its default and limits |
+| GET / DELETE | `/api/jobs` · `/api/jobs/{id}` | All jobs · one, or cancel it. `?remove=true` takes a finished one out of the list |
+| GET | `/api/jobs/{id}/videos/0` · `/preview` · `/extras/pose` | The video (`format`, `fps`, `width`, `quality`, `download`) · how it looks so far · the skeleton it was made with |
+| GET / POST | `/api/motions` | The library · add a clip: `name`, `video` or `source_job`, `start`, `seconds` |
+| PATCH / DELETE | `/api/motions/{id}` | Rename · delete. `/video` and `/thumbnail` show it |
+| GET | `/api/models` · `/api/loras` | Models with their state · your LoRAs |
+| POST | `/api/models/download` · `/api/models/load` | `name` · `variant` |
+| POST | `/api/unload` | Free the memory |
+
+A job's `status` is `queued`, `running`, `done`, `error` or `cancelled`. With `wait=true` the answer comes when it is over.
+
+## Files
+
+Videos are in `OUTPUTS_DIR/wan`, one folder per job with the settings in `job.json`. The motion library is in `CONFIG_DIR/wan`.
+
+## Development
+
+```bash
+python -m pytest                                      # needs PyTorch and diffusers, but no GPU and no downloads
+WAN_ENABLE_MOCK=1 wan serve --variant mock            # draws the skeleton instead of making a video
+```
+
+Layout: `wan_animate/` contains `dwpose.py` (finds the poses), `retarget.py` (fits them to the character), `pose.py` (draws them the way the model knows), `sampler.py` (makes the video, part by part), `models.py`, `variants.py` and `loras.py` (loading), `engine.py` (all of it together), `jobs.py`, `motions.py` and `api.py`. The Animation service has the same `retarget.py`; a test there compares the two.

@@ -1,0 +1,172 @@
+import { ChevronDown, Clapperboard, Download, Loader2, X } from "lucide-react"
+import { useCallback, useState } from "react"
+import { Elapsed } from "@/components/audio-input"
+import { Facts } from "@/components/common"
+import { Notice } from "@/components/fields"
+import { Empty, useGpuWait } from "@/components/service"
+import { Button } from "@/components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
+import { Progress } from "@/components/ui/progress"
+import { attempt, getJson, request } from "@/lib/api"
+import { plural, seconds } from "@/lib/format"
+import { usePolling, useVisible } from "@/lib/hooks"
+import { API, isOver, type Job } from "./api"
+
+const KINDS: Record<string, string> = { animate: "Video", motion: "Motion preview", download: "Download", load: "Loading a model" }
+
+/** All jobs of the server, newest first: they go on, and stay in the list, when the page is closed. */
+export function useJobs() {
+  const [jobs, setJobs] = useState<Job[] | null>(null)
+  const refresh = useCallback(async () => setJobs(await getJson<Job[]>(`${API}/jobs?limit=200`)), [])
+  const busy = !!jobs?.some((j) => !isOver(j))
+  usePolling(refresh, busy ? 1000 : 5000, useVisible())
+  return { jobs, refresh }
+}
+
+export type Use = Record<"settings" | "source" | "motion", (job: Job) => void> & { seed: (seed: number) => void }
+
+export function JobList({ jobs, refresh, use }: { jobs: Job[] | null; refresh: () => Promise<void>; use: Use }) {
+  const shown = (jobs ?? []).filter((j) => j.kind === "animate" || j.kind === "motion" || !isOver(j))
+  const finished = shown.filter(isOver)
+  const queued = shown.filter((j) => j.status === "queued")
+  const all = (list: Job[], query = "") => attempt(async () => {
+    await Promise.all(list.map((j) => request(`${API}/jobs/${j.id}${query}`, { method: "DELETE" })))
+    await refresh()
+  })
+  if (!shown.length) return <Empty icon={Clapperboard}>Your videos appear here. New work can be added at any time: it waits in line, also when you close this page.</Empty>
+  return (
+    <div className="space-y-3">
+      <div className="flex min-h-8 flex-wrap items-center justify-end gap-2">
+        {queued.length > 0 && (
+          <Button variant="ghost" size="sm" className="text-destructive" onClick={() => all(queued)}>
+            Cancel {queued.length} queued
+          </Button>
+        )}
+        {finished.length > 0 && (
+          <Button variant="ghost" size="sm" title="Takes the finished ones out of this list. The videos stay in the outputs." onClick={() => all(finished, "?remove=true")}>
+            Clear finished
+          </Button>
+        )}
+      </div>
+      <ul className="space-y-3">
+        {shown.map((job) => (
+          <JobCard key={job.id} job={job} refresh={refresh} use={use} />
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+function JobCard({ job, refresh, use }: { job: Job; refresh: () => Promise<void>; use: Use }) {
+  const { status, progress, info, params } = job
+  const [skeleton, setSkeleton] = useState(false)
+  const wait = useGpuWait()
+  const over = isOver(job)
+  const video = job.videos[0]?.url
+  const from = params.motion_name ?? params.video
+  const remove = () => attempt(async () => {
+    await request(`${API}/jobs/${job.id}${over ? "?remove=true" : ""}`, { method: "DELETE" })
+    await refresh()
+  })
+  return (
+    <li className="bg-card space-y-3 rounded-lg border p-3">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="font-medium">
+            {KINDS[job.kind] ?? job.kind}
+            {job.kind === "animate" && params.mode === "replace" && <span className="text-muted-foreground font-normal"> · replaced the person</span>}
+            {!!from && <span className="text-muted-foreground font-normal"> · {String(from)}</span>}
+          </p>
+          {job.prompt && (
+            <p className="text-muted-foreground line-clamp-2" title={job.prompt}>
+              {job.prompt}
+            </p>
+          )}
+        </div>
+        <Button variant="ghost" size="icon" className="size-7" aria-label={over ? "Remove from the list" : "Cancel"} title={over ? "Remove from the list. The video stays in the outputs" : "Cancel"} onClick={remove}>
+          <X />
+        </Button>
+      </div>
+
+      {!over && (
+        <div className="space-y-2">
+          {status === "running" && progress.total > 0 && <Progress value={(100 * progress.step) / progress.total} />}
+          <p className="text-muted-foreground flex items-center gap-2 text-xs">
+            {status === "running" && <Loader2 className="text-primary size-3.5 shrink-0 animate-spin" />}
+            <span className="min-w-0 flex-1">
+              {status === "queued" ? (wait ?? `Waiting in the queue${job.queue_position ? ` (position ${job.queue_position})` : ""}`) : job.message || "Working…"}
+              {status === "running" && progress.total > 0 && ` · step ${progress.step} of ${progress.total}`}
+            </span>
+            {status === "running" && job.started && <Elapsed since={job.started * 1000} />}
+          </p>
+          {job.preview && <img src={job.preview} alt="Preview of the video" className="mx-auto max-h-[50vh] rounded-md" />}
+        </div>
+      )}
+      {status === "error" && <Notice>{job.error || "It failed"}</Notice>}
+      {status === "cancelled" && <p className="text-muted-foreground text-xs">Cancelled</p>}
+      {info.fitted === false && <Notice tone="warning">No person was found in the character's picture, so the motion could not be fitted to it. It works best with a picture that shows the whole body from the front.</Notice>}
+      {!!info.missing && info.missing > (info.frames ?? 0) / 10 && <Notice tone="warning">{`The person can't be seen in ${plural(info.missing, "frame")} of ${info.frames}.`}</Notice>}
+
+      {video ? (
+        <>
+          <video key={skeleton ? "pose" : "video"} src={skeleton ? job.extras.pose : video} controls loop muted autoPlay={job.kind === "motion" || skeleton} preload="metadata" className="mx-auto max-h-[60vh] rounded-md" />
+          <div className="flex flex-wrap items-center gap-1.5">
+            {job.kind === "animate" && (
+              <>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm">
+                      <Download /> Download <ChevronDown />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent>
+                    {[
+                      ["MP4", "format=mp4"],
+                      ["WebM", "format=webm"],
+                      ["GIF, small (15 frames per second)", "format=gif&fps=15&width=400"],
+                      ["GIF, full size", "format=gif"],
+                    ].map(([label, query]) => (
+                      <DropdownMenuItem key={query} asChild>
+                        <a href={`${video}?${query}&download=true`} download>
+                          {label}
+                        </a>
+                      </DropdownMenuItem>
+                    ))}
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button variant="outline" size="sm">
+                      Use it <ChevronDown />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent>
+                    <DropdownMenuItem onSelect={() => use.settings(job)}>Use its prompt and settings</DropdownMenuItem>
+                    {job.seed != null && <DropdownMenuItem onSelect={() => use.seed(job.seed!)}>Use its seed</DropdownMenuItem>}
+                    <DropdownMenuItem onSelect={() => use.source(job)}>Use it as the video with the motion</DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => use.motion(job)}>Add it to the motions</DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+                {job.extras.pose && (
+                  <Button variant="ghost" size="sm" aria-pressed={skeleton} onClick={() => setSkeleton(!skeleton)}>
+                    {skeleton ? "Show the video" : "Show the skeleton"}
+                  </Button>
+                )}
+              </>
+            )}
+            <Facts
+              items={[
+                info.size && `${info.size[0]} × ${info.size[1]}`,
+                info.seconds != null && `${seconds(info.seconds)} at ${Math.round(info.fps ?? 0)} fps`,
+                job.seed != null && `seed ${job.seed}`,
+                !!job.started && !!job.finished && `made in ${seconds(job.finished - job.started)}`,
+              ]}
+            />
+          </div>
+        </>
+      ) : (
+        status === "done" && (job.kind === "animate" || job.kind === "motion") && <p className="text-muted-foreground text-xs">The video was deleted.</p>
+      )}
+    </li>
+  )
+}

@@ -171,6 +171,33 @@ services:
       - ${OUTPUTS_DIR:-./data/outputs}/framepack:/data/outputs
       - ${LORAS_DIR:-./data/models/framepack-loras}:/data/loras
 
+  wan:
+    <<: *service
+    build: ./services/wan
+    image: ai-studio-wan
+    environment:
+      WAN_VARIANT: ${WAN_VARIANT:-q4_k_m}
+      WAN_SERVE_ARGS: ${WAN_SERVE_ARGS:-}
+      API_BASE_URL: /api/wan   # the links in its answers
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_HUB_OFFLINE: ${OFFLINE:-0}
+    volumes:
+      - ${MODELS_DIR:-./data/models}/wan:/data/cache
+      - ${OUTPUTS_DIR:-./data/outputs}/wan:/data/outputs
+      - ${CONFIG_DIR:-./data/config}/wan:/data/motions
+      - ${WAN_LORAS_DIR:-./data/models/wan-loras}:/data/loras
+
+  # Has no models: the pictures come from qwen-image, the videos from framepack.
+  animation:
+    <<: *container
+    build: ./services/animation
+    image: ai-studio-animation
+    environment:
+      GATEWAY_URL: http://gateway:8090   # where the other services are
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/animation:/data/animations
+      - ${OUTPUTS_DIR:-./data/outputs}/animation:/data/outputs
+
   # Runs once before the others: makes the folders above and gives the ones Docker made as root to uid 1000, the user
   # every service runs as. Folders that belong to someone else are left alone.
   init:
@@ -181,6 +208,7 @@ services:
       - ${OUTPUTS_DIR:-./data/outputs}:/data/outputs
       - ${CONFIG_DIR:-./data/config}:/data/config
       - ${LORAS_DIR:-./data/models/framepack-loras}:/data/loras
+      - ${WAN_LORAS_DIR:-./data/models/wan-loras}:/data/wan-loras
       - ${CHAT_MODELS_DIR:-./data/models/my-chat-models}:/data/chat-models
     working_dir: /data
     command:
@@ -188,16 +216,18 @@ services:
       - -ec
       - |
         for dir in \
-            models/qwen-chat models/chatterbox models/qwen-tts models/qwen-image models/stable-diffusion models/framepack \
+            models/qwen-chat models/chatterbox models/qwen-tts models/qwen-image models/stable-diffusion models/framepack models/wan \
             outputs/character outputs/chatterbox outputs/qwen-tts outputs/qwen-image outputs/stable-diffusion outputs/framepack \
+            outputs/wan outputs/animation \
             config/gateway/tls config/qwen-chat config/character config/chatterbox/library config/chatterbox/prompts config/qwen-tts \
             config/stable-diffusion/models config/stable-diffusion/outputs config/stable-diffusion \
-            config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack
+            config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack \
+            config/wan config/animation
         do
             mkdir -p "$$dir"
             [ "$$(stat -c %u "$$dir")" != 0 ] || chown -R 1000:1000 "$$dir" || echo "$$dir belongs to root, which can't be changed"
         done
-        for dir in models outputs config config/gateway config/chatterbox loras chat-models; do
+        for dir in models outputs config config/gateway config/chatterbox loras wan-loras chat-models; do
             [ "$$(stat -c %u "$$dir")" != 0 ] || chown 1000:1000 "$$dir" || true
         done
 

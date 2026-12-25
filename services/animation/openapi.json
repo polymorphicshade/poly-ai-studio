@@ -1,0 +1,2001 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Animation",
+  "description": "Animates a picture of a character with the motion of a video.\n\nKey frames are taken from the video. Qwen Image finds their poses and draws the character in each of them, and Framepack\nmakes the video that goes through these pictures. Both need to run too. Their turns on the GPU are taken care of.\n\nIn short: create a project, `PUT` its avatar and its motion, `POST` how many key frames to take, and start a run.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Unload",
+    "description": "There is nothing to unload: the models belong to the other services.",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Wait"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/needs": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Whether the services this one uses are running",
+    "operationId": "needs_api_needs_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "boolean"
+         },
+         "type": "object",
+         "title": "Response Needs Api Needs Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "All projects, the one last changed first",
+    "operationId": "projects_api_projects_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Create a project",
+    "operationId": "create_api_projects_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewProject"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "A project",
+    "description": "``run`` says what is being done. ``timing`` has the length of each part as Framepack makes it, how much faster the video runs\nafterwards, and how long it is then. Points of a pose are 0 to 1 of the key picture, whose ``size`` is in pixels.",
+    "operationId": "get_api_projects__project_id__get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Change the name or some of the settings",
+    "description": "Key pictures that were made with other settings are marked as ``stale``, and the next run makes them again.",
+    "operationId": "change_api_projects__project_id__patch",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeProject"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Delete a project",
+    "description": "Its finished videos stay in the outputs folder.",
+    "operationId": "delete_api_projects__project_id__delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/avatar": {
+   "put": {
+    "tags": [
+     "character"
+    ],
+    "summary": "Set the picture of the character",
+    "description": "The whole body should be in it if the motion needs it. What is transparent becomes grey.",
+    "operationId": "set_avatar_api_projects__project_id__avatar_put",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_set_avatar_api_projects__project_id__avatar_put"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "character"
+    ],
+    "summary": "The picture of the character",
+    "operationId": "avatar_api_projects__project_id__avatar_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/avatar/pose": {
+   "put": {
+    "tags": [
+     "character"
+    ],
+    "summary": "Say where the character's joints are",
+    "description": "For drawings and creatures in which no body is found. The motion is fitted to it. Points are 0 to 1 of the picture.",
+    "operationId": "set_avatar_pose_api_projects__project_id__avatar_pose_put",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Person"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "character"
+    ],
+    "summary": "Use the pose that was found in the picture",
+    "operationId": "reset_avatar_pose_api_projects__project_id__avatar_pose_delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/motion": {
+   "put": {
+    "tags": [
+     "motion"
+    ],
+    "summary": "Set the video with the motion",
+    "description": "The key frames there were are removed.",
+    "operationId": "set_motion_api_projects__project_id__motion_put",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_set_motion_api_projects__project_id__motion_put"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "motion"
+    ],
+    "summary": "The video with the motion",
+    "operationId": "motion_api_projects__project_id__motion_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "video/mp4": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/motion/thumbnails/{index}": {
+   "get": {
+    "tags": [
+     "motion"
+    ],
+    "summary": "A small picture of the video",
+    "description": "``motion.thumbnails`` of the project has the time of each.",
+    "operationId": "thumbnail_api_projects__project_id__motion_thumbnails__index__get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "index",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Index"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/jpeg": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/frames": {
+   "post": {
+    "tags": [
+     "key frames"
+    ],
+    "summary": "Take key frames out of the video",
+    "description": "2 to 10 of them, or 9 for a loop. The best are the ends of movements: where a foot lands, or a hand is highest.",
+    "operationId": "pick_frames_api_projects__project_id__frames_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PickFrames"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/frames/{frame_id}": {
+   "patch": {
+    "tags": [
+     "key frames"
+    ],
+    "summary": "Say what happens after a key frame",
+    "operationId": "change_frame_api_projects__project_id__frames__frame_id__patch",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "frame_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Frame Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeFrame"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "key frames"
+    ],
+    "summary": "Remove a key frame",
+    "operationId": "delete_frame_api_projects__project_id__frames__frame_id__delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "frame_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Frame Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/frames/{frame_id}/image": {
+   "get": {
+    "tags": [
+     "key frames"
+    ],
+    "summary": "The frame of the video",
+    "operationId": "frame_image_api_projects__project_id__frames__frame_id__image_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "frame_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Frame Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/frames/{frame_id}/pose": {
+   "put": {
+    "tags": [
+     "key frames"
+    ],
+    "summary": "Change the skeleton of a key frame",
+    "description": "Points are 0 to 1 of the key picture. The skeleton is used as it is: it isn't fitted to the character again.",
+    "operationId": "set_pose_api_projects__project_id__frames__frame_id__pose_put",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "frame_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Frame Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Person"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "key frames"
+    ],
+    "summary": "Use the skeleton that was found in the video",
+    "operationId": "reset_pose_api_projects__project_id__frames__frame_id__pose_delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "frame_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Frame Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/frames/{frame_id}/picture": {
+   "get": {
+    "tags": [
+     "key pictures"
+    ],
+    "summary": "The character in the pose of a key frame",
+    "operationId": "picture_api_projects__project_id__frames__frame_id__picture_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "frame_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Frame Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "key pictures"
+    ],
+    "summary": "Use a picture of your own",
+    "description": "For example one you corrected. It is cut to the shape of the others, and stays until you make that picture again.",
+    "operationId": "set_picture_api_projects__project_id__frames__frame_id__picture_put",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "frame_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Frame Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_set_picture_api_projects__project_id__frames__frame_id__picture_put"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "key pictures"
+    ],
+    "summary": "Make one key picture again",
+    "operationId": "redo_api_projects__project_id__frames__frame_id__picture_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "frame_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Frame Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Redo"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/export": {
+   "get": {
+    "tags": [
+     "key pictures"
+    ],
+    "summary": "All key frames or key pictures in a ZIP file",
+    "operationId": "export_api_projects__project_id__export_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "what",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "enum": [
+        "frames",
+        "pictures"
+       ],
+       "type": "string",
+       "default": "pictures",
+       "title": "What"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/zip": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/run": {
+   "post": {
+    "tags": [
+     "run"
+    ],
+    "summary": "Do the work",
+    "description": "Finds the poses, makes the key pictures and then the video, up to ``until``. What is there already and still fits is used again.\nAsk for the project until ``run.state`` is ``idle``. ``run.error`` says what went wrong.",
+    "operationId": "run_api_projects__project_id__run_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Start"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/stop": {
+   "post": {
+    "tags": [
+     "run"
+    ],
+    "summary": "Stop the work",
+    "description": "What is finished stays.",
+    "operationId": "stop_api_projects__project_id__stop_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/videos/{video_id}": {
+   "get": {
+    "tags": [
+     "videos"
+    ],
+    "summary": "A finished video",
+    "operationId": "get_video_api_projects__project_id__videos__video_id__get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "video_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Video Id"
+      }
+     },
+     {
+      "name": "download",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Save it instead of showing it",
+       "default": false,
+       "title": "Download"
+      },
+      "description": "Save it instead of showing it"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "video/mp4": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "videos"
+    ],
+    "summary": "Delete a finished video",
+    "operationId": "delete_video_api_projects__project_id__videos__video_id__delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "video_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Video Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_set_avatar_api_projects__project_id__avatar_put": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image"
+     }
+    },
+    "type": "object",
+    "required": [
+     "image"
+    ],
+    "title": "Body_set_avatar_api_projects__project_id__avatar_put"
+   },
+   "Body_set_motion_api_projects__project_id__motion_put": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "File",
+      "description": "MP4, WebM, MOV, MKV, AVI or GIF"
+     },
+     "start": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Start",
+      "description": "Where to start in it, in seconds",
+      "default": 0.0
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "number",
+        "exclusiveMinimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seconds",
+      "description": "How much of it to keep. Empty: up to its end"
+     }
+    },
+    "type": "object",
+    "required": [
+     "file"
+    ],
+    "title": "Body_set_motion_api_projects__project_id__motion_put"
+   },
+   "Body_set_picture_api_projects__project_id__frames__frame_id__picture_put": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image"
+     }
+    },
+    "type": "object",
+    "required": [
+     "image"
+    ],
+    "title": "Body_set_picture_api_projects__project_id__frames__frame_id__picture_put"
+   },
+   "ChangeFrame": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "Prompt",
+      "description": "What happens from here to the next pose, instead of the project's prompt"
+     }
+    },
+    "type": "object",
+    "required": [
+     "prompt"
+    ],
+    "title": "ChangeFrame"
+   },
+   "ChangeProject": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 80,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "settings": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Settings",
+      "description": "Only those that change; see Settings"
+     }
+    },
+    "type": "object",
+    "title": "ChangeProject"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "NewProject": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "default": "New animation"
+     },
+     "settings": {
+      "$ref": "#/components/schemas/Settings",
+      "default": {
+       "retarget": "bones",
+       "keep_inside": true,
+       "hands": true,
+       "face": false,
+       "loop": false,
+       "aspect": "avatar",
+       "description": "",
+       "background": "avatar",
+       "background_text": "",
+       "picture_size": 1024,
+       "strength": 0.8,
+       "consistent": true,
+       "picture_cfg": 1.0,
+       "negative_prompt": "",
+       "picture_model": "",
+       "prompt": "",
+       "timing": "video",
+       "speed": 1.0,
+       "part_seconds": 1.2,
+       "interpolation": "none",
+       "video_size": 640,
+       "hold": 1.0,
+       "chain": true
+      }
+     }
+    },
+    "type": "object",
+    "title": "NewProject"
+   },
+   "Person": {
+    "properties": {
+     "body": {
+      "items": {
+       "anyOf": [
+        {
+         "items": {
+          "type": "number"
+         },
+         "type": "array",
+         "maxItems": 2,
+         "minItems": 2
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "type": "array",
+      "maxItems": 18,
+      "minItems": 18,
+      "title": "Body",
+      "description": "Nose, neck, right shoulder, elbow and wrist, left shoulder, elbow and wrist, right hip, knee and ankle, left hip, knee and ankle, right eye, left eye, right ear, left ear"
+     },
+     "left_hand": {
+      "anyOf": [
+       {
+        "items": {
+         "anyOf": [
+          {
+           "items": {
+            "type": "number"
+           },
+           "type": "array",
+           "maxItems": 2,
+           "minItems": 2
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "type": "array",
+        "maxItems": 21,
+        "minItems": 21
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Left Hand"
+     },
+     "right_hand": {
+      "anyOf": [
+       {
+        "items": {
+         "anyOf": [
+          {
+           "items": {
+            "type": "number"
+           },
+           "type": "array",
+           "maxItems": 2,
+           "minItems": 2
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "type": "array",
+        "maxItems": 21,
+        "minItems": 21
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Right Hand"
+     },
+     "face": {
+      "anyOf": [
+       {
+        "items": {
+         "anyOf": [
+          {
+           "items": {
+            "type": "number"
+           },
+           "type": "array",
+           "maxItems": 2,
+           "minItems": 2
+          },
+          {
+           "type": "null"
+          }
+         ]
+        },
+        "type": "array",
+        "maxItems": 68,
+        "minItems": 68
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face"
+     }
+    },
+    "type": "object",
+    "required": [
+     "body"
+    ],
+    "title": "Person",
+    "description": "A skeleton, as /api/qwen-image/controlnet/detect finds it. Points are [x, y] from 0 to 1, or null if they can't be seen."
+   },
+   "PickFrames": {
+    "properties": {
+     "times": {
+      "anyOf": [
+       {
+        "items": {
+         "type": "number"
+        },
+        "type": "array",
+        "maxItems": 10
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Times",
+      "description": "Exactly these, in seconds"
+     },
+     "count": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 10.0,
+        "minimum": 2.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Count",
+      "description": "This many, evenly over the part between start and end"
+     },
+     "every": {
+      "anyOf": [
+       {
+        "type": "number",
+        "exclusiveMinimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Every",
+      "description": "One every so many seconds"
+     },
+     "start": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Start",
+      "default": 0.0
+     },
+     "end": {
+      "anyOf": [
+       {
+        "type": "number",
+        "exclusiveMinimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End",
+      "description": "Empty: the end of the video"
+     },
+     "add": {
+      "type": "boolean",
+      "title": "Add",
+      "description": "Keep the frames there are, too",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "PickFrames",
+    "description": "One of ``times``, ``count`` and ``every``. Frames that were there and are chosen again keep their pose and picture."
+   },
+   "Redo": {
+    "properties": {
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 2147483647.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Empty: a new random one"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when it is done",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Redo"
+   },
+   "Settings": {
+    "properties": {
+     "retarget": {
+      "type": "string",
+      "enum": [
+       "off",
+       "fit",
+       "bones"
+      ],
+      "title": "Retarget",
+      "description": "off: the poses as in the video. fit: as large as the character. bones: also with its proportions",
+      "default": "bones"
+     },
+     "keep_inside": {
+      "type": "boolean",
+      "title": "Keep Inside",
+      "description": "Make the figure smaller if it would leave the picture in one of the key poses",
+      "default": true
+     },
+     "hands": {
+      "type": "boolean",
+      "title": "Hands",
+      "description": "Follow the fingers too",
+      "default": true
+     },
+     "face": {
+      "type": "boolean",
+      "title": "Face",
+      "description": "Follow the face too. The character can get the face shape of the person in the video",
+      "default": false
+     },
+     "loop": {
+      "type": "boolean",
+      "title": "Loop",
+      "description": "End where it starts, for movements that are repeated, such as a walk",
+      "default": false
+     },
+     "aspect": {
+      "type": "string",
+      "enum": [
+       "avatar",
+       "video",
+       "16:9",
+       "9:16",
+       "4:3",
+       "3:4",
+       "1:1"
+      ],
+      "title": "Aspect",
+      "description": "The shape of the pictures and the video",
+      "default": "avatar"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "Description",
+      "description": "What the character looks like, or what else is in the picture. The avatar itself says most",
+      "default": ""
+     },
+     "background": {
+      "type": "string",
+      "enum": [
+       "avatar",
+       "plain",
+       "described"
+      ],
+      "title": "Background",
+      "description": "avatar: that of the avatar. plain: one colour, for sprites. described: what background_text says",
+      "default": "avatar"
+     },
+     "background_text": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "Background Text",
+      "description": "plain: the colour (light grey if empty). described: the place",
+      "default": ""
+     },
+     "picture_size": {
+      "type": "integer",
+      "enum": [
+       768,
+       1024,
+       1328
+      ],
+      "title": "Picture Size",
+      "description": "The side of a square with as many pixels",
+      "default": 1024
+     },
+     "strength": {
+      "type": "number",
+      "maximum": 1.5,
+      "minimum": 0.0,
+      "title": "Strength",
+      "description": "How strictly the pictures follow the poses. Lower keeps more of the avatar's own pose and build",
+      "default": 0.8
+     },
+     "consistent": {
+      "type": "boolean",
+      "title": "Consistent",
+      "description": "Show the first key picture to the others, so that background, light and clothes stay the same",
+      "default": true
+     },
+     "picture_steps": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 100.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Picture Steps",
+      "description": "Empty: Qwen Image's own default"
+     },
+     "picture_cfg": {
+      "type": "number",
+      "maximum": 10.0,
+      "minimum": 1.0,
+      "title": "Picture Cfg",
+      "description": "Over 1, the prompt is followed more strictly and it takes twice as long",
+      "default": 1.0
+     },
+     "negative_prompt": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "Negative Prompt",
+      "description": "What to avoid in the pictures. Only used with picture_cfg over 1",
+      "default": ""
+     },
+     "picture_model": {
+      "type": "string",
+      "maxLength": 80,
+      "title": "Picture Model",
+      "description": "A model from /api/qwen-image/models. Empty: its default",
+      "default": ""
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 2147483647.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Empty: a random one, which the project keeps"
+     },
+     "prompt": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "Prompt",
+      "description": "What happens in the video. Empty: a general one",
+      "default": ""
+     },
+     "timing": {
+      "type": "string",
+      "enum": [
+       "video",
+       "even"
+      ],
+      "title": "Timing",
+      "description": "video: the poses come as fast after each other as in the video. even: every part is part_seconds long",
+      "default": "video"
+     },
+     "speed": {
+      "type": "number",
+      "maximum": 4.0,
+      "minimum": 0.25,
+      "title": "Speed",
+      "description": "With timing video: 2 is twice as fast as the video",
+      "default": 1.0
+     },
+     "part_seconds": {
+      "type": "number",
+      "maximum": 30.0,
+      "minimum": 1.0,
+      "title": "Part Seconds",
+      "description": "With timing even: the length of the part between two poses",
+      "default": 1.2
+     },
+     "interpolation": {
+      "type": "string",
+      "enum": [
+       "none",
+       "2x",
+       "4x"
+      ],
+      "title": "Interpolation",
+      "description": "More frames per second, computed from those there are",
+      "default": "none"
+     },
+     "video_size": {
+      "type": "integer",
+      "maximum": 768.0,
+      "minimum": 256.0,
+      "title": "Video Size",
+      "description": "The average of width and height",
+      "default": 640
+     },
+     "hold": {
+      "type": "number",
+      "maximum": 1.0,
+      "minimum": 0.05,
+      "title": "Hold",
+      "description": "How strongly the video is drawn to each key picture",
+      "default": 1.0
+     },
+     "chain": {
+      "type": "boolean",
+      "title": "Chain",
+      "description": "Start each part from the last frame made. No jumps, but a key picture isn't hit exactly",
+      "default": true
+     },
+     "video_steps": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 100.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video Steps",
+      "description": "Empty: Framepack's own default"
+     }
+    },
+    "type": "object",
+    "title": "Settings",
+    "description": "How a project is made. Everything has a default that suits most."
+   },
+   "Start": {
+    "properties": {
+     "until": {
+      "type": "string",
+      "enum": [
+       "poses",
+       "pictures",
+       "video"
+      ],
+      "title": "Until",
+      "description": "The last step to do. The steps before it are done if something of them is missing or out of date",
+      "default": "video"
+     },
+     "again": {
+      "type": "boolean",
+      "title": "Again",
+      "description": "Make all key pictures again, except those you gave. A video is always made anew",
+      "default": false
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when it is done",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Start"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

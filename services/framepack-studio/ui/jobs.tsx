@@ -9,12 +9,12 @@ import { Empty, useGpuWait } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Progress } from "@/components/ui/progress"
+import { fetchFile } from "@/components/video"
 import { attempt, form, getJson, request, send } from "@/lib/api"
 import { plural, seconds, title } from "@/lib/format"
 import { usePolling, useVisible } from "@/lib/hooks"
 import { API, isGeneration, isOver, type Job, type ServerVideo, type State } from "./api"
 import { type Use, UseMenu } from "./use"
-import { fetchFile } from "./video-input"
 
 const KINDS: Record<string, string> = { postprocess: "Process", reassemble: "Video from frames" }
 const kindOf = (job: Job) => KINDS[job.kind] ?? title(job.kind)

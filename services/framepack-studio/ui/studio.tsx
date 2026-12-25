@@ -6,6 +6,7 @@ import { ImageInput, ImageList, usePastedImages } from "@/components/images"
 import { ToolLayout } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
+import { fetchFile } from "@/components/video"
 import type { WorkspaceProps } from "@/components/workspaces"
 import { attempt, form, getJson, message, send } from "@/lib/api"
 import { title } from "@/lib/format"
@@ -22,7 +23,7 @@ import { apply, axisValues, choicesOf, DEFAULTS, fromState, generationType, type
 import { SettingsDialog } from "./settings-dialog"
 import { SizeHint } from "./size"
 import type { Use } from "./use"
-import { fetchFile, sourcesOf, VideoInput, VideoList } from "./video-input"
+import { sourcesOf, VideoInput, VideoList } from "./video-input"
 
 const MODES: { id: Settings["mode"]; label: string; hint: string; run: string }[] = [
   { id: "generate", label: "Generate", run: "Generate", hint: "Makes a video from an image and a prompt, or from the prompt alone. An end frame sets where it goes." },

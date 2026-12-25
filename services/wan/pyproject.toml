@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ai-studio-wan"
+version = "0.1.0"
+description = "Wan2.2-Animate: moves a character picture like the person in a video, or puts it into the video"
+requires-python = ">=3.11"
+dependencies = [
+    "torch>=2.6",
+    "torchvision",
+    # The versions this was tested with, so that every build gets the same ones.
+    "diffusers @ git+https://github.com/huggingface/diffusers@b800f828f3951c4d206e154411bcbfa693cd322e",
+    "transformers==5.20.1",
+    "accelerate==1.15.0",
+    "huggingface_hub==2.2.0",
+    "gguf==0.19.0",
+    "bitsandbytes==0.50.2",
+    "peft==0.22.0",
+    "ftfy",
+    "sentencepiece",
+    # Finds the poses. This version is for CUDA 12, like the PyTorch in the Dockerfile.
+    "onnxruntime-gpu==1.22.0",
+    "opencv-python-headless",
+    "imageio-ffmpeg",
+    "pillow",
+    "numpy",
+    "fastapi",
+    "uvicorn[standard]",
+    "python-multipart",
+]
+
+[project.optional-dependencies]
+dev = ["pytest", "httpx"]
+
+[project.scripts]
+wan = "wan_animate.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["wan_animate*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

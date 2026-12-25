@@ -1,0 +1,19 @@
+{
+  "id": "animation",
+  "name": "Animation",
+  "group": "Video",
+  "order": 80,
+  "description": "Animate a picture with the motion of a video, key pose by key pose",
+  "url": "http://animation:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/animation": "/api"
+  },
+  "gpu": "(?!)"
+}

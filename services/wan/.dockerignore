@@ -1,0 +1,20 @@
+# Not needed in this image
+ui
+service.json
+openapi.json
+README.md
+
+.git
+.venv
+.pytest_cache
+**/__pycache__
+*.egg-info
+build
+dist
+outputs
+motions
+loras
+tests
+.env
+.env.*
+Dockerfile

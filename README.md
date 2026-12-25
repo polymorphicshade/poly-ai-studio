@@ -11,6 +11,8 @@ One web UI and one REST API for text, audio, image and video models on your own 
 | Image | [Qwen Image](services/qwen-image/README.md) | Generation, editing, ControlNet, combining images, cutouts, upscaling |
 | Image | [Stable Diffusion](services/stable-diffusion-webui/README.md) | The Stable Diffusion WebUI, with ControlNet and other extensions |
 | Video | [Framepack](services/framepack-studio/README.md) | Image to video, keyframe sequences, extending, comparing settings side by side, and post-processing videos |
+| Video | [Wan](services/wan/README.md) | A picture of a character moves like the person in a video, or takes that person's place |
+| Video | [Animation](services/animation/README.md) | The same in steps you can look at and correct: key poses from a video, drawn by Qwen Image and joined by Framepack |
 
 The tools share the GPU by themselves. When a request needs another tool's model, it waits until the running work is done, the other tools' models are unloaded, and then it starts. **Unload models** at the top right frees the GPU for other programs.
 
@@ -38,9 +40,9 @@ To run only some of the tools, name them. The others show how to start them on t
 docker compose up -d --build gateway qwen-chat qwen-image
 ```
 
-Character needs `qwen-chat`, and for voices `qwen-tts` or `chatterbox`.
+Character needs `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`.
 
-The names are `gateway` (always needed), `qwen-chat`, `character`, `chatterbox`, `qwen-tts`, `qwen-image`, `stable-diffusion` and `framepack`.
+The names are `gateway` (always needed), `qwen-chat`, `character`, `chatterbox`, `qwen-tts`, `qwen-image`, `stable-diffusion`, `framepack`, `wan` and `animation`.
 
 ## Settings
 
@@ -50,8 +52,9 @@ The password and **Auto Unload Models** are in the web UI, behind the settings b
 |---|---|---|
 | `MODELS_DIR` | `./data/models` | Downloaded models, one folder per tool |
 | `OUTPUTS_DIR` | `./data/outputs` | Generated images, videos and audio, one folder per tool. `KEEP_AUDIO=0` leaves the audio out, except for your characters' voice messages |
-| `CONFIG_DIR` | `./data/config` | Chats, characters, voices, prompts, presets, settings, WebUI extensions, the certificate |
+| `CONFIG_DIR` | `./data/config` | Chats, characters, voices, motions, animations, prompts, presets, settings, WebUI extensions, the certificate |
 | `LORAS_DIR` | `./data/models/framepack-loras` | Your LoRAs for Framepack |
+| `WAN_LORAS_DIR` | `./data/models/wan-loras` | Your LoRAs for Wan |
 | `CHAT_MODELS_DIR` | `./data/models/my-chat-models` | Your own chat models |
 
 Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusion`, its LoRAs in `…/Lora`.
@@ -72,7 +75,8 @@ Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusi
 | `/api/qwen-chat` | Qwen Chat: chats, files, saved instructions |
 | `/api/character` | Characters, their conversations and memories. `POST /api/character/characters/{id}/messages` with `"wait": true` returns the reply |
 | `/api/chatterbox`, `/api/qwen-tts` | Speech. The answer is the audio; its details are in the `X-TTS-Metadata` header |
-| `/api/qwen-image`, `/api/framepack` | Images and video. The answer is a job to poll, or add `wait=true` to get it when it is done |
+| `/api/qwen-image`, `/api/framepack`, `/api/wan` | Images and video. The answer is a job to poll, or add `wait=true` to get it when it is done |
+| `/api/animation` | Animation projects. `POST /api/animation/projects/{id}/run` does all the work, or goes up to one step |
 | `/api/stable-diffusion` | The WebUI's API (its `/sdapi/v1`), and `/api/stable-diffusion/controlnet` |
 
 ```bash
@@ -86,6 +90,8 @@ curl $S/api/chatterbox/tts/turbo -F text="Oh, that's hilarious! [chuckle]" -o sp
 curl $S/api/qwen-image/generate -F prompt="a red fox in the snow" -F wait=true
 
 curl $S/api/framepack/generate -F prompt="the fox looks up" -F image=@fox.png -F seconds=5
+
+curl $S/api/wan/animate -F image=@knight.png -F video=@sword-swing.mp4
 
 curl $S/api/stable-diffusion/txt2img -H 'Content-Type: application/json' -d '{"prompt": "a red fox"}'
 ```
@@ -117,15 +123,15 @@ It also works as the API key of programs made for OpenAI's or Anthropic's API, a
 ## How it works
 
 ```
-browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, qwen-image, stable-diffusion, framepack
+browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, qwen-image, stable-diffusion, framepack, wan
                       │   ▲          one container each, not reachable from outside
                       ▼   │
-                    character        no models: asks the others through the gateway
+                    character, animation    no models: they ask the others through the gateway
 ```
 
 - Requests for the same tool run together. One for another tool waits for running work, also for image and video jobs that go on after their request has returned, then has the other tools unload. With **Auto Unload Models** off, it starts at once and unloads nothing. If the GPU's memory isn't enough for both, one of them fails: press **Unload models** and try again.
 - Requests that don't need a model, such as reading a list or a finished picture, never wait and unload nothing.
-- Character has no models and never needs the GPU itself. It asks Qwen Chat for the words and a speech tool for the voice, and each of these requests gets its turn like any other.
+- Character has no models and never needs the GPU itself. It asks Qwen Chat for the words and a speech tool for the voice, and each of these requests gets its turn like any other. Animation does the same with Qwen Image and Framepack.
 - The Stable Diffusion WebUI works over a connection the gateway can't look into, so it asks for its turn itself. The buttons that its extensions add, such as ControlNet's preprocessor preview, don't ask. If one runs out of memory, press **Unload models** first.
 - A tool that has used the GPU keeps a few hundred MB of it until its container stops. `docker compose stop <name>` frees that too.
 
@@ -189,14 +195,14 @@ cd services/chatterbox && uv run chatterbox --backend mock serve --port 8101
 CHATTERBOX_URL=http://127.0.0.1:8101 uv run python -m gateway  # in gateway/
 ```
 
-`<ID>_URL` works for every service: `QWEN_CHAT_URL`, `CHARACTER_URL`, `QWEN_TTS_URL`, `QWEN_IMAGE_URL`, `FRAMEPACK_URL`, `STABLE_DIFFUSION_URL`.
+`<ID>_URL` works for every service: `QWEN_CHAT_URL`, `CHARACTER_URL`, `QWEN_TTS_URL`, `QWEN_IMAGE_URL`, `FRAMEPACK_URL`, `WAN_URL`, `ANIMATION_URL`, `STABLE_DIFFUSION_URL`.
 
 Tests, none of which need a GPU:
 
 ```bash
 npm test && npm run typecheck
 cd gateway && uv run pytest                      # also checks docker-compose.yml, .env.example and the Dockerfiles
-cd services/chatterbox && uv run pytest          # the same for qwen-tts, qwen-chat and character; the others: see their README
+cd services/chatterbox && uv run pytest          # the same for qwen-tts, qwen-chat, character and animation; the others: see their README
 ```
 
 **When a service's API changes**, save its new description over `openapi.json`: that copy documents the service in `/docs` while it isn't running. New endpoints that don't use the GPU belong in `light` in `service.json`; every other `POST` waits for its turn and unloads the other tools.

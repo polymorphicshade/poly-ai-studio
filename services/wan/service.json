@@ -1,0 +1,19 @@
+{
+  "id": "wan",
+  "name": "Wan",
+  "group": "Video",
+  "order": 70,
+  "description": "Moves a character picture like the person in a video, or puts it into the video",
+  "url": "http://wan:7860",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/wan": "/api"
+  },
+  "light": "/api/(unload|models/download|motions)"
+}

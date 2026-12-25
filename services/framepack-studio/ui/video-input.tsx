@@ -1,33 +1,21 @@
 import { cn } from "cn"
-import { ArrowUp, Film, Info, Loader2, X } from "lucide-react"
+import { ArrowUp, Info, Loader2, X } from "lucide-react"
 import { useState } from "react"
 import { Field, Notice } from "@/components/fields"
-import { FileArea, useDrop } from "@/components/images"
+import { useDrop } from "@/components/images"
 import { Button } from "@/components/ui/button"
-import { attempt, form, request, send } from "@/lib/api"
+import { fetchFile, isVideo, VideoArea } from "@/components/video"
+import { attempt, form, send } from "@/lib/api"
 import { useObjectUrl } from "@/lib/hooks"
 import { API, type Video } from "./api"
 
-const isVideo = (file: File) => file.type.startsWith("video/") || /\.(mp4|webm|mov|mkv|avi)$/i.test(file.name)
 export const nameOf = (video: Video) => ("file" in video ? video.file.name : video.name)
 
-export const fetchFile = async (url: string, name: string) => {
-  const blob = await (await request(url)).blob()
-  return new File([blob], name, { type: blob.type })
-}
 /** Videos as the API takes them. It puts those it already has after the files, so a mix is sent as files, in the order that is shown. */
 export async function sourcesOf(videos: Video[]): Promise<Record<string, unknown>> {
   const jobs = videos.flatMap((v) => ("file" in v ? [] : [v.job]))
   if (jobs.length === videos.length) return { source_jobs: jobs }
   return { videos: await Promise.all(videos.map((v) => ("file" in v ? v.file : fetchFile(v.url, v.url.endsWith(".webm") ? "video.webm" : "video.mp4")))) }
-}
-
-export function VideoArea({ label, multiple, onFiles }: { label: string; multiple?: boolean; onFiles: (files: File[]) => void }) {
-  return (
-    <FileArea label={label} accept="video/*,.mkv" accepts={isVideo} multiple={multiple} onFiles={onFiles}>
-      <Film className="size-5" /> {multiple ? "Drop videos or click to choose them" : "Drop a video or click to choose one"}
-    </FileArea>
-  )
 }
 
 export function VideoInput({ label, hint, video, onChange }: { label: string; hint?: React.ReactNode; video: Video | null; onChange: (video: Video | null) => void }) {

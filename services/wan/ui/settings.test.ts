@@ -1,0 +1,19 @@
+import { expect, test } from "vitest"
+import type { Options } from "./api"
+import { DEFAULTS, fields, fromJob } from "./settings"
+
+const of = (value: string | number | boolean | null) => ({ default: value, description: "" })
+const options = { options: { mode: of("animate"), retarget: of("bones"), mask_margin: of(0.12), guidance: of(1), steps: of(null), seed: of(null), fast: of(true), start: of(0) } } as unknown as Options
+
+test("only what has an effect is sent", () => {
+  const s = { ...DEFAULTS, prompt: " dance ", negative_prompt: "blurry", values: { retarget: "off", mask_margin: 0.3, steps: null, fast: false, old_option: 1 } }
+  expect(fields(s, options)).toEqual({ mode: "animate", prompt: "dance", variant: "", preview: true, retarget: "off", fast: false })
+  expect(fields({ ...s, mode: "replace" }, options)).toMatchObject({ mode: "replace", mask_margin: 0.3 })
+  expect(fields({ ...s, values: { guidance: 3 } }, options)).toMatchObject({ guidance: 3, negative_prompt: "blurry" })
+})
+
+test("a job's settings come back", () => {
+  const s = { ...DEFAULTS, mode: "replace" as const, prompt: "dance", variant: "q4_k_m", values: { mask_margin: 0.3, seed: 0 }, loras: { style: 0.5 } }
+  const params = { ...fields(s, options), retarget: "bones", steps: null, start: 2, seed: 0, video: "walk.mp4" }
+  expect(fromJob(params, options)).toEqual(s)
+})

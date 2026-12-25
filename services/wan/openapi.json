@@ -1,0 +1,1605 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Wan",
+  "description": "Wan2.2-Animate: a picture of a character moves like the person in a video, or takes the person's place in it.\n\nThe video can be a file, a motion from the library (`/api/motions`) or an earlier result.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/options": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Everything that can be set, with defaults and limits",
+    "operationId": "options_api_options_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Free the memory of all models",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Wait for the jobs to finish instead of answering 409",
+       "default": false,
+       "title": "Wait"
+      },
+      "description": "Wait for the jobs to finish instead of answering 409"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/models": {
+   "get": {
+    "tags": [
+     "models"
+    ],
+    "summary": "The models, and which are downloaded and loaded",
+    "operationId": "list_models_api_models_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/models/download": {
+   "post": {
+    "tags": [
+     "models"
+    ],
+    "summary": "Download a model, or an add-on",
+    "description": "Everything downloads by itself when it is first used. This does it beforehand.",
+    "operationId": "download_api_models_download_post",
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_download_api_models_download_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/models/load": {
+   "post": {
+    "tags": [
+     "models"
+    ],
+    "summary": "Load a model, and use it unless another one is asked for",
+    "operationId": "load_api_models_load_post",
+    "requestBody": {
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_load_api_models_load_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/loras": {
+   "get": {
+    "tags": [
+     "models"
+    ],
+    "summary": "Your own LoRAs",
+    "description": "The files in the LoRA folder. They have to be for Wan 2.1 or 2.2 with 14B; those for image to video fit best.",
+    "operationId": "list_loras_api_loras_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/animate": {
+   "post": {
+    "tags": [
+     "video"
+    ],
+    "summary": "Move a character like the person in a video",
+    "operationId": "animate_api_animate_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_animate_api_animate_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/motion": {
+   "post": {
+    "tags": [
+     "video"
+    ],
+    "summary": "Look at the motion before making the video",
+    "description": "Draws the skeleton the model gets over the character, or over the video. For ``replace``, what is painted anew is red.\n\nTakes seconds, since it doesn't need the model. The poses are remembered for the video. The result is not kept.",
+    "operationId": "motion_preview_api_motion_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_motion_preview_api_motion_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs": {
+   "get": {
+    "tags": [
+     "jobs"
+    ],
+    "summary": "All jobs, newest first",
+    "operationId": "list_jobs_api_jobs_get",
+    "parameters": [
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 1000,
+       "minimum": 1,
+       "default": 200,
+       "title": "Limit"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs/{job_id}": {
+   "get": {
+    "tags": [
+     "jobs"
+    ],
+    "summary": "How a job is going",
+    "operationId": "get_job_api_jobs__job_id__get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Wait"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "jobs"
+    ],
+    "summary": "Cancel a job",
+    "operationId": "cancel_api_jobs__job_id__delete",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "remove",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Take a finished one out of the list. The video stays in the outputs",
+       "default": false,
+       "title": "Remove"
+      },
+      "description": "Take a finished one out of the list. The video stays in the outputs"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs/{job_id}/preview": {
+   "get": {
+    "tags": [
+     "jobs"
+    ],
+    "summary": "What a video looks like while it is being made",
+    "operationId": "preview_api_jobs__job_id__preview_get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs/{job_id}/videos/{index}": {
+   "get": {
+    "tags": [
+     "jobs"
+    ],
+    "summary": "The video, also in another format",
+    "operationId": "result_api_jobs__job_id__videos__index__get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "index",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Index"
+      }
+     },
+     {
+      "name": "format",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "description": "mp4, webm or gif",
+       "default": "mp4",
+       "title": "Format"
+      },
+      "description": "mp4, webm or gif"
+     },
+     {
+      "name": "fps",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number",
+         "maximum": 60,
+         "minimum": 1
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Another frame rate, e.g. 12 for a small GIF",
+       "title": "Fps"
+      },
+      "description": "Another frame rate, e.g. 12 for a small GIF"
+     },
+     {
+      "name": "width",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "integer",
+         "maximum": 1920,
+         "minimum": 64
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Another size; the height follows",
+       "title": "Width"
+      },
+      "description": "Another size; the height follows"
+     },
+     {
+      "name": "quality",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "description": "high, medium or small",
+       "default": "high",
+       "title": "Quality"
+      },
+      "description": "high, medium or small"
+     },
+     {
+      "name": "download",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Download"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "video/mp4": {},
+       "video/webm": {},
+       "image/gif": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs/{job_id}/extras/{name}": {
+   "get": {
+    "tags": [
+     "jobs"
+    ],
+    "summary": "The skeleton a video was made with (name: pose)",
+    "operationId": "extra_api_jobs__job_id__extras__name__get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "video/mp4": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/motions": {
+   "get": {
+    "tags": [
+     "motions"
+    ],
+    "summary": "The motion library",
+    "operationId": "list_motions_api_motions_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "motions"
+    ],
+    "summary": "Put a clip into the library",
+    "operationId": "add_motion_api_motions_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_add_motion_api_motions_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/motions/{motion_id}": {
+   "patch": {
+    "tags": [
+     "motions"
+    ],
+    "summary": "Rename a motion",
+    "operationId": "rename_motion_api_motions__motion_id__patch",
+    "parameters": [
+     {
+      "name": "motion_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Motion Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/x-www-form-urlencoded": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_rename_motion_api_motions__motion_id__patch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "motions"
+    ],
+    "summary": "Delete a motion",
+    "operationId": "delete_motion_api_motions__motion_id__delete",
+    "parameters": [
+     {
+      "name": "motion_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Motion Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/motions/{motion_id}/video": {
+   "get": {
+    "tags": [
+     "motions"
+    ],
+    "summary": "The clip",
+    "operationId": "motion_video_api_motions__motion_id__video_get",
+    "parameters": [
+     {
+      "name": "motion_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Motion Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "video/mp4": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/motions/{motion_id}/thumbnail": {
+   "get": {
+    "tags": [
+     "motions"
+    ],
+    "summary": "A picture of it",
+    "operationId": "motion_thumbnail_api_motions__motion_id__thumbnail_get",
+    "parameters": [
+     {
+      "name": "motion_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Motion Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/jpeg": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_add_motion_api_motions_post": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "video": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video",
+      "description": "The clip"
+     },
+     "source_job": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Job",
+      "description": "Instead of video: the ID of an earlier job"
+     },
+     "start": {
+      "type": "number",
+      "title": "Start",
+      "description": "Cut it: where to start, in seconds",
+      "default": 0.0
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seconds",
+      "description": "Cut it: how much to keep. Empty: all of the rest"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "Body_add_motion_api_motions_post"
+   },
+   "Body_animate_api_animate_post": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image",
+      "description": "The character. For replace, best one that is seen completely"
+     },
+     "video": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video",
+      "description": "The video with the motion"
+     },
+     "motion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Motion",
+      "description": "Instead of video: the ID of a motion from /api/motions"
+     },
+     "source_job": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Job",
+      "description": "Instead of video: the ID of an earlier job, to use its result"
+     },
+     "prompt": {
+      "type": "string",
+      "title": "Prompt",
+      "description": "What is seen, in a sentence. It matters little: the picture and the video say most. Empty: Wan's own standard prompt",
+      "default": ""
+     },
+     "negative_prompt": {
+      "type": "string",
+      "title": "Negative Prompt",
+      "description": "What to avoid. Only used with guidance over 1. Empty: Wan's own",
+      "default": ""
+     },
+     "variant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant",
+      "description": "The model, from /api/models. Empty: the default"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when the video is done",
+      "default": false
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "animate",
+       "replace"
+      ],
+      "title": "Mode",
+      "description": "animate: the character moves in its own picture. replace: it takes the person's place in the video",
+      "default": "animate"
+     },
+     "resolution": {
+      "type": "string",
+      "enum": [
+       "480p",
+       "720p"
+      ],
+      "title": "Resolution",
+      "description": "How many pixels a frame has. 720p takes about three times as long and more GPU memory",
+      "default": "480p"
+     },
+     "aspect": {
+      "type": "string",
+      "enum": [
+       "auto",
+       "16:9",
+       "9:16",
+       "4:3",
+       "3:4",
+       "1:1"
+      ],
+      "title": "Aspect",
+      "description": "auto: that of the character's picture (animate) or of the video (replace)",
+      "default": "auto"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 1280.0,
+      "minimum": 256.0,
+      "title": "Width",
+      "description": "Instead of resolution and aspect, together with height. Rounded to 16"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 1280.0,
+      "minimum": 256.0,
+      "title": "Height",
+      "description": "Instead of resolution and aspect, together with width. Rounded to 16"
+     },
+     "start": {
+      "type": "number",
+      "maximum": 36000.0,
+      "minimum": 0.0,
+      "title": "Start",
+      "description": "Where in the video to start, in seconds",
+      "default": 0.0
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 600.0,
+      "minimum": 0.1,
+      "title": "Seconds",
+      "description": "How much of the video to use. Empty: all of it"
+     },
+     "fps": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 30.0,
+      "minimum": 8.0,
+      "title": "Fps",
+      "description": "Frames per second. Empty: as in the video, up to 30. Fewer are made faster"
+     },
+     "retarget": {
+      "type": "string",
+      "enum": [
+       "off",
+       "fit",
+       "bones"
+      ],
+      "title": "Retarget",
+      "description": "off: the skeleton as in the video. fit: as large as the character and where it stands. bones: also with its proportions. Not used by replace",
+      "default": "bones"
+     },
+     "person": {
+      "type": "string",
+      "enum": [
+       "largest",
+       "left",
+       "right"
+      ],
+      "title": "Person",
+      "description": "Whom to follow when the video shows several people",
+      "default": "largest"
+     },
+     "smooth": {
+      "type": "number",
+      "maximum": 0.95,
+      "minimum": 0.0,
+      "title": "Smooth",
+      "description": "Takes shaking out of the motion. High values also soften fast moves",
+      "default": 0.3
+     },
+     "hands": {
+      "type": "boolean",
+      "title": "Hands",
+      "description": "Follow the fingers too",
+      "default": true
+     },
+     "expressions": {
+      "type": "boolean",
+      "title": "Expressions",
+      "description": "Follow the face too",
+      "default": true
+     },
+     "mask_shape": {
+      "type": "string",
+      "enum": [
+       "box",
+       "body"
+      ],
+      "title": "Mask Shape",
+      "description": "replace: what is painted anew. body keeps more of the background, box has more room for hair and clothes",
+      "default": "box"
+     },
+     "mask_margin": {
+      "type": "number",
+      "maximum": 0.5,
+      "minimum": 0.0,
+      "title": "Mask Margin",
+      "description": "replace: how far that reaches around the person, as a share of their height",
+      "default": 0.12
+     },
+     "fast": {
+      "type": "boolean",
+      "title": "Fast",
+      "description": "Use the LightX2V LoRA: 6 steps instead of 20",
+      "default": true
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 60.0,
+      "minimum": 1.0,
+      "title": "Steps",
+      "description": "Empty: 6 in fast mode, 20 otherwise"
+     },
+     "guidance": {
+      "type": "number",
+      "maximum": 10.0,
+      "minimum": 1.0,
+      "title": "Guidance",
+      "description": "How strictly to follow the prompt. Everything over 1 takes twice as long, and is not meant for fast mode",
+      "default": 1.0
+     },
+     "shift": {
+      "type": "number",
+      "maximum": 12.0,
+      "minimum": 1.0,
+      "title": "Shift",
+      "description": "Higher: more steps for the large shapes. Lower: more for details",
+      "default": 5.0
+     },
+     "sampler": {
+      "type": "string",
+      "enum": [
+       "unipc",
+       "dpm++",
+       "euler"
+      ],
+      "title": "Sampler",
+      "default": "unipc"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 2147483647.0,
+      "minimum": 0.0,
+      "title": "Seed",
+      "description": "Empty: a random one"
+     },
+     "relight": {
+      "type": "boolean",
+      "title": "Relight",
+      "description": "replace: use Wan's relighting LoRA, so that the character gets the light of the video",
+      "default": true
+     },
+     "relight_strength": {
+      "type": "number",
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "Relight Strength",
+      "description": "replace: the strength of the relighting LoRA",
+      "default": 1.0
+     },
+     "fast_strength": {
+      "type": "number",
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "Fast Strength",
+      "description": "The strength of the fast mode's LoRA",
+      "default": 1.0
+     },
+     "segment_frames": {
+      "type": "integer",
+      "maximum": 121.0,
+      "minimum": 17.0,
+      "title": "Segment Frames",
+      "description": "How many frames are made at once. Fewer need less GPU memory, more than 77 were not trained",
+      "default": 77
+     },
+     "context_frames": {
+      "type": "integer",
+      "enum": [
+       1,
+       5
+      ],
+      "title": "Context Frames",
+      "description": "How many frames a segment takes over from the one before. 5 joins fast movements better",
+      "default": 1
+     },
+     "audio": {
+      "type": "boolean",
+      "title": "Audio",
+      "description": "Keep the sound of the video",
+      "default": true
+     },
+     "preview": {
+      "type": "boolean",
+      "title": "Preview",
+      "description": "Show what the video looks like while it is being made",
+      "default": true
+     },
+     "loras": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Loras",
+      "description": "Your own LoRAs and their strengths, as JSON: {\"name\": 0.8}. See /api/loras"
+     }
+    },
+    "type": "object",
+    "required": [
+     "image"
+    ],
+    "title": "Body_animate_api_animate_post"
+   },
+   "Body_download_api_models_download_post": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name",
+      "description": "Of a model or an add-on, from /api/models"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "Body_download_api_models_download_post"
+   },
+   "Body_load_api_models_load_post": {
+    "properties": {
+     "variant": {
+      "type": "string",
+      "title": "Variant"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "variant"
+    ],
+    "title": "Body_load_api_models_load_post"
+   },
+   "Body_motion_preview_api_motion_post": {
+    "properties": {
+     "image": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image",
+      "description": "The character, to see how the motion fits it"
+     },
+     "video": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video",
+      "description": "The video with the motion"
+     },
+     "motion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Motion",
+      "description": "Instead of video: the ID of a motion from /api/motions"
+     },
+     "source_job": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Job",
+      "description": "Instead of video: the ID of an earlier job, to use its result"
+     },
+     "variant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when it is done",
+      "default": false
+     },
+     "mode": {
+      "type": "string",
+      "enum": [
+       "animate",
+       "replace"
+      ],
+      "title": "Mode",
+      "description": "animate: the character moves in its own picture. replace: it takes the person's place in the video",
+      "default": "animate"
+     },
+     "resolution": {
+      "type": "string",
+      "enum": [
+       "480p",
+       "720p"
+      ],
+      "title": "Resolution",
+      "description": "How many pixels a frame has. 720p takes about three times as long and more GPU memory",
+      "default": "480p"
+     },
+     "aspect": {
+      "type": "string",
+      "enum": [
+       "auto",
+       "16:9",
+       "9:16",
+       "4:3",
+       "3:4",
+       "1:1"
+      ],
+      "title": "Aspect",
+      "description": "auto: that of the character's picture (animate) or of the video (replace)",
+      "default": "auto"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 1280.0,
+      "minimum": 256.0,
+      "title": "Width",
+      "description": "Instead of resolution and aspect, together with height. Rounded to 16"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 1280.0,
+      "minimum": 256.0,
+      "title": "Height",
+      "description": "Instead of resolution and aspect, together with width. Rounded to 16"
+     },
+     "start": {
+      "type": "number",
+      "maximum": 36000.0,
+      "minimum": 0.0,
+      "title": "Start",
+      "description": "Where in the video to start, in seconds",
+      "default": 0.0
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 600.0,
+      "minimum": 0.1,
+      "title": "Seconds",
+      "description": "How much of the video to use. Empty: all of it"
+     },
+     "fps": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 30.0,
+      "minimum": 8.0,
+      "title": "Fps",
+      "description": "Frames per second. Empty: as in the video, up to 30. Fewer are made faster"
+     },
+     "retarget": {
+      "type": "string",
+      "enum": [
+       "off",
+       "fit",
+       "bones"
+      ],
+      "title": "Retarget",
+      "description": "off: the skeleton as in the video. fit: as large as the character and where it stands. bones: also with its proportions. Not used by replace",
+      "default": "bones"
+     },
+     "person": {
+      "type": "string",
+      "enum": [
+       "largest",
+       "left",
+       "right"
+      ],
+      "title": "Person",
+      "description": "Whom to follow when the video shows several people",
+      "default": "largest"
+     },
+     "smooth": {
+      "type": "number",
+      "maximum": 0.95,
+      "minimum": 0.0,
+      "title": "Smooth",
+      "description": "Takes shaking out of the motion. High values also soften fast moves",
+      "default": 0.3
+     },
+     "hands": {
+      "type": "boolean",
+      "title": "Hands",
+      "description": "Follow the fingers too",
+      "default": true
+     },
+     "mask_shape": {
+      "type": "string",
+      "enum": [
+       "box",
+       "body"
+      ],
+      "title": "Mask Shape",
+      "description": "replace: what is painted anew. body keeps more of the background, box has more room for hair and clothes",
+      "default": "box"
+     },
+     "mask_margin": {
+      "type": "number",
+      "maximum": 0.5,
+      "minimum": 0.0,
+      "title": "Mask Margin",
+      "description": "replace: how far that reaches around the person, as a share of their height",
+      "default": 0.12
+     }
+    },
+    "type": "object",
+    "title": "Body_motion_preview_api_motion_post"
+   },
+   "Body_rename_motion_api_motions__motion_id__patch": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "Body_rename_motion_api_motions__motion_id__patch"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

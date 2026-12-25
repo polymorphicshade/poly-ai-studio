@@ -1,4 +1,5 @@
 import { type ComponentType, lazy } from "react"
+import animation from "@services/animation/service.json"
 import character from "@services/character/service.json"
 import chatterbox from "@services/chatterbox/service.json"
 import framepack from "@services/framepack-studio/service.json"
@@ -6,6 +7,7 @@ import qwenChat from "@services/qwen-chat/service.json"
 import qwenImage from "@services/qwen-image/service.json"
 import qwenTts from "@services/qwen-tts/service.json"
 import stableDiffusion from "@services/stable-diffusion-webui/service.json"
+import wan from "@services/wan/service.json"
 
 export type Tool = { id: string; name: string; group: string; order: number; description: string; Component: ComponentType }
 
@@ -18,6 +20,8 @@ export const tools: Tool[] = [
   { ...qwenImage, Component: lazy(() => import("@services/qwen-image/ui")) },
   { ...stableDiffusion, Component: lazy(() => import("@services/stable-diffusion-webui/ui")) },
   { ...framepack, Component: lazy(() => import("@services/framepack-studio/ui")) },
+  { ...wan, Component: lazy(() => import("@services/wan/ui")) },
+  { ...animation, Component: lazy(() => import("@services/animation/ui")) },
 ].sort((a, b) => a.order - b.order)
 
 export const groups = [...new Set(tools.map((t) => t.group))]
