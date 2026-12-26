@@ -40,6 +40,7 @@ class Gateway(httpx.AsyncBaseTransport):
         self.down = set()
         self.loaded = {"qwen-tts": [], "chatterbox": []}
         self.context = 65536
+        self.voices = {"qwen-tts": [("ryan", "native"), ("noir_detective", "designed"), ("me", "cloned")], "chatterbox": [("default", "builtin")]}
         self.hold = set()           # services that don't answer until they are taken out
         self.gpu = []               # who asked for the GPU, and whom it shares it with
         self.full = lambda service, share: False  # whether the GPU's memory isn't enough for a request
@@ -72,8 +73,7 @@ class Gateway(httpx.AsyncBaseTransport):
             lines = [json.dumps({"choices": [{"delta": {"content": p}}]}) for p in pieces]
             return httpx.Response(200, text="".join(f"data: {x}\n\n" for x in (*lines, "[DONE]")) if text != "cut" else "data: {}\n\n")
         if path.endswith("/voices"):
-            kinds = {"qwen-tts": [("ryan", "native"), ("noir_detective", "designed"), ("me", "cloned")], "chatterbox": [("default", "builtin")]}
-            return httpx.Response(200, json=[{"id": i, "kind": k} for i, k in kinds[service]])
+            return httpx.Response(200, json=[{"id": i, "kind": k} for i, k in self.voices[service]])
         if path.endswith("/transcribe"):
             self.transcribed.append(service)
             return httpx.Response(200, json={"text": " Hello there. "})

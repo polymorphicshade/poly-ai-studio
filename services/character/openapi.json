@@ -67,6 +67,67 @@
     }
    }
   },
+  "/api/me": {
+   "get": {
+    "tags": [
+     "you"
+    ],
+    "summary": "Your own voice",
+    "operationId": "me_api_me_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Me"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "you"
+    ],
+    "summary": "Choose a voice for your own messages",
+    "description": "It counts from the next recording on. Messages that have one keep it.",
+    "operationId": "set_me_api_me_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Me"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/Me"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/characters": {
    "get": {
     "tags": [
@@ -759,7 +820,7 @@
      "chat"
     ],
     "summary": "The conversation",
-    "description": "The newest messages, oldest first. ``state`` is ``thinking`` while the character writes, ``speaking`` while the reply that is\nalready there is being recorded, else ``idle``. ``error`` says why there is no reply.",
+    "description": "The newest messages, oldest first. ``state`` is ``thinking`` while the character writes, ``speaking`` while a message that is\nalready there is being recorded (``recording`` says which), else ``idle``. ``error`` says why there is no reply.",
     "operationId": "messages_api_chats__chat_id__messages_get",
     "parameters": [
      {
@@ -1402,7 +1463,7 @@
         "type": "null"
        }
       ],
-      "description": "Another voice, only for this message. null: the one it was recorded with, or else the character's"
+      "description": "Another voice, only for this message. null: the one it was recorded with, or else the character's or yours"
      }
     },
     "type": "object",
@@ -1526,6 +1587,31 @@
     "type": "object",
     "title": "Manner",
     "description": "How something is said."
+   },
+   "Me": {
+    "properties": {
+     "voice": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Voice"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Speaks your own messages"
+     },
+     "speak": {
+      "type": "boolean",
+      "title": "Speak",
+      "description": "Record your messages when you send them, before the character answers. Otherwise only those you ask for",
+      "default": false
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "Me",
+    "description": "You, in every chat."
    },
    "Memory": {
     "properties": {

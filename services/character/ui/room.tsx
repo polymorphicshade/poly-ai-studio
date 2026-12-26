@@ -12,7 +12,7 @@ import { attempt, form, getJson, message as reason, request, send } from "@/lib/
 import { record } from "@/lib/audio"
 import { usePolling, useStored, useVisible } from "@/lib/hooks"
 import { type ServiceStatus, useStatus } from "@/lib/status"
-import { API, audioUrl, avatarUrl, type Character, type Chat, chatName, directions, type Message, mood } from "./api"
+import { API, audioUrl, avatarUrl, type Character, type Chat, chatName, directions, type Me, type Message, mood } from "./api"
 import { Avatar } from "./avatar"
 import { usePlayer } from "./player"
 import { useConversation } from "./rooms"
@@ -34,10 +34,10 @@ function delay(row: ServiceStatus | undefined, what: string): string | null {
   return row.running && row.loaded?.length === 0 ? `Loading the ${what} model` : null
 }
 
-type RoomProps = { character: Character; room: Chat; onEdit: () => void; onScene: () => void; onNewChat: () => void; onDelete: () => void; onDeleteChat: () => void; onMenu: () => void; onChange: () => void }
+type RoomProps = { character: Character; room: Chat; me: Me; /** To choose your own voice. */ onVoice: () => void; onEdit: () => void; onScene: () => void; onNewChat: () => void; onDelete: () => void; onDeleteChat: () => void; onMenu: () => void; onChange: () => void }
 
 /** One chat with a character. Mounted anew for each. */
-export function Room({ character, room, onEdit, onScene, onNewChat, onDelete, onDeleteChat, onMenu, onChange }: RoomProps) {
+export function Room({ character, room, me, onVoice, onEdit, onScene, onNewChat, onDelete, onDeleteChat, onMenu, onChange }: RoomProps) {
   const visible = useVisible()
   const { status } = useStatus()
   const [voiceOn, setVoiceOn] = useStored("character.voice", true)
@@ -95,7 +95,9 @@ export function Room({ character, room, onEdit, onScene, onNewChat, onDelete, on
   const [engine, setEngine] = useState("")
   usePolling(async () => setEngine((await getJson<{ status?: string }>("/api/qwen-chat/health")).status ?? ""), 1500, chat?.state === "thinking")
   const chatWait = engine.replace(/…$/, "") || delay(status?.services.find((s) => s.id === "qwen-chat"), "chat")
-  const speechWait = voice && delay(status?.services.find((s) => s.id === voice.engine), "speech")
+  const recorded = messages.find((m) => m.id === chat?.recording)
+  const recorder = (recorded?.role === "user" ? me.voice : voice)?.engine
+  const speechWait = recorder && delay(status?.services.find((s) => s.id === recorder), "speech")
   return (
     <div className="flex h-full min-w-0 flex-col">
       <header className="flex items-center gap-3 border-b px-3 py-2">
@@ -112,10 +114,10 @@ export function Room({ character, room, onEdit, onScene, onNewChat, onDelete, on
               </span>
             )}
           </h1>
-          <p className="text-muted-foreground truncate text-xs">{chat?.state === "thinking" ? "typing…" : chat?.state === "speaking" ? "recording a voice message…" : [character.chats.length > 1 || room.title ? chatName(room) : "", character.tagline].filter(Boolean).join(" · ") || "Online"}</p>
+          <p className="text-muted-foreground truncate text-xs">{chat?.state === "thinking" ? "typing…" : recorded?.role === "character" ? "recording a voice message…" : [character.chats.length > 1 || room.title ? chatName(room) : "", character.tagline].filter(Boolean).join(" · ") || "Online"}</p>
         </div>
-        {voice && (
-          <Button variant="ghost" size="icon" aria-pressed={voiceOn} aria-label={voiceOn ? "Turn the voice off" : "Turn the voice on"} title={voiceOn ? "Replies are spoken. Click for text only, which is faster." : "Replies are text only. Click to have them spoken."} onClick={() => {
+        {(voice || (me.voice && me.speak)) && (
+          <Button variant="ghost" size="icon" aria-pressed={voiceOn} aria-label={voiceOn ? "Turn the voice off" : "Turn the voice on"} title={voiceOn ? "Messages are spoken. Click for text only, which is faster." : "Messages are text only. Click to have them spoken."} onClick={() => {
             if (voiceOn) player.stop()
             setVoiceOn(!voiceOn)
           }}>
@@ -190,11 +192,12 @@ export function Room({ character, room, onEdit, onScene, onNewChat, onDelete, on
               <Bubble
                 message={m}
                 character={character}
+                voiced={!!(m.role === "user" ? me.voice : voice)}
                 first={i === 0 || messages[i - 1].role !== m.role}
                 playing={player.playing === m.id}
-                recording={chat?.state === "speaking" && m === messages.findLast((x) => x.role === "character") ? (speechWait ?? "Recording") : null}
+                recording={m === recorded ? (speechWait || "Recording") : null}
                 onPlay={() => play(m)}
-                onSpeak={() => speak(m)}
+                onSpeak={() => (m.role === "user" && !me.voice && !m.voice ? Promise.resolve(onVoice()) : speak(m))}
                 onTune={() => {
                   player.stop()
                   setTuning(m.id)
@@ -226,7 +229,7 @@ export function Room({ character, room, onEdit, onScene, onNewChat, onDelete, on
           )}
         </div>
       </div>
-      <SpeechEditor chat={room.id} character={character} message={messages.find((m) => m.id === tuning) ?? null} onClose={() => setTuning(null)} onRecorded={() => {
+      <SpeechEditor chat={room.id} character={character} me={me} message={messages.find((m) => m.id === tuning) ?? null} onClose={() => setTuning(null)} onRecorded={() => {
         if (tuning) heardIt(tuning)
         return refresh()
       }} />
@@ -245,9 +248,10 @@ const emphasized = (text: string) => text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/)
   return part
 })
 
-type BubbleProps = { message: Message; character: Character; first: boolean; playing: boolean; recording: string | null; onPlay: () => void; onSpeak: () => Promise<unknown>; onTune: () => void; onAgain?: () => void; onRemove: () => void }
+/** voiced: whoever says it has a voice. */
+type BubbleProps = { message: Message; character: Character; voiced: boolean; first: boolean; playing: boolean; recording: string | null; onPlay: () => void; onSpeak: () => Promise<unknown>; onTune: () => void; onAgain?: () => void; onRemove: () => void }
 
-function Bubble({ message, character, first, playing, recording, onPlay, onSpeak, onTune, onAgain, onRemove }: BubbleProps) {
+function Bubble({ message, character, voiced, first, playing, recording, onPlay, onSpeak, onTune, onAgain, onRemove }: BubbleProps) {
   const [speaking, setSpeaking] = useState(false)
   const mine = message.role === "user"
   const feeling = mood(message.parts)
@@ -265,7 +269,7 @@ function Bubble({ message, character, first, playing, recording, onPlay, onSpeak
       <div className={cn("flex max-w-[85%] min-w-0 flex-col gap-1", mine ? "items-end" : "items-start")}>
         <div className={cn("rounded-2xl px-4 py-2.5 leading-relaxed break-words whitespace-pre-wrap", mine ? "bg-accent rounded-tr-md" : "bg-card rounded-tl-md border", playing && "border-primary")}>{emphasized(message.text)}</div>
         <div className="text-muted-foreground flex min-h-7 flex-wrap items-center gap-x-2 text-xs">
-          {!mine && character.voice && (message.audio || busy) && (
+          {(mine || voiced) && (message.audio || busy) && (
             <Button variant="outline" size="sm" className="h-7 rounded-full px-2.5 text-xs" disabled={!!busy} aria-label={busy ? undefined : playing ? "Stop playing" : "Play"} onClick={onPlay}>
               {busy ? <Loader2 className="animate-spin" /> : playing ? <Square className="size-3 fill-current" /> : <Play className="size-3 fill-current" />}
               {busy ? `${busy}…` : playing ? "Playing" : "Play"}
@@ -276,12 +280,12 @@ function Bubble({ message, character, first, playing, recording, onPlay, onSpeak
             <span title={[message.thought && `Thinks: ${message.thought}`, directions(message.parts)].filter(Boolean).join("\n\n")}>{feeling}</span>
           )}
           <span className={cn("flex items-center", mine && "order-first")}>
-            {!mine && character.voice && !message.audio && !busy && (
-              <Button variant="ghost" size="icon" className={tools} aria-label="Speak this message" title="Speak this message" onClick={speak}>
+            {(mine || voiced) && !message.audio && !busy && (
+              <Button variant="ghost" size="icon" className={tools} aria-label="Speak this message" title={voiced ? "Speak this message" : "Choose a voice for your messages"} onClick={speak}>
                 <Volume2 />
               </Button>
             )}
-            {!mine && character.voice && !busy && (
+            {(voiced || (mine && message.voice)) && !busy && (
               <Button variant="ghost" size="icon" className={tools} aria-label="How this message sounds" title="See and change how this message sounds" onClick={onTune}>
                 <AudioLines />
               </Button>

@@ -183,6 +183,72 @@ def test_not_while_it_is_being_recorded(client, gateway):
     assert client.until(chat, "idle")["messages"][1]["audio"] is True
 
 
+MINE = {"engine": "qwen-tts", "id": "serena", "language": "Auto", "description": ""}
+
+
+def test_a_voice_of_your_own(client, gateway):
+    gateway.voices["qwen-tts"].append(("serena", "native"))
+    chat = client.make()  # who has no voice
+    mine, hers = client.say(chat, "Hello, *you*")["messages"]
+    url = f"/api/chats/{chat}/messages"
+    assert client.get("/api/me").json() == {"voice": None, "speak": False}
+    assert "for yourself" in client.post(f"{url}/{mine['id']}/speak").json()["detail"]
+    assert client.put("/api/me", json={"voice": MINE}).json() == {"voice": MINE, "speak": False}
+    said = client.post(f"{url}/{mine['id']}/speak").json()
+    assert said["audio"] and said["voice"] == MINE and "Hello, you" in gateway.speech[0][1] and "serena" in gateway.speech[0][1]
+    assert client.get(f"{url}/{mine['id']}/audio").content == WAV
+    assert client.post(f"{url}/{hers['id']}/speak").status_code == 409  # it is not the character's
+
+    # In another mood, which changes nothing about what the character reads.
+    said = client.put(f"{url}/{mine['id']}/speech", json={"parts": [{"emotion": "anger"}]}).json()
+    assert said["parts"][0]["emotion"] == "anger" and "angry tone" in gateway.speech[1][1]
+    client.say(chat, "And?")
+    assert "Hello, *you*" in gateway.chats[-1]["messages"][1]["content"] and "anger" not in gateway.chats[-1]["messages"][1]["content"]
+    assert len(gateway.speech) == 2  # only when asked
+
+
+def test_your_messages_are_spoken_when_you_send_them(client, gateway):
+    client.put("/api/me", json={"voice": MINE | {"id": "ryan"}, "speak": True})
+    chat = client.make(voice=VOICE)
+    gateway.hold = {"qwen-tts"}
+    first = client.post(f"/api/chats/{chat}/messages", json={"text": "Hi"}).json()["messages"][0]
+    now = client.until(chat, "speaking")
+    assert now["recording"] == first["id"] and gateway.chats == []
+    client.post(f"/api/chats/{chat}/messages", json={"text": "👍"})  # nothing to say out loud
+    client.post(f"/api/chats/{chat}/messages", json={"text": "Bye"})
+    gateway.hold = set()
+    now = client.until(chat, "idle")
+    assert [(m["text"], m["audio"]) for m in now["messages"]] == [("Hi", True), ("👍", False), ("Bye", True), ("Reply 1", True)]
+    assert now["recording"] is None and now["error"] is None and len(gateway.speech) == 3 and len(gateway.chats) == 1
+
+    # Another reply doesn't record yours again, and without a voice nothing is spoken.
+    client.post(f"/api/chats/{chat}/reply", json={"wait": True})
+    assert len(gateway.speech) == 4
+    client.say(chat, "Hush", speak=False)
+    assert len(gateway.speech) == 4
+    # The character answers also when your voice fails, or when only you have one, which then stays loaded next to the chat model.
+    gateway.down = {"qwen-tts"}
+    mine, hers = client.say(client.make(), "Hi")["messages"]
+    assert "not running" in mine["speech_error"] and hers["text"]
+    gateway.down = set()
+    gateway.gpu.clear()
+    client.say(client.make(), "Hi")
+    assert gateway.gpu == [("qwen-tts", "qwen-tts"), ("qwen-chat", "qwen-tts")]
+
+
+def test_stopping_while_your_message_is_recorded(client, gateway):
+    client.put("/api/me", json={"voice": MINE | {"id": "ryan"}, "speak": True})
+    chat = client.make()
+    gateway.hold = {"qwen-tts"}
+    client.post(f"/api/chats/{chat}/messages", json={"text": "Hi"})
+    client.until(chat, "speaking")
+    now = client.post(f"/api/chats/{chat}/stop").json()
+    assert (now["state"], now["recording"], now["total"]) == ("idle", None, 1)
+    gateway.hold = set()
+    now = client.post(f"/api/chats/{chat}/reply", json={"wait": True}).json()
+    assert [m["audio"] for m in now["messages"]] == [True, False]
+
+
 OLD = """
 CREATE TABLE characters (
     id TEXT PRIMARY KEY, name TEXT NOT NULL, profile TEXT NOT NULL, avatar INTEGER, created REAL NOT NULL, updated REAL NOT NULL,

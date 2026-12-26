@@ -5,7 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { message as reason, send } from "@/lib/api"
 import { title } from "@/lib/format"
-import { API, audioUrl, type Character, type CharacterVoice, type Manner, type Message, MOODS } from "./api"
+import { API, audioUrl, type Character, type CharacterVoice, type Manner, type Me, type Message, MOODS } from "./api"
 import { NAMES, VoiceEditor } from "./voice"
 
 const PLAIN: Manner = { emotion: "neutral", intensity: "moderate", delivery: "normal", pace: "normal", direction: "", pause: 0, undertone: "neutral", undertone_intensity: "slight" }
@@ -17,7 +17,7 @@ const HINTS = named(["slight", "moderate", "strong"], { slight: "A hint", modera
 const DELIVERIES = named(["normal", "whisper", "soft", "breathy", "loud", "shouting", "crying", "laughing", "trembling"])
 const PACES = named(["very_slow", "slow", "normal", "fast", "very_fast"])
 
-type Props = { chat: string; character: Character; message: Message; onClose: () => void; onRecorded: () => Promise<void> }
+type Props = { chat: string; character: Character; me: Me; message: Message; onClose: () => void; onRecorded: () => Promise<void> }
 
 /** How a message is spoken, to see and to change. Recording it again takes the place of the recording it has. */
 export function SpeechEditor({ message, ...props }: Omit<Props, "message"> & { message: Message | null }) {
@@ -35,8 +35,10 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 const mannerOf = (part: Manner): Manner => Object.fromEntries(Object.keys(PLAIN).map((k) => [k, part[k as keyof Manner]])) as Manner
 const voiceOf = (voice: CharacterVoice): CharacterVoice => ({ engine: voice.engine, id: voice.id, language: voice.language, description: voice.description })
 
-function Fields({ chat, character, message, onClose, onRecorded }: Props) {
-  const own = character.voice && voiceOf(character.voice)
+function Fields({ chat, character, me, message, onClose, onRecorded }: Props) {
+  const mine = message.role === "user"
+  const speaker = mine ? me : character
+  const own = speaker.voice && voiceOf(speaker.voice)
   const usedVoice = message.voice ? voiceOf(message.voice) : own
   const usedParts = message.parts.length ? message.parts.map(mannerOf) : [PLAIN]
   const [parts, setParts] = useState<Manner[]>(usedParts)
@@ -73,7 +75,7 @@ function Fields({ chat, character, message, onClose, onRecorded }: Props) {
     >
       <DialogHeader className="p-6 pb-3">
         <DialogTitle>How this message sounds</DialogTitle>
-        <DialogDescription>{character.name} chose this for the moment. Change what you like and record it again: the words stay, and only this message changes.</DialogDescription>
+        <DialogDescription>{mine ? `Choose how you say this, and record it. Only the voice changes: ${character.name} reads the words.` : `${character.name} chose this for the moment. Change what you like and record it again: the words stay, and only this message changes.`}</DialogDescription>
       </DialogHeader>
       <div className="min-h-0 flex-1 space-y-4 overflow-y-auto px-6 pb-4">
         {parts.map((part, i) => {
@@ -102,10 +104,10 @@ function Fields({ chat, character, message, onClose, onRecorded }: Props) {
         })}
         {voice?.engine === "chatterbox" && <Hint>Chatterbox takes the nearest of its presets for the mood, and can't follow a pace or directions.</Hint>}
         <Section title="Voice" note={voice ? [NAMES[voice.engine], voice.id, own && !same(voice, own) && "only this message"].filter(Boolean).join(" · ") : undefined}>
-          <VoiceEditor value={voice} onChange={setVoice} name={character.name} message />
+          <VoiceEditor value={voice} onChange={setVoice} name={mine ? "My voice" : character.name} use="message" />
           {own && !same(voice, own) && (
             <Button type="button" variant="outline" size="sm" className="justify-self-start" onClick={() => setVoice(own)}>
-              <RotateCcw /> Use {character.name}'s voice as it is now
+              <RotateCcw /> Use {mine ? "your" : `${character.name}'s`} voice as it is now
             </Button>
           )}
         </Section>

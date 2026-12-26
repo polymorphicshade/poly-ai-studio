@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field, StringConstraints
 
 from . import __version__
 from .config import Settings
-from .models import Manner, NewCharacter, Part, Profile, Scene, Voice
+from .models import Manner, Me, NewCharacter, Part, Profile, Scene, Voice
 from .rooms import Nothing, Rooms
 from .speech import speakable
 from .store import NotFound, Store
@@ -49,7 +49,7 @@ class Memory(BaseModel):
 
 class HowToSpeak(BaseModel):
     parts: list[Manner] = Field(min_length=1, max_length=20, description="One for each part of the message, in the same order")
-    voice: Optional[Voice] = Field(None, description="Another voice, only for this message. null: the one it was recorded with, or else the character's")
+    voice: Optional[Voice] = Field(None, description="Another voice, only for this message. null: the one it was recorded with, or else the character's or yours")
 
 
 class Speech(BaseModel):
@@ -119,6 +119,18 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
     async def unload(wait: bool = False):
         """There is nothing to unload: the models belong to the other services."""
         return {"unloaded": [], "vram": None}
+
+    # ------------------------------------------------------------------ you
+
+    @app.get("/api/me", tags=["you"], summary="Your own voice")
+    async def me() -> Me:
+        return store.me()
+
+    @app.put("/api/me", tags=["you"], summary="Choose a voice for your own messages")
+    async def set_me(me: Me) -> Me:
+        """It counts from the next recording on. Messages that have one keep it."""
+        store.set_me(me)
+        return store.me()
 
     # ------------------------------------------------------------------ characters
 
@@ -226,8 +238,8 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
 
     @app.get("/api/chats/{chat_id}/messages", tags=["chat"], summary="The conversation")
     async def messages(chat_id: str, limit: int = Query(100, ge=1, le=1000), before: Optional[int] = Query(None, description="Only messages older than this one")):
-        """The newest messages, oldest first. ``state`` is ``thinking`` while the character writes, ``speaking`` while the reply that is
-        already there is being recorded, else ``idle``. ``error`` says why there is no reply."""
+        """The newest messages, oldest first. ``state`` is ``thinking`` while the character writes, ``speaking`` while a message that is
+        already there is being recorded (``recording`` says which), else ``idle``. ``error`` says why there is no reply."""
         return conversation(chat_id, limit, before)
 
     @app.post("/api/chats/{chat_id}/messages", tags=["chat"], status_code=201, summary="Say something to the character")

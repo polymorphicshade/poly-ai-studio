@@ -16,8 +16,10 @@ export type Profile = {
   /** The chat model that plays the character. Empty: the one Qwen Chat uses. */
   model: string
 }
-/** thinking: writing a reply; speaking: the reply is there and is being recorded */
+/** thinking: writing a reply; speaking: a message is there and is being recorded */
 export type State = "idle" | "thinking" | "speaking"
+/** You, in every chat. speak: your messages are recorded when you send them. */
+export type Me = { voice: CharacterVoice | null; speak: boolean }
 /** What a chat is about. learns: whose memory gets what the character learns in it. */
 export type Scene = { title: string; style: string; situation: string; user: string; greeting: string; learns: "character" | "chat" }
 export type Chat = Scene & { id: string; character_id: string; created: number; state: State; error: string | null; last: { role: Role; text: string; created: number } | null }
@@ -41,7 +43,8 @@ export type Message = {
   speech_error: string | null
   learned: string[]
 }
-export type Conversation = { messages: Message[]; total: number; state: State; error: string | null }
+/** recording: the message that is being recorded, while speaking. */
+export type Conversation = { messages: Message[]; total: number; state: State; recording: number | null; error: string | null }
 /** chat_id: the chat it belongs to; null: the character has it in every chat. */
 export type Memory = { id: number; text: string; learned: boolean; chat_id: string | null }
 

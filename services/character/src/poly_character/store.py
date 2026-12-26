@@ -11,7 +11,7 @@ import uuid
 from pathlib import Path
 from typing import Any, Collection, Optional
 
-from .models import Part, Profile, Scene, Voice
+from .models import Me, Part, Profile, Scene, Voice
 from .temperament import tint
 
 CHATS = """(
@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS memories (
 CREATE INDEX IF NOT EXISTS memories_of ON memories(character_id, id);
 CREATE INDEX IF NOT EXISTS memories_in ON memories(chat_id);
 CREATE INDEX IF NOT EXISTS memories_from ON memories(message_id);
+CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
 
@@ -103,6 +104,15 @@ class Store:
         except BaseException:
             self._db.execute("ROLLBACK")
             raise
+
+    # ------------------------------------------------------------------ you
+
+    def me(self) -> Me:
+        rows = self._all("SELECT value FROM settings WHERE name = 'me'")
+        return Me.model_validate_json(rows[0]["value"]) if rows else Me()
+
+    def set_me(self, me: Me) -> None:
+        self._run("INSERT OR REPLACE INTO settings (name, value) VALUES ('me', ?)", me.model_dump_json())
 
     # ------------------------------------------------------------------ characters
 

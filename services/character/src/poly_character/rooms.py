@@ -25,6 +25,7 @@ class Nothing(Exception):
 @dataclass
 class Room:
     state: str = "idle"             # idle, thinking (the text) or speaking (the recording)
+    recording: Optional[int] = None  # the message, while speaking
     error: Optional[str] = None     # why there was no reply
     task: Optional[asyncio.Task] = None
     speak: bool = True
@@ -43,7 +44,7 @@ class Rooms:
 
     def status(self, chat_id: str) -> dict[str, Any]:
         room = self._rooms.get(chat_id) or Room()
-        return {"state": room.state, "error": room.error}
+        return {"state": room.state, "recording": room.recording, "error": room.error}
 
     async def close(self) -> None:
         await asyncio.gather(*(self.stop(i) for i in list(self._rooms)))
@@ -97,9 +98,10 @@ class Rooms:
         character, message = self.store.get(self.store.chat(chat_id)["character_id"]), self.store.message(chat_id, message_id)
         if message["audio"] and manners is None:
             return message
-        used = voice or message["voice"] or character["voice"]
-        if message["role"] != "character" or not used:
-            raise Nothing("Only messages of a character with a voice can be spoken")
+        mine = message["role"] == "user"
+        used = voice or message["voice"] or (self.store.me().voice if mine else character["voice"])
+        if not used:
+            raise Nothing("Choose a voice for yourself first" if mine else "This character has no voice")
         if message_id in self._recording:
             raise Nothing("This message is being recorded already")
         parts = _parts(message)
@@ -124,7 +126,7 @@ class Rooms:
         if task := room.task:
             task.cancel()
             await asyncio.wait({task})
-            room.state, room.task = "idle", None  # one that hadn't begun yet didn't do it itself
+            room.state, room.recording, room.task = "idle", None, None  # one that hadn't begun yet didn't do it itself
 
     def _start(self, chat_id: str, room: Room, speak: bool, utc_offset: int, replaces: Sequence[int] = ()) -> None:
         room.speak, room.utc_offset, room.error = speak, utc_offset, None
@@ -136,16 +138,14 @@ class Rooms:
         try:
             # Messages that arrive while the character speaks are answered after that.
             while replaces or ((last := self.store.last(chat_id)) and last["role"] == "user"):
+                while room.speak and not replaces and (mine := self._unspoken(chat_id)):
+                    await self._say_out_loud(chat_id, room, mine)
                 room.state = "thinking"
                 message_id = await self._reply(chat_id, room, replaces)
                 replaces = ()
                 character = self.store.get(self.store.chat(chat_id)["character_id"])
                 if room.speak and character["voice"] and speakable(_parts(self.store.message(chat_id, message_id))):
-                    room.state = "speaking"
-                    try:
-                        await self.record(chat_id, message_id)
-                    except StudioError as e:
-                        self.store.set_speech_error(message_id, str(e))
+                    await self._say_out_loud(chat_id, room, message_id)
         except (StudioError, Unreadable) as e:
             room.error = str(e)
         except NotFound:
@@ -154,13 +154,37 @@ class Rooms:
             log.exception("A reply failed")
             room.error = "Something went wrong. The log of this service has the details"
         finally:
-            room.state, room.task = "idle", None
+            room.state, room.recording, room.task = "idle", None, None
+
+    async def _say_out_loud(self, chat_id: str, room: Room, message_id: int) -> None:
+        room.state, room.recording = "speaking", message_id
+        try:
+            await self.record(chat_id, message_id)
+        except StudioError as e:
+            self.store.set_speech_error(message_id, str(e))
+        finally:
+            room.recording = None
+
+    def _unspoken(self, chat_id: str) -> Optional[int]:
+        """The first of your messages since the last reply that is still to be recorded, if you want that."""
+        me = self.store.me()
+        if not me.voice or not me.speak:
+            return None
+        found = None
+        for message in reversed(self.store.messages(chat_id, 50)):
+            if message["role"] != "user":
+                break
+            if not message["audio"] and not message["speech_error"] and message["id"] not in self._recording and speakable(_parts(message)):
+                found = message["id"]
+        return found
 
     async def _reply(self, chat_id: str, room: Room, replaces: Sequence[int]) -> int:
         """``replaces``: the messages that make way for this one. The character doesn't know about them."""
         chat = self.store.chat(chat_id)
         character = self.store.get(chat["character_id"])
-        speech = character["voice"]["engine"] if room.speak and character["voice"] else None
+        me = self.store.me()
+        voices = [character["voice"] and character["voice"]["engine"], me.voice.engine if me.voice and me.speak else None]
+        speech = next(filter(None, voices), None) if room.speak else None  # the one that stays loaded next to the chat model
         summary, upto = self.store.summary(chat_id)
         messages = [m for m in self.store.messages(chat_id, after=upto) if m["id"] not in replaces]
         memories = self.store.memories(character["id"], chat_id, without=replaces)
@@ -190,7 +214,7 @@ class Rooms:
 
 
 def _parts(message: dict[str, Any]) -> list[Part]:
-    """The parts of a message. A greeting from before they were stored has none."""
+    """The parts of a message. One of yours has none before you change how it sounds, nor has a greeting from before they were stored."""
     return [Part(**p) for p in message["parts"]] or [Part(text=message["text"])]
 
 

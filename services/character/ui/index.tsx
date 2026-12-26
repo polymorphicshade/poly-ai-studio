@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { Loader2, MessageSquarePlus, Plus, UserRound } from "lucide-react"
+import { AudioLines, Loader2, MessageSquarePlus, Plus, UserRound } from "lucide-react"
 import { useState } from "react"
 import { confirm } from "@/components/dialogs"
 import { ServiceGate } from "@/components/service"
@@ -9,6 +9,7 @@ import { attempt, message, request } from "@/lib/api"
 import { API, avatarUrl, type Character as CharacterType, type Chat, chatName, EXAMPLES, load } from "./api"
 import { Avatar } from "./avatar"
 import { Editor, type Subject } from "./editor"
+import { MeEditor, useMe } from "./me"
 import { toast } from "sonner"
 import { Room } from "./room"
 import { useCharacters } from "./rooms"
@@ -27,6 +28,8 @@ function CharacterPage({ first }: { first: CharacterType[] }) {
   const [editing, setEditing] = useState<Subject | null>(null)
   const [scene, setScene] = useState<SceneSubject | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
+  const { me, reload } = useMe()
+  const [choosing, setChoosing] = useState(false) // your own voice
 
   const remove = async (character: CharacterType) => {
     if (!(await confirm({ title: `Delete ${character.name}?`, description: "All chats, the memories and the voice messages are deleted too. This can't be undone.", action: "Delete", destructive: true }))) return
@@ -48,6 +51,9 @@ function CharacterPage({ first }: { first: CharacterType[] }) {
     <Contacts rows={rows} openId={open?.id} chatId={chat?.id} onNew={() => {
       onOpen?.()
       setEditing({})
+    }} onVoice={() => {
+      onOpen?.()
+      setChoosing(true)
     }} onNewChat={(character) => {
       onOpen?.()
       setScene({ character })
@@ -71,7 +77,7 @@ function CharacterPage({ first }: { first: CharacterType[] }) {
       </Sheet>
       <div className={cn("min-w-0 flex-1", !open && rows.length > 0 && "hidden md:block")}>
         {open && chat ? (
-          <Room key={chat.id} character={open} room={chat} onEdit={() => setEditing({ character: open })} onScene={() => setScene({ character: open, chat })} onNewChat={() => setScene({ character: open })} onDelete={() => remove(open)} onDeleteChat={() => removeChat(open, chat)} onMenu={() => setMenuOpen(true)} onChange={() => void refresh().catch((e) => toast.error(message(e)))} />
+          <Room key={chat.id} character={open} room={chat} me={me} onVoice={() => setChoosing(true)} onEdit={() => setEditing({ character: open })} onScene={() => setScene({ character: open, chat })} onNewChat={() => setScene({ character: open })} onDelete={() => remove(open)} onDeleteChat={() => removeChat(open, chat)} onMenu={() => setMenuOpen(true)} onChange={() => void refresh().catch((e) => toast.error(message(e)))} />
         ) : open ? (
           <NoChat character={open} onNewChat={() => setScene({ character: open })} onEdit={() => setEditing({ character: open })} onDelete={() => remove(open)} onBack={() => go(null)} />
         ) : (
@@ -82,6 +88,7 @@ function CharacterPage({ first }: { first: CharacterType[] }) {
         await refresh()
         if (character.id !== open?.id) go(character.id)
       }} />
+      <MeEditor open={choosing} onClose={() => setChoosing(false)} onSaved={reload} />
       <SceneEditor subject={scene} onClose={() => setScene(null)} onSaved={async (saved) => {
         await refresh()
         go(saved.character_id, saved.id)
@@ -101,10 +108,10 @@ function preview({ last, state }: Chat): string | null {
   return last && `${last.role === "user" ? "You: " : ""}${last.text.replaceAll("*", "")}`
 }
 
-type ContactsProps = { rows: CharacterType[]; openId?: string; chatId?: string; onOpen: (id: string, chat?: string) => void; onNew: () => void; onNewChat: (character: CharacterType) => void }
+type ContactsProps = { rows: CharacterType[]; openId?: string; chatId?: string; onOpen: (id: string, chat?: string) => void; onNew: () => void; onVoice: () => void; onNewChat: (character: CharacterType) => void }
 
 /** Everyone, and the chats with the one that is open. */
-function Contacts({ rows, openId, chatId, onOpen, onNew, onNewChat }: ContactsProps) {
+function Contacts({ rows, openId, chatId, onOpen, onNew, onVoice, onNewChat }: ContactsProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="p-3">
@@ -150,6 +157,11 @@ function Contacts({ rows, openId, chatId, onOpen, onNew, onNewChat }: ContactsPr
         })}
         {!rows.length && <p className="text-muted-foreground p-4 text-center">Your characters appear here</p>}
       </nav>
+      <div className="border-t p-2">
+        <Button variant="ghost" className="text-muted-foreground w-full justify-start" onClick={onVoice}>
+          <AudioLines /> Your voice
+        </Button>
+      </div>
     </div>
   )
 }

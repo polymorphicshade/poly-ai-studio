@@ -162,7 +162,7 @@ class Studio:
         voices = await self._json(name, "GET", f"/api/{voice.engine}/voices")
         kind = next((v.get("kind", "") for v in voices if v.get("id") == voice.id), None)
         if kind is None:
-            raise StudioError(f"{name} no longer has the voice of this character. Choose another one")
+            raise StudioError(f"{name} no longer has the voice that was chosen. Choose another one")
         if voice.engine == "qwen-tts":
             path, options = qwen_request(voice, kind, parts)
             return await self._audio(voice.engine, path, options)

@@ -57,7 +57,7 @@ export function useConversation(id: string, player: Player, voiceOn: boolean, on
   const heard = useRef<Set<number> | null>(null) // recordings that need not play by themselves
 
   const show = useCallback((next: Conversation) => {
-    const recorded = next.messages.filter((m) => m.audio && m.role === "character")
+    const recorded = next.messages.filter((m) => m.audio)
     if (heard.current && latest.current.voiceOn) for (const m of recorded) if (!heard.current.has(m.id)) player.add({ id: m.id, url: audioUrl(id, m) })
     heard.current = new Set([...(heard.current ?? []), ...recorded.map((m) => m.id)])
     setChat((now) => {

@@ -84,6 +84,14 @@ class Profile(BaseModel):
         return {mood: weight for mood, weight in value.items() if weight and mood != "neutral"}
 
 
+class Me(BaseModel):
+    """You, in every chat."""
+
+    model_config = ConfigDict(extra="forbid")
+    voice: Optional[Voice] = Field(None, description="Speaks your own messages")
+    speak: bool = Field(False, description="Record your messages when you send them, before the character answers. Otherwise only those you ask for")
+
+
 class Scene(BaseModel):
     """What one chat is about, and what the character does with what it learns there. The same character can be in many. All of it is optional."""
 
