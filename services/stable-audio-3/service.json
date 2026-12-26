@@ -1,0 +1,20 @@
+{
+  "id": "stable-audio",
+  "name": "Stable Audio 3",
+  "group": "Audio",
+  "order": 33,
+  "description": "Sound effects and music from text or a recording, inpainting and extending",
+  "url": "http://stable-audio:8000",
+  "status": {
+    "path": "/api/info",
+    "loaded": "backend.loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/stable-audio": "/api"
+  },
+  "light": "/api/unload",
+  "saves": "/api/audio/[^/]+"
+}

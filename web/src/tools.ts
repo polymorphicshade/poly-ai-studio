@@ -1,4 +1,5 @@
 import { type ComponentType, lazy } from "react"
+import aceStep from "@services/ace-step/service.json"
 import animation from "@services/animation/service.json"
 import character from "@services/character/service.json"
 import chatterbox from "@services/chatterbox/service.json"
@@ -7,6 +8,7 @@ import framepack from "@services/framepack-studio/service.json"
 import qwenChat from "@services/qwen-chat/service.json"
 import qwenImage from "@services/qwen-image/service.json"
 import qwenTts from "@services/qwen-tts/service.json"
+import stableAudio from "@services/stable-audio-3/service.json"
 import stableDiffusion from "@services/stable-diffusion-webui/service.json"
 import wan from "@services/wan/service.json"
 
@@ -18,6 +20,8 @@ export const tools: Tool[] = [
   { ...character, Component: lazy(() => import("@services/character/ui")) },
   { ...chatterbox, Component: lazy(() => import("@services/chatterbox/ui")) },
   { ...qwenTts, Component: lazy(() => import("@services/qwen-tts/ui")) },
+  { ...stableAudio, Component: lazy(() => import("@services/stable-audio-3/ui")) },
+  { ...aceStep, Component: lazy(() => import("@services/ace-step/ui")) },
   { ...qwenImage, Component: lazy(() => import("@services/qwen-image/ui")) },
   { ...stableDiffusion, Component: lazy(() => import("@services/stable-diffusion-webui/ui")) },
   { ...framepack, Component: lazy(() => import("@services/framepack-studio/ui")) },

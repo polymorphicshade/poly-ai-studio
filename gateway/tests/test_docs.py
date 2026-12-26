@@ -14,10 +14,11 @@ def refs(node):
 
 
 def test_one_document_for_everything(world, client):
-    world.stop("qwen-chat", "character", "chatterbox", "qwen-tts", "qwen-image", "stable-diffusion", "framepack", "wan", "animation", "face")
+    world.stop("qwen-chat", "character", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "framepack", "wan", "animation", "face")
     doc = client.get("/openapi.json").json()
     paths = doc["paths"]
     for path in ("/api/status", "/api/chatterbox/tts/turbo", "/api/qwen-tts/tts/design", "/api/qwen-image/generate",
+                 "/api/stable-audio/audio/inpaint", "/api/ace-step/music/generate", "/api/ace-step/write",
                  "/api/framepack/generate", "/api/framepack/presets/{generation_type}/{name}", "/api/qwen-chat/chats",
                  "/api/character/characters/{character_id}/messages", "/api/wan/animate", "/api/animation/projects/{project_id}/run",
                  "/api/face/projects/{project_id}/run", "/v1/messages"):

@@ -37,7 +37,7 @@ def test_auto_unload(make_world, file):
         c.patch("/api/settings", json={"auto_unload": True})
         world.log.clear()
         speak(c)
-        assert len(world.log) == 7
+        assert len(world.log) == 9
 
 
 def test_the_embedded_ui_follows_auto_unload(make_world):

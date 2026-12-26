@@ -9,14 +9,16 @@ services = load_services(SERVICES, {"QWEN_CHAT_URL": "http://127.0.0.1:9000/", "
 
 
 def test_the_manifests():
-    assert list(services) == ["qwen-chat", "character", "chatterbox", "qwen-tts", "qwen-image", "stable-diffusion", "framepack", "wan", "animation", "face"]
-    assert [s.group for s in services.values()] == ["Chat", "Chat", "Audio", "Audio", "Image", "Image", "Video", "Video", "Video", "Video"]
+    assert list(services) == ["qwen-chat", "character", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "framepack", "wan", "animation", "face"]
+    assert [s.group for s in services.values()] == ["Chat", "Chat", "Audio", "Audio", "Audio", "Audio", "Image", "Image", "Video", "Video", "Video", "Video"]
     assert services["qwen-chat"].url == "http://127.0.0.1:9000" and services["chatterbox"].url == "http://chatterbox:8000"
     assert [s.id for s in services.values() if s.embed] == ["stable-diffusion"]
 
 
 @pytest.mark.parametrize("public, service, internal", [
     ("/api/chatterbox/tts/turbo", "chatterbox", "/api/tts/turbo"),
+    ("/api/stable-audio/audio/generate", "stable-audio", "/api/audio/generate"),
+    ("/api/ace-step/music/cover", "ace-step", "/api/music/cover"),
     ("/v1/messages", "qwen-chat", "/v1/messages"),
     ("/api/qwen-chat/chats/1", "qwen-chat", "/api/chats/1"),
     ("/api/stable-diffusion/txt2img", "stable-diffusion", "/sdapi/v1/txt2img"),
@@ -32,6 +34,9 @@ def test_routes(public, service, internal):
     ("chatterbox", "POST", "/api/tts/turbo", True),
     ("chatterbox", "POST", "/api/prompts", False),
     ("chatterbox", "GET", "/api/info", False),
+    ("stable-audio", "POST", "/api/audio/generate", True),
+    ("ace-step", "POST", "/api/music/generate", True),
+    ("ace-step", "POST", "/api/write", True),
     ("qwen-chat", "POST", "/api/chats/1/stop", False),
     ("qwen-chat", "POST", "/api/chats/1/messages", True),
     ("qwen-chat", "POST", "/v1/messages", True),

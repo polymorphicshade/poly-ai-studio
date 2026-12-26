@@ -8,6 +8,8 @@ One web UI and one REST API for text, audio, image and video models on your own 
 | Chat | [Character](services/character/README.md) | Characters of your own to chat with: personality, memory, and a voice that changes with their mood |
 | Audio | [Chatterbox](services/chatterbox/README.md) | Text to speech, voice cloning and conversion, translation, transcription, audio clean-up |
 | Audio | [Qwen TTS](services/qwen-tts/README.md) | Voices from a description, emotion control, cloning across languages |
+| Audio | [Stable Audio 3](services/stable-audio-3/README.md) | Sound effects and music from a description or a recording, replacing parts, extending |
+| Audio | [ACE Step](services/ace-step/README.md) | Songs with vocals and instrumental music, covers, repainting, extending, single tracks |
 | Image | [Qwen Image](services/qwen-image/README.md) | Generation, editing, ControlNet, combining images, cutouts, upscaling |
 | Image | [Stable Diffusion](services/stable-diffusion-webui/README.md) | The Stable Diffusion WebUI, with ControlNet and other extensions |
 | Video | [Framepack](services/framepack-studio/README.md) | Image to video, keyframe sequences, extending, comparing settings side by side, and post-processing videos |
@@ -27,6 +29,7 @@ You need:
 - the NVIDIA driver, 570 or newer
 - Docker with Compose, and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
 - an SSD with room for the images and the models you use. All of them together take well over 100 GB
+- for Stable Audio 3, a Hugging Face account: its models have [terms to accept](services/stable-audio-3/README.md#getting-the-models) before they can be downloaded
 
 ```bash
 cp .env.example .env            # optional: ports, folders, models, password, ...
@@ -43,7 +46,7 @@ docker compose up -d --build gateway qwen-chat qwen-image
 
 Character needs `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`. Face needs `wan`, and `qwen-image` only to make or change pictures of faces.
 
-The names are `gateway` (always needed), `qwen-chat`, `character`, `chatterbox`, `qwen-tts`, `qwen-image`, `stable-diffusion`, `framepack`, `wan`, `animation` and `face`.
+The names are `gateway` (always needed), `qwen-chat`, `character`, `chatterbox`, `qwen-tts`, `stable-audio`, `ace-step`, `qwen-image`, `stable-diffusion`, `framepack`, `wan`, `animation` and `face`.
 
 ## Settings
 
@@ -76,6 +79,7 @@ Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusi
 | `/api/qwen-chat` | Qwen Chat: chats, files, saved instructions |
 | `/api/character` | Characters, their conversations and memories. `POST /api/character/characters/{id}/messages` with `"wait": true` returns the reply |
 | `/api/chatterbox`, `/api/qwen-tts` | Speech. The answer is the audio; its details are in the `X-TTS-Metadata` header |
+| `/api/stable-audio`, `/api/ace-step` | Sound effects and music. The answer is the audio, as for speech. `POST /api/ace-step/write` writes a song's description and lyrics |
 | `/api/qwen-image`, `/api/framepack`, `/api/wan` | Images and video. The answer is a job to poll, or add `wait=true` to get it when it is done |
 | `/api/animation` | Animation projects. `POST /api/animation/projects/{id}/run` does all the work, or goes up to one step |
 | `/api/face` | Projects that change a face in a video. `POST /api/face/projects/{id}/run` does it, `/try` only for a short part |
@@ -88,6 +92,10 @@ curl $S/v1/chat/completions -H 'Content-Type: application/json' \
   -d '{"messages": [{"role": "user", "content": "Why is the sky blue?"}]}'
 
 curl $S/api/chatterbox/tts/turbo -F text="Oh, that's hilarious! [chuckle]" -o speech.wav
+
+curl $S/api/stable-audio/audio/generate -F prompt="heavy wooden door creaks open" -F duration=4 -o door.wav
+
+curl $S/api/ace-step/music/generate -F caption="upbeat funk, slap bass" -F instrumental=true -F duration=60 -o funk.wav
 
 curl $S/api/qwen-image/generate -F prompt="a red fox in the snow" -F wait=true
 
@@ -125,8 +133,9 @@ It also works as the API key of programs made for OpenAI's or Anthropic's API, a
 ## How it works
 
 ```
-browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, qwen-image, stable-diffusion, framepack, wan
-                      │   ▲          one container each, not reachable from outside
+browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, stable-audio, ace-step, qwen-image,
+                      │   ▲        stable-diffusion, framepack, wan
+                      │   │          one container each, not reachable from outside
                       ▼   │
                     character, animation, face    no models: they ask the others through the gateway
 ```
@@ -197,14 +206,14 @@ cd services/chatterbox && uv run chatterbox --backend mock serve --port 8101
 CHATTERBOX_URL=http://127.0.0.1:8101 uv run python -m gateway  # in gateway/
 ```
 
-`<ID>_URL` works for every service: `QWEN_CHAT_URL`, `CHARACTER_URL`, `QWEN_TTS_URL`, `QWEN_IMAGE_URL`, `FRAMEPACK_URL`, `WAN_URL`, `ANIMATION_URL`, `STABLE_DIFFUSION_URL`.
+`<ID>_URL` works for every service: `QWEN_CHAT_URL`, `CHARACTER_URL`, `QWEN_TTS_URL`, `STABLE_AUDIO_URL`, `ACE_STEP_URL`, `QWEN_IMAGE_URL`, `FRAMEPACK_URL`, `WAN_URL`, `ANIMATION_URL`, `STABLE_DIFFUSION_URL`.
 
 Tests, none of which need a GPU:
 
 ```bash
 npm test && npm run typecheck
 cd gateway && uv run pytest                      # also checks docker-compose.yml, .env.example and the Dockerfiles
-cd services/chatterbox && uv run pytest          # the same for qwen-tts, qwen-chat, character, animation and face; the others: see their README
+cd services/chatterbox && uv run pytest          # the same for qwen-tts, stable-audio-3, ace-step, qwen-chat, character, animation and face; the others: see their README
 ```
 
 **When a service's API changes**, save its new description over `openapi.json`: that copy documents the service in `/docs` while it isn't running. New endpoints that don't use the GPU belong in `light` in `service.json`; every other `POST` waits for its turn and unloads the other tools.

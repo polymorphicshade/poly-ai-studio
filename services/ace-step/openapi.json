@@ -1,0 +1,1708 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "ACE-Step 1.5",
+    "description": "Songs and instrumental music with ACE-Step 1.5: from a description and lyrics, covers, new parts, longer versions, and single tracks.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Health",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/info": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Info",
+        "description": "The models and what each can do, languages, tracks, keys, limits and the generation options.",
+        "operationId": "info_api_info_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/unload": {
+      "post": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Unload",
+        "description": "Free every loaded model and its VRAM, so another app can use the GPU. Models load again when next used.",
+        "operationId": "unload_api_unload_post",
+        "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Wait for running requests to finish instead of answering 409.",
+              "default": false,
+              "title": "Wait"
+            },
+            "description": "Wait for running requests to finish instead of answering 409."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "409": {
+            "description": "A request is using the models (and wait is false)."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/write": {
+      "post": {
+        "tags": [
+          "words"
+        ],
+        "summary": "Write",
+        "description": "Write a song from a short idea: description, lyrics, tempo, key and length, ready for /api/music/generate.",
+        "operationId": "write_api_write_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WriteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/improve": {
+      "post": {
+        "tags": [
+          "words"
+        ],
+        "summary": "Improve",
+        "description": "Get a richer description, structured lyrics and the missing details. The tempo, key and so on that you give stay.",
+        "operationId": "improve_api_improve_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImproveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SongAnswer"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/music/generate": {
+      "post": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Generate",
+        "description": "A song from a description (caption), lyrics or both. Without lyrics, it is instrumental.",
+        "operationId": "generate_api_music_generate_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_generate_api_music_generate_post"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The music. Its details are in the X-TTS-Metadata header.",
+            "content": {
+              "audio/wav": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/music/cover": {
+      "post": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Cover",
+        "description": "The same song in another style, which the caption describes, and with other lyrics if you give some.",
+        "operationId": "cover_api_music_cover_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_cover_api_music_cover_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The music. Its details are in the X-TTS-Metadata header.",
+            "content": {
+              "audio/wav": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/music/repaint": {
+      "post": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Repaint",
+        "description": "Make one part of a song new, for example to change a line or fix a mistake. The rest stays.",
+        "operationId": "repaint_api_music_repaint_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_repaint_api_music_repaint_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The music. Its details are in the X-TTS-Metadata header.",
+            "content": {
+              "audio/wav": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/music/extend": {
+      "post": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Extend",
+        "description": "Let a song go on for longer.",
+        "operationId": "extend_api_music_extend_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_extend_api_music_extend_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The music. Its details are in the X-TTS-Metadata header.",
+            "content": {
+              "audio/wav": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/music/extract": {
+      "post": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Extract",
+        "description": "Take one track, such as the vocals, out of a finished song. Needs a base model.",
+        "operationId": "extract_api_music_extract_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_extract_api_music_extract_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The music. Its details are in the X-TTS-Metadata header.",
+            "content": {
+              "audio/wav": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/music/add": {
+      "post": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Add",
+        "description": "Make a new track, such as drums, that fits a recording. Needs a base model.",
+        "operationId": "add_api_music_add_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_add_api_music_add_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The music. Its details are in the X-TTS-Metadata header.",
+            "content": {
+              "audio/wav": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/music/complete": {
+      "post": {
+        "tags": [
+          "music"
+        ],
+        "summary": "Complete",
+        "description": "Make the arrangement around a single track, such as a voice. Needs a base model.",
+        "operationId": "complete_api_music_complete_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_complete_api_music_complete_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The music. Its details are in the X-TTS-Metadata header.",
+            "content": {
+              "audio/wav": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Body_add_api_music_add_post": {
+        "properties": {
+          "audio": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Audio",
+            "description": "The recording (WAV, FLAC, OGG, MP3, M4A or a video with sound), up to 10 minutes."
+          },
+          "track": {
+            "type": "string",
+            "title": "Track",
+            "description": "One of vocals, backing_vocals, drums, percussion, bass, guitar, keyboard, synth, strings, brass, woodwinds, fx."
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 512,
+            "title": "Caption",
+            "description": "What the music sounds like: style, instruments, mood, voice (up to 512 characters).",
+            "default": ""
+          },
+          "lyrics": {
+            "type": "string",
+            "maxLength": 4096,
+            "title": "Lyrics",
+            "description": "The lyrics, with a tag such as [Verse], [Chorus] or [Guitar Solo] above each part (up to 4096 characters). [Instrumental] for none.",
+            "default": ""
+          },
+          "instrumental": {
+            "type": "boolean",
+            "title": "Instrumental",
+            "description": "No vocals. The same as lyrics that only say [Instrumental].",
+            "default": false
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 10,
+            "title": "Language",
+            "description": "The language of the lyrics, as a code such as en (GET /api/info lists them). Default: detected.",
+            "default": ""
+          },
+          "bpm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 300.0,
+                "minimum": 30.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bpm",
+            "description": "The tempo in beats per minute."
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Key",
+            "description": "The key, e.g. 'C major' or 'F# minor'.",
+            "default": ""
+          },
+          "time_signature": {
+            "type": "string",
+            "maxLength": 3,
+            "title": "Time Signature",
+            "description": "2, 3, 4 or 6, for 2/4, 3/4, 4/4 or 6/8.",
+            "default": ""
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "turbo, xl-turbo, sft, xl-sft, base, xl-base. Default: what ACE_STEP_MODEL says, or base for tasks only that one can do."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "How often the music is refined. The Turbo models are made for 8 and can't do more; the others need 32 to 100."
+          },
+          "guidance": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 15.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guidance",
+            "description": "How strictly to follow the description and the lyrics. Too high sounds harsh. The Turbo models don't have it."
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift",
+            "description": "Higher spends more of the steps on the structure of the song, lower more on its details."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4294967295.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "The same seed with the same settings gives nearly the same music. Leave it empty for something new every time."
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio",
+          "track"
+        ],
+        "title": "Body_add_api_music_add_post"
+      },
+      "Body_complete_api_music_complete_post": {
+        "properties": {
+          "audio": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Audio",
+            "description": "The recording (WAV, FLAC, OGG, MP3, M4A or a video with sound), up to 10 minutes."
+          },
+          "tracks": {
+            "type": "string",
+            "title": "Tracks",
+            "description": "What to add, separated by commas: vocals, backing_vocals, drums, percussion, bass, guitar, keyboard, synth, strings, brass, woodwinds, fx."
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 512,
+            "title": "Caption",
+            "description": "What the music sounds like: style, instruments, mood, voice (up to 512 characters).",
+            "default": ""
+          },
+          "lyrics": {
+            "type": "string",
+            "maxLength": 4096,
+            "title": "Lyrics",
+            "description": "The lyrics, with a tag such as [Verse], [Chorus] or [Guitar Solo] above each part (up to 4096 characters). [Instrumental] for none.",
+            "default": ""
+          },
+          "instrumental": {
+            "type": "boolean",
+            "title": "Instrumental",
+            "description": "No vocals. The same as lyrics that only say [Instrumental].",
+            "default": false
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 10,
+            "title": "Language",
+            "description": "The language of the lyrics, as a code such as en (GET /api/info lists them). Default: detected.",
+            "default": ""
+          },
+          "bpm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 300.0,
+                "minimum": 30.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bpm",
+            "description": "The tempo in beats per minute."
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Key",
+            "description": "The key, e.g. 'C major' or 'F# minor'.",
+            "default": ""
+          },
+          "time_signature": {
+            "type": "string",
+            "maxLength": 3,
+            "title": "Time Signature",
+            "description": "2, 3, 4 or 6, for 2/4, 3/4, 4/4 or 6/8.",
+            "default": ""
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "turbo, xl-turbo, sft, xl-sft, base, xl-base. Default: what ACE_STEP_MODEL says, or base for tasks only that one can do."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "How often the music is refined. The Turbo models are made for 8 and can't do more; the others need 32 to 100."
+          },
+          "guidance": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 15.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guidance",
+            "description": "How strictly to follow the description and the lyrics. Too high sounds harsh. The Turbo models don't have it."
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift",
+            "description": "Higher spends more of the steps on the structure of the song, lower more on its details."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4294967295.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "The same seed with the same settings gives nearly the same music. Leave it empty for something new every time."
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio",
+          "tracks"
+        ],
+        "title": "Body_complete_api_music_complete_post"
+      },
+      "Body_cover_api_music_cover_post": {
+        "properties": {
+          "audio": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Audio",
+            "description": "The recording (WAV, FLAC, OGG, MP3, M4A or a video with sound), up to 10 minutes."
+          },
+          "similarity": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Similarity",
+            "description": "How closely to follow the melody and structure. About 0.2 only takes over the style.",
+            "default": 1.0
+          },
+          "keep_sound": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Keep Sound",
+            "description": "How much of the original's sound itself to keep. 0 makes everything new.",
+            "default": 0.0
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference",
+            "description": "Music whose overall sound to imitate: timbre, mix and mood, not the melody."
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 512,
+            "title": "Caption",
+            "description": "What the music sounds like: style, instruments, mood, voice (up to 512 characters).",
+            "default": ""
+          },
+          "lyrics": {
+            "type": "string",
+            "maxLength": 4096,
+            "title": "Lyrics",
+            "description": "The lyrics, with a tag such as [Verse], [Chorus] or [Guitar Solo] above each part (up to 4096 characters). [Instrumental] for none.",
+            "default": ""
+          },
+          "instrumental": {
+            "type": "boolean",
+            "title": "Instrumental",
+            "description": "No vocals. The same as lyrics that only say [Instrumental].",
+            "default": false
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 10,
+            "title": "Language",
+            "description": "The language of the lyrics, as a code such as en (GET /api/info lists them). Default: detected.",
+            "default": ""
+          },
+          "bpm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 300.0,
+                "minimum": 30.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bpm",
+            "description": "The tempo in beats per minute."
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Key",
+            "description": "The key, e.g. 'C major' or 'F# minor'.",
+            "default": ""
+          },
+          "time_signature": {
+            "type": "string",
+            "maxLength": 3,
+            "title": "Time Signature",
+            "description": "2, 3, 4 or 6, for 2/4, 3/4, 4/4 or 6/8.",
+            "default": ""
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "turbo, xl-turbo, sft, xl-sft, base, xl-base. Default: what ACE_STEP_MODEL says, or base for tasks only that one can do."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "How often the music is refined. The Turbo models are made for 8 and can't do more; the others need 32 to 100."
+          },
+          "guidance": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 15.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guidance",
+            "description": "How strictly to follow the description and the lyrics. Too high sounds harsh. The Turbo models don't have it."
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift",
+            "description": "Higher spends more of the steps on the structure of the song, lower more on its details."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4294967295.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "The same seed with the same settings gives nearly the same music. Leave it empty for something new every time."
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio"
+        ],
+        "title": "Body_cover_api_music_cover_post"
+      },
+      "Body_extend_api_music_extend_post": {
+        "properties": {
+          "audio": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Audio",
+            "description": "The recording (WAV, FLAC, OGG, MP3, M4A or a video with sound), up to 10 minutes."
+          },
+          "seconds": {
+            "type": "number",
+            "maximum": 600.0,
+            "minimum": 1.0,
+            "title": "Seconds",
+            "description": "How much to add. Together with the recording up to 600 s.",
+            "default": 30
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 512,
+            "title": "Caption",
+            "description": "What the music sounds like: style, instruments, mood, voice (up to 512 characters).",
+            "default": ""
+          },
+          "lyrics": {
+            "type": "string",
+            "maxLength": 4096,
+            "title": "Lyrics",
+            "description": "The lyrics, with a tag such as [Verse], [Chorus] or [Guitar Solo] above each part (up to 4096 characters). [Instrumental] for none.",
+            "default": ""
+          },
+          "instrumental": {
+            "type": "boolean",
+            "title": "Instrumental",
+            "description": "No vocals. The same as lyrics that only say [Instrumental].",
+            "default": false
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 10,
+            "title": "Language",
+            "description": "The language of the lyrics, as a code such as en (GET /api/info lists them). Default: detected.",
+            "default": ""
+          },
+          "bpm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 300.0,
+                "minimum": 30.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bpm",
+            "description": "The tempo in beats per minute."
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Key",
+            "description": "The key, e.g. 'C major' or 'F# minor'.",
+            "default": ""
+          },
+          "time_signature": {
+            "type": "string",
+            "maxLength": 3,
+            "title": "Time Signature",
+            "description": "2, 3, 4 or 6, for 2/4, 3/4, 4/4 or 6/8.",
+            "default": ""
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "turbo, xl-turbo, sft, xl-sft, base, xl-base. Default: what ACE_STEP_MODEL says, or base for tasks only that one can do."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "How often the music is refined. The Turbo models are made for 8 and can't do more; the others need 32 to 100."
+          },
+          "guidance": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 15.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guidance",
+            "description": "How strictly to follow the description and the lyrics. Too high sounds harsh. The Turbo models don't have it."
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift",
+            "description": "Higher spends more of the steps on the structure of the song, lower more on its details."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4294967295.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "The same seed with the same settings gives nearly the same music. Leave it empty for something new every time."
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio"
+        ],
+        "title": "Body_extend_api_music_extend_post"
+      },
+      "Body_extract_api_music_extract_post": {
+        "properties": {
+          "audio": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Audio",
+            "description": "The recording (WAV, FLAC, OGG, MP3, M4A or a video with sound), up to 10 minutes."
+          },
+          "track": {
+            "type": "string",
+            "title": "Track",
+            "description": "One of vocals, backing_vocals, drums, percussion, bass, guitar, keyboard, synth, strings, brass, woodwinds, fx."
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "turbo, xl-turbo, sft, xl-sft, base, xl-base. Default: what ACE_STEP_MODEL says, or base for tasks only that one can do."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "How often the music is refined. The Turbo models are made for 8 and can't do more; the others need 32 to 100."
+          },
+          "guidance": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 15.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guidance",
+            "description": "How strictly to follow the description and the lyrics. Too high sounds harsh. The Turbo models don't have it."
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift",
+            "description": "Higher spends more of the steps on the structure of the song, lower more on its details."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4294967295.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "The same seed with the same settings gives nearly the same music. Leave it empty for something new every time."
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio",
+          "track"
+        ],
+        "title": "Body_extract_api_music_extract_post"
+      },
+      "Body_generate_api_music_generate_post": {
+        "properties": {
+          "duration": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 600.0,
+                "minimum": 10.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration",
+            "description": "Length in seconds. Default: what suits the song."
+          },
+          "plan": {
+            "type": "boolean",
+            "title": "Plan",
+            "description": "Let the language model plan the song first: tempo, key, length and structure. Off is faster.",
+            "default": true
+          },
+          "reference": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "binary",
+                "contentMediaType": "application/octet-stream"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reference",
+            "description": "Music whose overall sound to imitate: timbre, mix and mood, not the melody."
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 512,
+            "title": "Caption",
+            "description": "What the music sounds like: style, instruments, mood, voice (up to 512 characters).",
+            "default": ""
+          },
+          "lyrics": {
+            "type": "string",
+            "maxLength": 4096,
+            "title": "Lyrics",
+            "description": "The lyrics, with a tag such as [Verse], [Chorus] or [Guitar Solo] above each part (up to 4096 characters). [Instrumental] for none.",
+            "default": ""
+          },
+          "instrumental": {
+            "type": "boolean",
+            "title": "Instrumental",
+            "description": "No vocals. The same as lyrics that only say [Instrumental].",
+            "default": false
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 10,
+            "title": "Language",
+            "description": "The language of the lyrics, as a code such as en (GET /api/info lists them). Default: detected.",
+            "default": ""
+          },
+          "bpm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 300.0,
+                "minimum": 30.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bpm",
+            "description": "The tempo in beats per minute."
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Key",
+            "description": "The key, e.g. 'C major' or 'F# minor'.",
+            "default": ""
+          },
+          "time_signature": {
+            "type": "string",
+            "maxLength": 3,
+            "title": "Time Signature",
+            "description": "2, 3, 4 or 6, for 2/4, 3/4, 4/4 or 6/8.",
+            "default": ""
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "turbo, xl-turbo, sft, xl-sft, base, xl-base. Default: what ACE_STEP_MODEL says, or base for tasks only that one can do."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "How often the music is refined. The Turbo models are made for 8 and can't do more; the others need 32 to 100."
+          },
+          "guidance": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 15.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guidance",
+            "description": "How strictly to follow the description and the lyrics. Too high sounds harsh. The Turbo models don't have it."
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift",
+            "description": "Higher spends more of the steps on the structure of the song, lower more on its details."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4294967295.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "The same seed with the same settings gives nearly the same music. Leave it empty for something new every time."
+          }
+        },
+        "type": "object",
+        "title": "Body_generate_api_music_generate_post"
+      },
+      "Body_repaint_api_music_repaint_post": {
+        "properties": {
+          "audio": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Audio",
+            "description": "The recording (WAV, FLAC, OGG, MP3, M4A or a video with sound), up to 10 minutes."
+          },
+          "start": {
+            "type": "number",
+            "minimum": 0.0,
+            "title": "Start",
+            "description": "Where the part to make new begins, in seconds.",
+            "default": 0
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "Where it ends. Default: the end of the recording."
+          },
+          "freedom": {
+            "type": "number",
+            "maximum": 1.0,
+            "minimum": 0.0,
+            "title": "Freedom",
+            "description": "How far the new part may move away from what is around it.",
+            "default": 0.5
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 512,
+            "title": "Caption",
+            "description": "What the music sounds like: style, instruments, mood, voice (up to 512 characters).",
+            "default": ""
+          },
+          "lyrics": {
+            "type": "string",
+            "maxLength": 4096,
+            "title": "Lyrics",
+            "description": "The lyrics, with a tag such as [Verse], [Chorus] or [Guitar Solo] above each part (up to 4096 characters). [Instrumental] for none.",
+            "default": ""
+          },
+          "instrumental": {
+            "type": "boolean",
+            "title": "Instrumental",
+            "description": "No vocals. The same as lyrics that only say [Instrumental].",
+            "default": false
+          },
+          "language": {
+            "type": "string",
+            "maxLength": 10,
+            "title": "Language",
+            "description": "The language of the lyrics, as a code such as en (GET /api/info lists them). Default: detected.",
+            "default": ""
+          },
+          "bpm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 300.0,
+                "minimum": 30.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bpm",
+            "description": "The tempo in beats per minute."
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 20,
+            "title": "Key",
+            "description": "The key, e.g. 'C major' or 'F# minor'.",
+            "default": ""
+          },
+          "time_signature": {
+            "type": "string",
+            "maxLength": 3,
+            "title": "Time Signature",
+            "description": "2, 3, 4 or 6, for 2/4, 3/4, 4/4 or 6/8.",
+            "default": ""
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "turbo, xl-turbo, sft, xl-sft, base, xl-base. Default: what ACE_STEP_MODEL says, or base for tasks only that one can do."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 100.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "How often the music is refined. The Turbo models are made for 8 and can't do more; the others need 32 to 100."
+          },
+          "guidance": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 15.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Guidance",
+            "description": "How strictly to follow the description and the lyrics. Too high sounds harsh. The Turbo models don't have it."
+          },
+          "shift": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 5.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Shift",
+            "description": "Higher spends more of the steps on the structure of the song, lower more on its details."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4294967295.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "The same seed with the same settings gives nearly the same music. Leave it empty for something new every time."
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio"
+        ],
+        "title": "Body_repaint_api_music_repaint_post"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ImproveRequest": {
+        "properties": {
+          "caption": {
+            "type": "string",
+            "maxLength": 512,
+            "title": "Caption",
+            "description": "What the music sounds like: style, instruments, mood, voice (up to 512 characters).",
+            "default": ""
+          },
+          "lyrics": {
+            "type": "string",
+            "maxLength": 4096,
+            "title": "Lyrics",
+            "description": "The lyrics, with a tag such as [Verse], [Chorus] or [Guitar Solo] above each part (up to 4096 characters). [Instrumental] for none.",
+            "default": ""
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "The language of the lyrics, as a code such as en (GET /api/info lists them). Default: detected."
+          },
+          "bpm": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 300.0,
+                "minimum": 30.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bpm",
+            "description": "The tempo in beats per minute."
+          },
+          "key": {
+            "type": "string",
+            "title": "Key",
+            "description": "The key, e.g. 'C major' or 'F# minor'.",
+            "default": ""
+          },
+          "time_signature": {
+            "type": "string",
+            "title": "Time Signature",
+            "description": "2, 3, 4 or 6, for 2/4, 3/4, 4/4 or 6/8.",
+            "default": ""
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "type": "number",
+                "maximum": 600.0,
+                "minimum": 10.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration",
+            "description": "The length in seconds."
+          }
+        },
+        "type": "object",
+        "title": "ImproveRequest"
+      },
+      "SongAnswer": {
+        "properties": {
+          "caption": {
+            "type": "string",
+            "title": "Caption"
+          },
+          "lyrics": {
+            "type": "string",
+            "title": "Lyrics"
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language"
+          },
+          "bpm": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Bpm"
+          },
+          "key": {
+            "type": "string",
+            "title": "Key"
+          },
+          "time_signature": {
+            "type": "string",
+            "title": "Time Signature"
+          },
+          "duration": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Duration"
+          },
+          "instrumental": {
+            "type": "boolean",
+            "title": "Instrumental"
+          },
+          "elapsed": {
+            "type": "number",
+            "title": "Elapsed"
+          }
+        },
+        "type": "object",
+        "required": [
+          "caption",
+          "lyrics",
+          "language",
+          "bpm",
+          "key",
+          "time_signature",
+          "duration",
+          "instrumental",
+          "elapsed"
+        ],
+        "title": "SongAnswer"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      },
+      "WriteRequest": {
+        "properties": {
+          "idea": {
+            "type": "string",
+            "maxLength": 2000,
+            "minLength": 1,
+            "title": "Idea",
+            "description": "E.g. 'a soft love song for a quiet evening'."
+          },
+          "instrumental": {
+            "type": "boolean",
+            "title": "Instrumental",
+            "description": "No lyrics.",
+            "default": false
+          },
+          "language": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Language",
+            "description": "The language to write the lyrics in. Default: the planner's choice."
+          }
+        },
+        "type": "object",
+        "required": [
+          "idea"
+        ],
+        "title": "WriteRequest"
+      }
+    }
+  }
+}

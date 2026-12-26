@@ -1,0 +1,20 @@
+{
+  "id": "ace-step",
+  "name": "ACE Step",
+  "group": "Audio",
+  "order": 36,
+  "description": "Songs with vocals and instrumental music, covers, repainting, extending and single tracks",
+  "url": "http://ace-step:8000",
+  "status": {
+    "path": "/api/info",
+    "loaded": "backend.loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/ace-step": "/api"
+  },
+  "light": "/api/unload",
+  "saves": "/api/music/[^/]+"
+}

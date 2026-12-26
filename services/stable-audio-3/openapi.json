@@ -1,0 +1,609 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Stable Audio 3",
+    "description": "Sound effects and music with Stable Audio 3: from a description, from a recording, new parts in a recording, and recordings that go on.",
+    "version": "0.1.0"
+  },
+  "paths": {
+    "/api/health": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Health",
+        "operationId": "health_api_health_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/info": {
+      "get": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Info",
+        "description": "The models with their limits, whether they are downloaded, and the generation options.",
+        "operationId": "info_api_info_get",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/unload": {
+      "post": {
+        "tags": [
+          "meta"
+        ],
+        "summary": "Unload",
+        "description": "Free every loaded model and its VRAM, so another app can use the GPU. Models load again when next used.",
+        "operationId": "unload_api_unload_post",
+        "parameters": [
+          {
+            "name": "wait",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "boolean",
+              "description": "Wait for running requests to finish instead of answering 409.",
+              "default": false,
+              "title": "Wait"
+            },
+            "description": "Wait for running requests to finish instead of answering 409."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            }
+          },
+          "409": {
+            "description": "A request is using the models (and wait is false)."
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audio/generate": {
+      "post": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "Generate",
+        "description": "A sound effect or music from a description.",
+        "operationId": "generate_api_audio_generate_post",
+        "requestBody": {
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_generate_api_audio_generate_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sound. Its details are in the X-TTS-Metadata header.",
+            "content": {
+              "audio/wav": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audio/transform": {
+      "post": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "Transform",
+        "description": "Turn a recording into something else, such as beatboxing into drums. It keeps the timing; the length stays the same.",
+        "operationId": "transform_api_audio_transform_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_transform_api_audio_transform_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sound. Its details are in the X-TTS-Metadata header.",
+            "content": {
+              "audio/wav": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audio/inpaint": {
+      "post": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "Inpaint",
+        "description": "Make one or more parts of a recording new, so that they fit in. The rest stays exactly as it is.",
+        "operationId": "inpaint_api_audio_inpaint_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_inpaint_api_audio_inpaint_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sound. Its details are in the X-TTS-Metadata header.",
+            "content": {
+              "audio/wav": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/audio/extend": {
+      "post": {
+        "tags": [
+          "audio"
+        ],
+        "summary": "Extend",
+        "description": "Let a recording go on for longer. The original stays exactly as it is.",
+        "operationId": "extend_api_audio_extend_post",
+        "requestBody": {
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/Body_extend_api_audio_extend_post"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "The sound. Its details are in the X-TTS-Metadata header.",
+            "content": {
+              "audio/wav": {}
+            }
+          },
+          "422": {
+            "description": "Validation Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Body_extend_api_audio_extend_post": {
+        "properties": {
+          "audio": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Audio",
+            "description": "The recording (WAV, FLAC, OGG, MP3, M4A or a video with sound)."
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Prompt",
+            "description": "What it should sound like, in English. Start with 'TrackType: SFX' for effects or 'TrackType: Music, VocalType: Instrumental' for music to be more specific.",
+            "default": ""
+          },
+          "seconds": {
+            "type": "number",
+            "minimum": 1.0,
+            "title": "Seconds",
+            "description": "How much to add. With the recording, no more than the model can do (120 or 380 s).",
+            "default": 10
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "small-sfx, small-music, medium. Default: what STABLE_AUDIO_MODEL says."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 50.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "How often the sound is refined. The models are made for 8. More takes longer and rarely sounds better."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4294967295.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "The same seed with the same settings gives the same sound. Leave it empty for a new one every time."
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio"
+        ],
+        "title": "Body_extend_api_audio_extend_post"
+      },
+      "Body_generate_api_audio_generate_post": {
+        "properties": {
+          "prompt": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Prompt",
+            "description": "What it should sound like, in English. Start with 'TrackType: SFX' for effects or 'TrackType: Music, VocalType: Instrumental' for music to be more specific."
+          },
+          "duration": {
+            "type": "number",
+            "minimum": 1.0,
+            "title": "Duration",
+            "description": "Length in seconds. The small models can do 120, medium 380.",
+            "default": 5
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "small-sfx, small-music, medium. Default: what STABLE_AUDIO_MODEL says."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 50.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "How often the sound is refined. The models are made for 8. More takes longer and rarely sounds better."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4294967295.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "The same seed with the same settings gives the same sound. Leave it empty for a new one every time."
+          }
+        },
+        "type": "object",
+        "required": [
+          "prompt"
+        ],
+        "title": "Body_generate_api_audio_generate_post"
+      },
+      "Body_inpaint_api_audio_inpaint_post": {
+        "properties": {
+          "audio": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Audio",
+            "description": "The recording (WAV, FLAC, OGG, MP3, M4A or a video with sound)."
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Prompt",
+            "description": "What it should sound like, in English. Start with 'TrackType: SFX' for effects or 'TrackType: Music, VocalType: Instrumental' for music to be more specific.",
+            "default": ""
+          },
+          "start": {
+            "anyOf": [
+              {
+                "type": "number",
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Start",
+            "description": "Where the part to make new begins, in seconds."
+          },
+          "end": {
+            "anyOf": [
+              {
+                "type": "number",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "End",
+            "description": "Where it ends."
+          },
+          "regions": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Regions",
+            "description": "Or several parts, as JSON: [{\"start\": 1, \"end\": 2.5}, {\"start\": 6, \"end\": 7}]"
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "small-sfx, small-music, medium. Default: what STABLE_AUDIO_MODEL says."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 50.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "How often the sound is refined. The models are made for 8. More takes longer and rarely sounds better."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4294967295.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "The same seed with the same settings gives the same sound. Leave it empty for a new one every time."
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio"
+        ],
+        "title": "Body_inpaint_api_audio_inpaint_post"
+      },
+      "Body_transform_api_audio_transform_post": {
+        "properties": {
+          "audio": {
+            "type": "string",
+            "format": "binary",
+            "contentMediaType": "application/octet-stream",
+            "title": "Audio",
+            "description": "The recording (WAV, FLAC, OGG, MP3, M4A or a video with sound)."
+          },
+          "prompt": {
+            "type": "string",
+            "maxLength": 2000,
+            "title": "Prompt",
+            "description": "What it should sound like, in English. Start with 'TrackType: SFX' for effects or 'TrackType: Music, VocalType: Instrumental' for music to be more specific.",
+            "default": ""
+          },
+          "strength": {
+            "type": "number",
+            "maximum": 1.0,
+            "exclusiveMinimum": 0.0,
+            "title": "Strength",
+            "description": "How far to move away from the recording. About 0.4 to 0.5 changes the timbre, 0.6 the style, and 0.9 keeps only the rough shape.",
+            "default": 0.6
+          },
+          "model": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Model",
+            "description": "small-sfx, small-music, medium. Default: what STABLE_AUDIO_MODEL says."
+          },
+          "steps": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 50.0,
+                "minimum": 1.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Steps",
+            "description": "How often the sound is refined. The models are made for 8. More takes longer and rarely sounds better."
+          },
+          "seed": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "maximum": 4294967295.0,
+                "minimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Seed",
+            "description": "The same seed with the same settings gives the same sound. Leave it empty for a new one every time."
+          }
+        },
+        "type": "object",
+        "required": [
+          "audio"
+        ],
+        "title": "Body_transform_api_audio_transform_post"
+      },
+      "HTTPValidationError": {
+        "properties": {
+          "detail": {
+            "items": {
+              "$ref": "#/components/schemas/ValidationError"
+            },
+            "type": "array",
+            "title": "Detail"
+          }
+        },
+        "type": "object",
+        "title": "HTTPValidationError"
+      },
+      "ValidationError": {
+        "properties": {
+          "loc": {
+            "items": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "integer"
+                }
+              ]
+            },
+            "type": "array",
+            "title": "Location"
+          },
+          "msg": {
+            "type": "string",
+            "title": "Message"
+          },
+          "type": {
+            "type": "string",
+            "title": "Error Type"
+          },
+          "input": {
+            "title": "Input"
+          },
+          "ctx": {
+            "type": "object",
+            "title": "Context"
+          }
+        },
+        "type": "object",
+        "required": [
+          "loc",
+          "msg",
+          "type"
+        ],
+        "title": "ValidationError"
+      }
+    }
+  }
+}

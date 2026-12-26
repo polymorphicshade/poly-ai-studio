@@ -55,7 +55,8 @@ def test_gpu_requests_free_the_others_first(world, client):
     assert r.headers["x-tts-metadata"].startswith("%7B")
     assert r.headers["x-gpu-freed"] == "Qwen Image" and "x-gpu-warning" not in r.headers
     assert world.log[-1] == "run chatterbox" and "unload chatterbox" not in world.log
-    assert sorted(world.log[:-1]) == ["unload qwen-chat", "unload qwen-image", "unload qwen-tts", "unload stable-diffusion", "unload wan"]
+    assert sorted(world.log[:-1]) == [
+        "unload ace-step", "unload qwen-chat", "unload qwen-image", "unload qwen-tts", "unload stable-audio", "unload stable-diffusion", "unload wan"]
     assert world.fakes["chatterbox"].loaded == ["turbo"] and world.fakes["qwen-image"].loaded == []
 
 
@@ -139,7 +140,7 @@ def test_the_embedded_ui_sees_the_address_it_is_seen_at(world):
         got = c.get("/file=a%20b.png", headers={"Cookie": "ai_studio_session=x; theme=dark"}).json()
         assert got["path"] == "/file=a%20b.png" and got["headers"]["cookie"] == "theme=dark"
         assert got["headers"]["host"] == "studio:7860" and got["headers"]["x-forwarded-proto"] == "http"
-        assert c.post("/sdapi/v1/txt2img", json={}).status_code == 200 and world.log[-1] == "run stable-diffusion" and len(world.log) == 7
+        assert c.post("/sdapi/v1/txt2img", json={}).status_code == 200 and world.log[-1] == "run stable-diffusion" and len(world.log) == 9
 
 
 def test_the_password(make_world):

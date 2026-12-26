@@ -120,6 +120,33 @@ services:
       - ${MODELS_DIR:-./data/models}/qwen-tts:/data/cache
       - ${CONFIG_DIR:-./data/config}/qwen-tts:/data/library
 
+  stable-audio:
+    <<: *service
+    build: ./services/stable-audio-3
+    image: ai-studio-stable-audio
+    environment:
+      STABLE_AUDIO_MODEL: ${STABLE_AUDIO_MODEL:-small-sfx}
+      STABLE_AUDIO_MAX_LOADED_MODELS: ${STABLE_AUDIO_MAX_LOADED_MODELS:-3}
+      STABLE_AUDIO_SERVE_ARGS: ${STABLE_AUDIO_SERVE_ARGS:-}
+      HF_TOKEN: ${HF_TOKEN:-}   # needed for the downloads: see .env.example
+      HF_HUB_OFFLINE: ${OFFLINE:-0}
+    volumes:
+      - ${MODELS_DIR:-./data/models}/stable-audio:/data/cache
+
+  ace-step:
+    <<: *service
+    build: ./services/ace-step
+    image: ai-studio-ace-step
+    environment:
+      ACE_STEP_MODEL: ${ACE_STEP_MODEL:-turbo}
+      ACE_STEP_PLANNER: ${ACE_STEP_PLANNER:-1.7b}
+      ACE_STEP_OFFLOAD: ${ACE_STEP_OFFLOAD:-0}
+      ACE_STEP_SERVE_ARGS: ${ACE_STEP_SERVE_ARGS:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_HUB_OFFLINE: ${OFFLINE:-0}
+    volumes:
+      - ${MODELS_DIR:-./data/models}/ace-step:/data/cache
+
   # ----------------------------------------------------------------------------------------------------------- image
   qwen-image:
     <<: *service
@@ -228,9 +255,10 @@ services:
       - -ec
       - |
         for dir in \
-            models/qwen-chat models/chatterbox models/qwen-tts models/qwen-image models/stable-diffusion models/framepack models/wan \
-            outputs/character outputs/chatterbox outputs/qwen-tts outputs/qwen-image outputs/stable-diffusion outputs/framepack \
-            outputs/wan outputs/animation outputs/face \
+            models/qwen-chat models/chatterbox models/qwen-tts models/stable-audio models/ace-step \
+            models/qwen-image models/stable-diffusion models/framepack models/wan \
+            outputs/character outputs/chatterbox outputs/qwen-tts outputs/stable-audio outputs/ace-step \
+            outputs/qwen-image outputs/stable-diffusion outputs/framepack outputs/wan outputs/animation outputs/face \
             config/gateway/tls config/qwen-chat config/character config/chatterbox/library config/chatterbox/prompts config/qwen-tts \
             config/stable-diffusion/models config/stable-diffusion/outputs config/stable-diffusion \
             config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack \
