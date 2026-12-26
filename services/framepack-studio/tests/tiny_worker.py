@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.stdout.reconfigure(encoding="utf-8")
 sys.modules |= dict.fromkeys(("sageattention", "flash_attn", "xformers", "xformers.ops"))  # they need a GPU
 
+import av  # noqa: E402
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
@@ -47,14 +48,13 @@ clip_vision.hf_clip_vision_encode = lambda image, extractor, encoder: types.Simp
 
 from modules.pipelines import worker as pipeline  # noqa: E402
 
-settings = {"save_metadata": False, "output_dir": str(folder), "mp4_crf": 16, "clean_up_videos": False}
+settings = {"save_metadata": False, "output_dir": str(folder), "mp4_crf": 16, "clean_up_videos": True}
 stream, job_queue, high_vram, args = AsyncStream(), types.SimpleNamespace(get_job=lambda _: None), True, types.SimpleNamespace(offline=True)
 text_encoder = text_encoder_2 = vae = image_encoder = torch.nn.Identity()
 tokenizer = tokenizer_2 = feature_extractor = None
 prompt_embedding_cache, current_generator = {}, None
 
 pipeline.get_cached_or_encode_prompt = lambda *_: (torch.ones(1, 8, 10), torch.ones(1, 8, dtype=torch.bool), torch.ones(1, 6))
-pipeline.save_bcthw_as_mp4 = lambda pixels, name, **_: Path(name).write_bytes(b"mp4")
 pipeline.unload_enhancing_model = pipeline.unload_captioning_model = lambda: None
 
 
@@ -100,5 +100,10 @@ for run in json.loads(sys.argv[2]):
                  "clean": list(g["clean_latents"].shape[2:]), "at": g["clean_latent_indices"][0].tolist(),
                  "new": g["latent_indices"][0].tolist(), "last_clean": round(float(g["clean_latents"][0, 0, -1].mean()), 2)}
                 for g in last[1::2]]
-    print("RUN " + json.dumps({"sections": sections, "error": [e[1] for e in events if e[0] == "error"],
+    videos = [Path(e[1]) for e in events if e[0] == "file"]
+    with av.open(str(videos[-1])) as made:
+        frames = sum(1 for _ in made.decode(video=0))
+    left = sorted(p.name for p in folder.iterdir() if p.is_file())
+    videos[-1].unlink()
+    print("RUN " + json.dumps({"frames": frames, "left": left, "name": videos[-1].name, "sections": sections, "error": [e[1] for e in events if e[0] == "error"],
                                "files": sum(e[0] == "file" for e in events)}))

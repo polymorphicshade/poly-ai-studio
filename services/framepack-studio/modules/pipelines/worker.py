@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 from PIL import Image
 from PIL.PngImagePlugin import PngInfo
 from diffusers_helper.models.mag_cache import MagCache
-from diffusers_helper.utils import save_bcthw_as_mp4, generate_timestamp, resize_and_center_crop
+from diffusers_helper.utils import save_frames_as_mp4, generate_timestamp, resize_and_center_crop
 from diffusers_helper.memory import cpu, gpu, move_model_to_device_with_memory_preservation, offload_model_from_device_for_memory_preservation, fake_diffusers_current_device, unload_complete_models, load_model_as_complete
 from diffusers_helper.thread_utils import AsyncStream
 from diffusers_helper.gradio.progress_bar import make_progress_bar_html
@@ -18,13 +18,14 @@ from diffusers_helper.hunyuan import vae_decode
 from modules.video_queue import JobStatus
 from modules.prompt_handler import PromptBlend, parse_timestamped_prompt
 from modules.generators import create_model_generator
-from modules.pipelines.video_tools import combine_videos_sequentially_from_tensors
+from modules.pipelines.video_tools import combine_with_source_video
+from modules.pixel_history import PixelHistory
 from modules import face as faces
 from modules import DUMMY_LORA_NAME # Import the constant
 from modules.llm_captioner import unload_captioning_model
 from modules.llm_enhancer import unload_enhancing_model
 from modules.sequence import run_sequence
-from modules.memory_management import release_generator, release_memory, same_checkpoint
+from modules.memory_management import release_generator, release_memory, same_checkpoint, trim_c_heap
 from . import create_pipeline
 
 import __main__ as studio_module # Get a reference to the __main__ module object
@@ -194,7 +195,7 @@ def worker(
     # used to get a copy of every update too, but nothing reads it, so the previews piled up in RAM.)
 
     mp4_writer = None
-    history_pixels = None
+    history = None  # the frames of the video, see modules/pixel_history.py
     try:
         # Create a settings dictionary for the pipeline
         pipeline_settings = {
@@ -615,8 +616,9 @@ def worker(
             elif model_type == "Original" or model_type == "Original with Endframe":
                 total_generated_latent_frames = 0
 
-        history_pixels = None
-        
+        # F1 adds sections at the end, the others at the start
+        history = PixelHistory(output_dir, backwards=model_type not in ("F1", "Video F1"))
+
         # Get latent paddings from the generator
         latent_paddings = studio_module.current_generator.get_latent_paddings(total_latent_sections)
 
@@ -750,6 +752,7 @@ def worker(
         # `i_section_loop` will be our loop counter for applying end_frame_latent
         mp4_writer = ThreadPoolExecutor(max_workers=1)
         pending_mp4_save = None
+        partial_videos = []  # those of this job that are complete
         for i_section_loop, latent_padding in enumerate(latent_paddings): # Existing loop structure
             is_last_section = latent_padding == 0
             latent_padding_size = latent_padding * latent_window_size
@@ -903,40 +906,50 @@ def worker(
             # Get real history latents using the generator
             real_history_latents = studio_module.current_generator.get_real_history_latents(history_latents, total_generated_latent_frames)
 
-            if history_pixels is None:
-                history_pixels = vae_decode(real_history_latents, vae).cpu()
+            overlapped_frames = latent_window_size * 4 - 3
+            if history.edge is None:
+                current_pixels = vae_decode(real_history_latents, vae).cpu()
             else:
                 section_latent_frames = (latent_window_size * 2 + 1) if model_type in ("Original", "Original with Endframe") and has_input_image and is_last_section else studio_module.current_generator.get_section_latent_frames(latent_window_size, is_last_section)
-                overlapped_frames = latent_window_size * 4 - 3
 
                 # Get current pixels using the generator
                 current_pixels = studio_module.current_generator.get_current_pixels(real_history_latents, section_latent_frames, vae)
                 
-                # Update history pixels using the generator
-                history_pixels = studio_module.current_generator.update_history_pixels(history_pixels, current_pixels, overlapped_frames)
-                
-                print(f"{model_type} model section {section_idx+1}/{total_latent_sections}, history_pixels shape: {history_pixels.shape}")
+                # Blend them with the frames next to them, using the generator
+                current_pixels = studio_module.current_generator.update_history_pixels(history.edge, current_pixels, overlapped_frames)
+            history.add(current_pixels, overlapped_frames)
+            del current_pixels
+            print(f"{model_type} model section {section_idx+1}/{total_latent_sections}, frames so far: {len(history)}")
 
             if not high_vram:
                 unload_complete_models()
 
             output_filename = os.path.join(output_dir, f'{job_id}_{total_generated_latent_frames}.mp4')
-            print(f'Decoded. Current latent shape {real_history_latents.shape}; pixel shape {history_pixels.shape}')
+            print(f'Decoded. Current latent shape {real_history_latents.shape}; frames {len(history)}')
 
-            # Encode intermediate previews in the background so the GPU can start the next
-            # section right away. history_pixels is replaced (not mutated) each section, so
-            # handing the current tensor to the writer thread is safe.
-            def _save_and_push(pixels, filename, crf):
-                save_bcthw_as_mp4(pixels, filename, fps=30, crf=crf)
+            # Encode intermediate previews in the background so the GPU can start the next section right away.
+            def _save_and_push(frames, filename, crf):
+                save_frames_as_mp4(frames, filename, fps=30, crf=crf)
                 stream_to_use.output_queue.push(('file', filename))
+                partial_videos.append(filename)
+                # Of a long video, all of them together would be many times its size. Someone may still watch the one before.
+                while settings.get("clean_up_videos") and len(partial_videos) > 2:
+                    try:
+                        os.remove(partial_videos[0])
+                    except OSError as e:
+                        print(f"Could not delete {partial_videos[0]}: {e}")
+                    partial_videos.pop(0)
 
-            if pending_mp4_save is not None:
+            if pending_mp4_save is not None and (is_last_section or pending_mp4_save.done()):
                 pending_mp4_save.result()
-            if is_last_section:
                 pending_mp4_save = None
-                _save_and_push(history_pixels, output_filename, settings.get("mp4_crf"))
-            else:
-                pending_mp4_save = mp4_writer.submit(_save_and_push, history_pixels, output_filename, settings.get("mp4_crf"))
+            if is_last_section:
+                _save_and_push(history.frames(), output_filename, settings.get("mp4_crf"))
+            elif pending_mp4_save is None:  # else the last one still takes a while: leave this one out rather than wait
+                pending_mp4_save = mp4_writer.submit(_save_and_push, history.frames(), output_filename, settings.get("mp4_crf"))
+
+            # Moving the models and decoding leave gaps in the heap, which add up over many sections
+            trim_c_heap()
 
             if is_last_section:
                 break
@@ -1112,46 +1125,20 @@ def worker(
                 print(f"Error combining videos: {e_combine_outer}")
                 traceback.print_exc()
     
-        # Combine input frames (resized and center cropped if needed) with final generated history_pixels tensor sequentially ---
-        # This creates ID_combined.mp4
-        # RT_BORG: Be sure to add this check if we decide to retain the processed input frames for "small" input videos 
-        # and job_params.get('input_frames_resized_np') is not None 
-        if (model_type == "Video" or model_type == "Video F1") and combine_with_source and history_pixels is not None:
-            print(f"Creating combined video ({job_id}_combined.mp4) with processed input frames and generated history_pixels tensor...")
+        # Put the source video in front of the generated frames. This creates ID_combined.mp4
+        if model_type in ("Video", "Video F1") and combine_with_source and history is not None and len(history) > 0:
+            print(f"Creating combined video ({job_id}_combined.mp4) with the source video and the generated frames...")
             try:
-                # input_frames_resized_np = job_params.get('input_frames_resized_np')
-
-                # RT_BORG: I cringe calliing methods on BaseModelGenerator that only exist on VideoBaseGenerator, until we refactor
-                input_frames_resized_np, fps, target_height, target_width = studio_module.current_generator.extract_video_frames(
-                    is_for_encode=False,
-                    video_path=job_params['input_image'],
-                    resolution=job_params['resolutionW'],
-                    no_resize=False,
-                    input_files_dir=job_params['input_files_dir']
-                )
-
-                # history_pixels is (B, C, T, H, W), float32, [-1,1], on CPU
-                if input_frames_resized_np is not None and history_pixels.numel() > 0 : # Check if history_pixels is not empty
-                    combined_sequential_output_filename = os.path.join(output_dir, f'{job_id}_combined.mp4')
-                    
-                    # fps variable should be from the video_encode call earlier.
-                    input_video_fps_for_combine = fps 
-                    current_crf = settings.get("mp4_crf", 16)
-
-                    # Call the new function from video_tools.py
-                    combined_sequential_result_path = combine_videos_sequentially_from_tensors(
-                        processed_input_frames_np=input_frames_resized_np,
-                        generated_frames_pt=history_pixels,
-                        output_path=combined_sequential_output_filename,
-                        target_fps=input_video_fps_for_combine,
-                        crf_value=current_crf
-                    )
-                    if combined_sequential_result_path:
-                        stream_to_use.output_queue.push(('file', combined_sequential_result_path))
+                combined_path = os.path.join(output_dir, f'{job_id}_combined.mp4')
+                combine_with_source_video(job_params['input_image'], history.frames(), height, width, combined_path, settings.get("mp4_crf", 16))
+                stream_to_use.output_queue.push(('file', combined_path))
             except Exception as e:
                 print(f"Error creating combined video ({job_id}_combined.mp4): {e}")
                 traceback.print_exc()
-    
+
+        if history is not None:
+            history.close()
+
     # Final verification of LoRA state
     if studio_module.current_generator and studio_module.current_generator.transformer:
         # Verify LoRA state

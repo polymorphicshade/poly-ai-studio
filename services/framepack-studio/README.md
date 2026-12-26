@@ -73,6 +73,8 @@ Generation jobs share one queue with those of the web UI. Post-processing jobs r
 
 The generation endpoints share these options: `seed` (omit or `-1` for random), `seconds`, `width`, `height`, `steps`, `cfg`, `distilled_cfg`, `cfg_rescale`, `latent_window_size`, `blend_sections`, `negative_prompt`, `cache` (`magcache`/`teacache`/`none`) with `magcache_threshold`, `magcache_max_skips`, `magcache_retention`, `teacache_steps` and `teacache_threshold`, `loras` (JSON `{"name": weight}`), `save_metadata`, `face` (a picture of a face the people in the video should have) with `face_strength` (0–1) and `face_hold` (also give it to the model as a finished frame: stronger, but more than the face can get into the video), and `preset`. A `preset` is one saved in the UI for that generation type; the fields you send override it. Prompts can use timestamps, as in the UI.
 
+**Long videos** need hardly more RAM than short ones: finished frames wait in a temporary file in the outputs folder until the video is done, about 37 MB for each second at 640x640. Upscaling and interpolating still read the whole video into RAM, unless `streaming` is on (**Use less memory** in the web UI).
+
 Every operation returns a job (`202`) that you poll; send `wait=true` to block until it finishes instead. `source_job` takes the video of a finished job, so results can be chained without downloading them: a job's ID (`<id>/1` for its second video), or the `id` of an item in `/api/outputs`. A job's `status` is `queued`, `running`, `done`, `error` or `cancelled`.
 
 ```bash

@@ -57,7 +57,7 @@ def release_generator(generator) -> None:
     release_memory()
 
 
-def _trim_c_heap() -> None:
+def trim_c_heap() -> None:
     """Give freed C heap memory back to the OS. glibc keeps it otherwise, and with the worker,
     MP4 writer and server threads each getting their own heap, the process grows job after job."""
     if not sys.platform.startswith("linux"):
@@ -98,4 +98,4 @@ def release_memory() -> None:
             torch.cuda.ipc_collect()
     except Exception:
         pass
-    _trim_c_heap()
+    trim_c_heap()

@@ -1,4 +1,5 @@
 import os
+import av
 import cv2
 import json
 import random
@@ -263,27 +264,36 @@ def soft_append_bcthw(history, current, overlap=0):
     return output.to(history)
 
 
-def save_bcthw_as_mp4(x, output_filename, fps=10, crf=0):
-    b, c, t, h, w = x.shape
+def bcthw_to_frames(x):
+    """Pixels from -1 to 1 as the frames of a video: uint8, (T, H, W, C) on the CPU, with a batch side by side.
+    Makes several copies on the way, so give it a few frames at a time."""
+    b = x.shape[0]
+    per_row = next((p for p in [6, 5, 4, 3, 2] if b % p == 0), b)
+    x = (torch.clamp(x.detach().cpu().float(), -1., 1.) * 127.5 + 127.5).to(torch.uint8)
+    return einops.rearrange(x, '(m n) c t h w -> t (m h) (n w) c', n=per_row).contiguous()
 
-    per_row = b
-    for p in [6, 5, 4, 3, 2]:
-        if b % p == 0:
-            per_row = p
-            break
 
+def save_frames_as_mp4(chunks, output_filename, fps=10, crf=0):
+    """Encode uint8 tensors (T, H, W, C) one after the other, so a long video never has to be in RAM as a whole
+    (torchvision's write_video, which makes the same files, needs that). Returns the number of frames."""
     os.makedirs(os.path.dirname(os.path.abspath(os.path.realpath(output_filename))), exist_ok=True)
-
-    # Convert to uint8 a few frames at a time. Converting the whole video at once made several
-    # full-length float32 copies, which ran long videos out of system RAM.
-    frames = torch.empty((t, (b // per_row) * h, per_row * w, c), dtype=torch.uint8)
-    for start in range(0, t, 16):
-        chunk = x[:, :, start:start + 16].detach().cpu()
-        chunk = (torch.clamp(chunk.float(), -1., 1.) * 127.5 + 127.5).to(torch.uint8)
-        frames[start:start + 16] = einops.rearrange(chunk, '(m n) c t h w -> t (m h) (n w) c', n=per_row)
-
-    torchvision.io.write_video(output_filename, frames, fps=fps, video_codec='libx264', options={'crf': str(int(crf))})
-    return frames
+    count = 0
+    with av.open(output_filename, mode='w') as container:
+        stream = container.add_stream('libx264', rate=int(round(fps)))
+        stream.pix_fmt = 'yuv420p'
+        stream.options = {'crf': str(int(crf))}
+        for frames in chunks:
+            for image in frames.numpy():
+                if count == 0:
+                    stream.height, stream.width = image.shape[:2]
+                for packet in stream.encode(av.VideoFrame.from_ndarray(image, format='rgb24')):
+                    container.mux(packet)
+                count += 1
+        if count == 0:
+            raise ValueError("The video has no frames")
+        for packet in stream.encode():
+            container.mux(packet)
+    return count
 
 
 def save_bcthw_as_png(x, output_filename):
