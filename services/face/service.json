@@ -1,0 +1,19 @@
+{
+  "id": "face",
+  "name": "Face",
+  "group": "Video",
+  "order": 90,
+  "description": "Give someone in a finished video the face of a picture",
+  "url": "http://face:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/face": "/api"
+  },
+  "gpu": "(?!)"
+}

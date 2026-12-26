@@ -14,6 +14,7 @@ A picture of a character and a video of a movement become a video of the charact
 - **Fit the motion to the character**: body proportions (each limb keeps its direction and gets the character's length), size and position only, or as in the video.
 - Use a part of a video, follow one of several people, smooth the poses, leave out fingers or facial expressions.
 - **Fast** makes a video in 6 steps with the LightX2V LoRA; **Quality** takes 20.
+- **Face**: with a picture of a face as well, the video's face is made a second time, close up and from that picture, so it stays the same in every frame. Both versions are kept to compare.
 - Your own LoRAs for Wan 2.1 or 2.2 with 14B, from `WAN_LORAS_DIR`.
 - Videos of any length, made in parts of 77 frames that continue each other. Download as MP4, WebM or GIF.
 
@@ -46,6 +47,8 @@ S=http://localhost:8080/api/wan
 
 curl $S/animate -F image=@knight.png -F video=@sword-swing.mp4
 curl $S/animate -F image=@knight.png -F video=@street.mp4 -F mode=replace -F start=2 -F seconds=5
+curl $S/animate -F image=@knight.png -F video=@sword-swing.mp4 -F face=@knight-face.png
+curl $S/face -F face=@me.png -F video=@street.mp4 -F person=left       # only the face of a finished video
 curl $S/jobs/<id>                                                   # until status is done
 curl -o knight.mp4 "$S/jobs/<id>/videos/0?download=true"
 curl -o knight.gif "$S/jobs/<id>/videos/0?format=gif&fps=15&width=400"
@@ -56,11 +59,13 @@ curl $S/animate -F image=@orc.png -F motion=<motion id>
 
 | Method | Path | Purpose |
 |---|---|---|
-| POST | `/api/animate` | `image`, and one of `video`, `motion` (of the library) and `source_job` (an earlier result); optional `prompt` and all options |
+| POST | `/api/animate` | `image`, and one of `video`, `motion` (of the library) and `source_job` (an earlier result); optional `prompt`, `face` (a picture; the face is then made again from it) and all options |
 | POST | `/api/motion` | The same without the model: the skeleton over the character. `image` is optional |
+| POST | `/api/face` | `face` (a picture) and a video as above: gives someone in the video that face. Everything else, the size, the frame rate and the sound stay as they are. `person`, or `person_x`, `person_y` and `person_at`, say whose; `face_area` is `face` or `head`; with `keep=false` the result isn't put in the outputs |
+| POST | `/api/face/check` · `/api/face/find` | The same `video` with what would be made again in red, in seconds · `image`: where the faces are, in the job's `info.faces` |
 | GET | `/api/options` | Every option with its default and limits |
 | GET / DELETE | `/api/jobs` · `/api/jobs/{id}` | All jobs · one, or cancel it. `?remove=true` takes a finished one out of the list |
-| GET | `/api/jobs/{id}/videos/0` · `/preview` · `/extras/pose` | The video (`format`, `fps`, `width`, `quality`, `download`) · how it looks so far · the skeleton it was made with |
+| GET | `/api/jobs/{id}/videos/0` · `/preview` · `/extras/pose` | The video (`format`, `fps`, `width`, `quality`, `download`) · how it looks so far · the skeleton it was made with; `/extras/before` is the video before its face was made again |
 | GET / POST | `/api/motions` | The library · add a clip: `name`, `video` or `source_job`, `start`, `seconds` |
 | PATCH / DELETE | `/api/motions/{id}` | Rename · delete. `/video` and `/thumbnail` show it |
 | GET | `/api/models` · `/api/loras` | Models with their state · your LoRAs |
@@ -80,4 +85,4 @@ python -m pytest                                      # needs PyTorch and diffus
 WAN_ENABLE_MOCK=1 wan serve --variant mock            # draws the skeleton instead of making a video
 ```
 
-Layout: `wan_animate/` contains `dwpose.py` (finds the poses), `retarget.py` (fits them to the character), `pose.py` (draws them the way the model knows), `sampler.py` (makes the video, part by part), `models.py`, `variants.py` and `loras.py` (loading), `engine.py` (all of it together), `jobs.py`, `motions.py` and `api.py`. The Animation service has the same `retarget.py`; a test there compares the two.
+Layout: `wan_animate/` contains `dwpose.py` (finds the poses), `retarget.py` (fits them to the character), `pose.py` (draws them the way the model knows), `sampler.py` (makes the video, part by part), `face.py` (cuts the face out of a video and puts the new one in), `models.py`, `variants.py` and `loras.py` (loading), `engine.py` (all of it together), `jobs.py`, `motions.py` and `api.py`. The Animation service has the same `retarget.py`; a test there compares the two.

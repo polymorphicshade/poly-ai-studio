@@ -448,6 +448,131 @@
     }
    }
   },
+  "/api/projects/{project_id}/face": {
+   "put": {
+    "tags": [
+     "character"
+    ],
+    "summary": "Set a picture of the character's face",
+    "description": "Every key picture gets this face; see the settings that begin with ``face_``. Best is a sharp picture of only the face.",
+    "operationId": "set_face_api_projects__project_id__face_put",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_set_face_api_projects__project_id__face_put"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "character"
+    ],
+    "summary": "The picture of the face",
+    "operationId": "face_api_projects__project_id__face_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "character"
+    ],
+    "summary": "Take the face from the picture of the character again",
+    "operationId": "delete_face_api_projects__project_id__face_delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/projects/{project_id}/motion": {
    "put": {
     "tags": [
@@ -1323,6 +1448,20 @@
     ],
     "title": "Body_set_avatar_api_projects__project_id__avatar_put"
    },
+   "Body_set_face_api_projects__project_id__face_put": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image"
+     }
+    },
+    "type": "object",
+    "required": [
+     "image"
+    ],
+    "title": "Body_set_face_api_projects__project_id__face_put"
+   },
    "Body_set_motion_api_projects__project_id__motion_put": {
     "properties": {
      "file": {
@@ -1449,6 +1588,9 @@
        "hands": true,
        "face": false,
        "loop": false,
+       "face_again": true,
+       "face_hair": false,
+       "face_video": false,
        "aspect": "avatar",
        "description": "",
        "background": "avatar",
@@ -1725,6 +1867,24 @@
       "type": "boolean",
       "title": "Loop",
       "description": "End where it starts, for movements that are repeated, such as a walk",
+      "default": false
+     },
+     "face_again": {
+      "type": "boolean",
+      "title": "Face Again",
+      "description": "With a face picture: give each key picture that face in a step of its own, after it is drawn. Otherwise the picture is only shown while it is drawn",
+      "default": true
+     },
+     "face_hair": {
+      "type": "boolean",
+      "title": "Face Hair",
+      "description": "With face_again: take the hair of the face picture too",
+      "default": false
+     },
+     "face_video": {
+      "type": "boolean",
+      "title": "Face Video",
+      "description": "With a face picture: show it to Framepack as well, for the frames between the key pictures",
       "default": false
      },
      "aspect": {

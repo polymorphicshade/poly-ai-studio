@@ -19,6 +19,7 @@ from modules.video_queue import JobStatus
 from modules.prompt_handler import PromptBlend, parse_timestamped_prompt
 from modules.generators import create_model_generator
 from modules.pipelines.video_tools import combine_videos_sequentially_from_tensors
+from modules import face as faces
 from modules import DUMMY_LORA_NAME # Import the constant
 from modules.llm_captioner import unload_captioning_model
 from modules.llm_enhancer import unload_enhancing_model
@@ -96,6 +97,9 @@ def worker(
     combine_with_source=None,  # Add combine_with_source parameter
     num_cleaned_frames=5,  # Add num_cleaned_frames parameter with default value
     save_metadata_checked=True,  # Add save_metadata_checked parameter
+    face_image=None,  # A face the people in the video should have (numpy array or None), see modules/face.py
+    face_strength=faces.STRENGTH,  # How much the model looks at it, 0 to 1
+    face_hold=False,  # Also give it to the model as a finished frame
     sequence_image_paths=None,  # Sequence: the keyframe images, in order
     sequence_prompts=None,  # Sequence: one prompt per segment (blank: prompt_text)
     sequence_seconds=None,  # Sequence: one length per segment
@@ -241,6 +245,9 @@ def worker(
             'end_frame_image_path': end_frame_image_path,
             'combine_with_source': combine_with_source,
             'num_cleaned_frames': num_cleaned_frames,
+            'face_image': face_image,
+            'face_strength': face_strength,
+            'face_hold': face_hold,
             'save_metadata_checked': save_metadata_checked # Ensure it's in job_params for internal use
         }
         
@@ -556,6 +563,22 @@ def worker(
                     end_clip_embedding = end_clip_embedding.to(studio_module.current_generator.transformer.dtype)
                     # Need that dtype conversion for end_clip_embedding? I don't think so, but it was in the original PR.
         
+        # A face for the people in the video, for the same two models that read the start image
+        face_latent = None
+        if face_image is not None:
+            stream_to_use.output_queue.push(('progress', (None, '', make_progress_bar_html(0, 'Reading the face ...'))))
+            if face_strength > 0:
+                if not high_vram: load_model_as_complete(image_encoder, target_device=gpu)
+                from diffusers_helper.clip_vision import hf_clip_vision_encode
+                face_seen = hf_clip_vision_encode(faces.square(face_image), feature_extractor, image_encoder).last_hidden_state
+                image_encoder_last_hidden_state = faces.add_tokens(image_encoder_last_hidden_state, face_seen, face_strength)
+            if face_hold:
+                if not high_vram: load_model_as_complete(vae, target_device=gpu)
+                from diffusers_helper.hunyuan import vae_encode
+                face_pt = torch.from_numpy(faces.frame(face_image, width, height)).float() / 127.5 - 1
+                face_latent = vae_encode(face_pt.permute(2, 0, 1)[None, :, None], vae).cpu()
+            print(f"Face: strength {face_strength}, as a frame: {bool(face_hold)}")
+
         if not high_vram: # Offload VAE and image_encoder if they were loaded
             offload_model_from_device_for_memory_preservation(vae, target_device=gpu, preserved_memory_gb=settings.get("gpu_memory_preservation"))
             offload_model_from_device_for_memory_preservation(image_encoder, target_device=gpu, preserved_memory_gb=settings.get("gpu_memory_preservation"))
@@ -812,6 +835,11 @@ def worker(
                 # Prepare clean latents using the generator
                 clean_latents, clean_latents_2x, clean_latents_4x = studio_module.current_generator.prepare_clean_latents(start_latent, history_latents)
             
+            if face_latent is not None:
+                clean_latents, clean_latent_indices = faces.add_frame(
+                    clean_latents, clean_latent_indices, [latent_indices, clean_latent_2x_indices, clean_latent_4x_indices],
+                    face_latent, backwards=model_type not in ("F1", "Video F1"))
+
             # Print debug info
             print(f"{model_type} model section {section_idx+1}/{total_latent_sections}, latent_padding={latent_padding}")
 

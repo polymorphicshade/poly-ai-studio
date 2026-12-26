@@ -39,31 +39,46 @@ def _center(box) -> tuple[float, float]:
     return (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
 
 
-def follow(poses: list[dict], who: str = "largest") -> list[dict | None]:
-    """One person of a video, in every frame; None where they are out of sight."""
-    if who not in PEOPLE:
-        raise ValueError(f"person must be one of {', '.join(PEOPLE)}")
+def _walk(poses: list[dict], last) -> list[dict | None]:
+    """The person who was at ``last``, from frame to frame."""
     track: list[dict | None] = []
-    last = None  # where they were seen last
     for pose in poses:
         people = [(p, b) for p in pose.get("people") or [] if (b := bounds(p))]
         found = None
-        if people and last is None:
-            choose = {
-                "largest": lambda c: -(c[1][2] - c[1][0]) * (c[1][3] - c[1][1]),
-                "left": lambda c: _center(c[1])[0],
-                "right": lambda c: -_center(c[1])[0],
-            }[who]
-            found = min(people, key=choose)
-        elif people:
+        if people:
             nearest = min(people, key=lambda c: math.dist(_center(c[1]), _center(last)))
             # Somebody else, far away, is not them. When they are the only person, it was a cut or a fast move.
             if len(people) == 1 or math.dist(_center(nearest[1]), _center(last)) < 0.3:
                 found = nearest
-        if found:
-            last = found[1]
+                last = found[1]
         track.append(found[0] if found else None)
     return track
+
+
+def follow(poses: list[dict], who: str = "largest", at: tuple[int, float, float] | None = None) -> list[dict | None]:
+    """One person of a video, in every frame; None where they are out of sight.
+
+    ``at``: instead, the one whose head is closest to a spot in a frame: its number, and x and y from 0 to 1."""
+    if who not in PEOPLE:
+        raise ValueError(f"person must be one of {', '.join(PEOPLE)}")
+    choose = {
+        "largest": lambda c: -(c[1][2] - c[1][0]) * (c[1][3] - c[1][1]),
+        "left": lambda c: _center(c[1])[0],
+        "right": lambda c: -_center(c[1])[0],
+    }[who]
+    seen = [i for i, pose in enumerate(poses) if any(bounds(p) for p in pose.get("people") or [])]
+    if not seen:
+        return [None] * len(poses)
+    first = seen[0]
+    if at is not None:
+        first = min(seen, key=lambda i: abs(i - at[0]))
+
+        def choose(c):
+            head = next((p for p in c[0]["body"][:1] if p), None) or _center(bounds(c[0], ("face",)) or c[1])
+            return math.dist(head, at[1:])
+
+    chosen = min(((p, b) for p in poses[first]["people"] if (b := bounds(p))), key=choose)
+    return _walk(poses[:first][::-1], chosen[1])[::-1] + [chosen[0]] + _walk(poses[first + 1 :], chosen[1])
 
 
 _COUNTS = {"body": 18, "left_hand": 21, "right_hand": 21, "face": 68, "feet": 2}
@@ -152,21 +167,30 @@ def draw(person: dict | None, size: tuple[int, int], hands: bool = True, onto: I
     return Image.fromarray(canvas)
 
 
-def face_box(person: dict | None, size: tuple[int, int]) -> tuple[int, int, int, int] | None:
-    """The part of the frame with the face: a little wider than its points, and higher for the forehead."""
+def face_rect(person: dict | None, size: tuple[int, int]) -> tuple[float, float, float, float] | None:
+    """Around the points of the face, from the eyebrows to the chin, in pixels."""
     w, h = size
     points = [p for p in (person or {}).get("face") or [] if p]
     if len(points) >= 20:
         xs, ys = [p[0] * w for p in points], [p[1] * h for p in points]
-        x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
-    else:  # only the head is known
-        body = ((person or {}).get("body") or []) + [None] * 18
-        head = [body[i] for i in (0, 14, 15, 16, 17) if body[i]]
-        if len(head) < 3:
-            return None
-        xs, ys = [p[0] * w for p in head], [p[1] * h for p in head]
-        cx, cy, half = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, max(max(xs) - min(xs), max(ys) - min(ys)) / 2
-        x0, x1, y0, y1 = cx - half, cx + half, cy - 0.6 * half, cy + 1.4 * half
+        return min(xs), min(ys), max(xs), max(ys)
+    # only the head is known
+    body = ((person or {}).get("body") or []) + [None] * 18
+    head = [body[i] for i in (0, 14, 15, 16, 17) if body[i]]
+    if len(head) < 3:
+        return None
+    xs, ys = [p[0] * w for p in head], [p[1] * h for p in head]
+    cx, cy, half = (min(xs) + max(xs)) / 2, (min(ys) + max(ys)) / 2, max(max(xs) - min(xs), max(ys) - min(ys)) / 2
+    return cx - half, cy - 0.6 * half, cx + half, cy + 1.4 * half
+
+
+def face_box(person: dict | None, size: tuple[int, int]) -> tuple[int, int, int, int] | None:
+    """The part of the frame with the face: a little wider than its points, and higher for the forehead."""
+    w, h = size
+    rect = face_rect(person, size)
+    if rect is None:
+        return None
+    x0, y0, x1, y1 = rect
     grow = math.sqrt(1.3) - 1
     dx, dy = (x1 - x0) * grow / 2, (y1 - y0) * grow / 4
     box = int(max(x0 - dx, 0)), int(max(y0 - 3 * dy, 0)), int(min(x1 + dx, w)), int(min(y1 + dy, h))

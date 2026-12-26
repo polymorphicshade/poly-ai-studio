@@ -3,7 +3,7 @@ import type { Operation, Options, State } from "./api"
 /** What can be set for a video, in the names of the API. null: the default. */
 export const NUMBERS = [
   "seconds", "width", "height", "steps", "cfg", "distilled_cfg", "cfg_rescale", "latent_window_size", "blend_sections",
-  "magcache_threshold", "magcache_max_skips", "magcache_retention", "teacache_steps", "teacache_threshold", "end_frame_strength", "context_frames", "seed",
+  "magcache_threshold", "magcache_max_skips", "magcache_retention", "teacache_steps", "teacache_threshold", "end_frame_strength", "face_strength", "context_frames", "seed",
 ] as const
 export type Num = (typeof NUMBERS)[number]
 
@@ -24,6 +24,7 @@ export const DEFAULTS = {
   count: 1 as number | null,
   random_seeds: false,
   combine_with_source: true,
+  face_hold: false,
   chain: true,
   segments: [] as { prompt: string; seconds: number | null }[], // of a sequence, between its images
   axes: [{ axis: "steps", values: "15-30 [3]" }] as Axis[],
@@ -54,6 +55,7 @@ export function apply(now: Settings, options: Record<string, unknown>): Partial<
   for (const key of TEXTS) if (typeof options[key] === "string") patch[key] = options[key]
   if (options.loras && typeof options.loras === "object") patch.loras = options.loras as Record<string, number>
   if (typeof options.combine_with_source === "boolean") patch.combine_with_source = options.combine_with_source
+  if (typeof options.face_hold === "boolean") patch.face_hold = options.face_hold
   const numbers = Object.fromEntries(NUMBERS.flatMap((key) => (typeof options[key] === "number" ? [[key, options[key]]] : [])))
   // A preset without a seed asks for a random one.
   return { ...patch, numbers: { ...now.numbers, seed: null, ...numbers } }

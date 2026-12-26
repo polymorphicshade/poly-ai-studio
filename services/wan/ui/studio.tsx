@@ -25,6 +25,7 @@ export function Studio({ storageKey }: WorkspaceProps) {
   const { options, models, loras, reload } = useData()
   const [s, set] = useSettings(storageKey, DEFAULTS)
   const [character, setCharacter] = useState<File | null>(null)
+  const [face, setFace] = useState<File | null>(null)
   const [source, setSource] = useState<Source | null>(null)
   const [part, setPart] = useState<Part>(WHOLE)
   const [view, setView] = useState<"jobs" | "motions">("jobs")
@@ -60,8 +61,8 @@ export function Studio({ storageKey }: WorkspaceProps) {
     try {
       if (!source) throw new Error("Add the video with the motion, or choose one from the motions")
       if (!character && path === "animate") throw new Error("Add a picture of the character")
-      const { prompt, negative_prompt, ...rest } = fields(s, options)
-      await send("POST", `${API}/${path}`, form({ image: character, ...sourceFields(source), ...partFields(part), ...rest, ...(path === "animate" && { prompt, negative_prompt }) }))
+      const { prompt, negative_prompt, ...rest } = fields(s, options, !!face && path === "animate")
+      await send("POST", `${API}/${path}`, form({ image: character, ...sourceFields(source), ...partFields(part), ...rest, ...(path === "animate" && { prompt, negative_prompt, face }) }))
       setView("jobs")
       await jobs.refresh()
     } catch (e) {
@@ -98,6 +99,15 @@ export function Studio({ storageKey }: WorkspaceProps) {
         <Hint>{replace ? "Your character takes the place of the person in the video. The rest of the video stays, and the light is matched." : "Your character moves like the person in the video, in its own picture."}</Hint>
       </div>
       <ImageInput label="Character" hint={character ? undefined : "Works best from the front, with as much of the body as the motion needs"} file={character} onChange={setCharacter} />
+      <ImageInput label="Face (optional)" hint={face ? "The video is made first, and then its face again from this picture, close up. That takes about twice as long." : "Keeps the face like this picture in every frame. Best is a sharp one of the face alone, in the style of the character"} file={face} onChange={setFace} />
+      {face && (
+        <>
+          {select("face_area", "What is made again", options.face_areas)}
+          {slider("face_share", "How close", 0.05)}
+          {slider("face_margin", "Room around the face", 0.01)}
+          {toggle("face_colour", "Match the colours", "Gives the new face the colours around it")}
+        </>
+      )}
       <ClipInput
         label="Motion"
         hint="A video of one person whose whole body can be seen, without cuts"

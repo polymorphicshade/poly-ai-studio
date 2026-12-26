@@ -86,7 +86,7 @@ class Job:
 
 
 # The parameters that are images, kept as files next to the queue, and the ends of those files' names.
-IMAGES = {"input_image": "input", "end_frame_image": "end_frame"}
+IMAGES = {"input_image": "input", "end_frame_image": "end_frame", "face_image": "face"}
 # What the copies in input_files/ start with: generate_timestamp(), or the 8 characters an imported queue gets.
 OWN_COPY = re.compile(r"\d{6}_\d{6}_\d{3}_\d{1,4}_|[0-9a-f]{8}_")
 # What a job read back from a file starts from; anything else in the file is ignored.
@@ -97,6 +97,7 @@ PARAMS = {
     "teacache_rel_l1_thresh": 0.15, "use_magcache": False, "magcache_threshold": 0.1, "magcache_max_consecutive_skips": 2,
     "magcache_retention_ratio": 0.25, "has_input_image": True, "resolutionW": 640, "resolutionH": 640,
     "combine_with_source": False, "num_cleaned_frames": 5, "save_metadata_checked": True,
+    "face_image": None, "face_strength": 0.6, "face_hold": False,
 }
 SEQUENCE_PARAMS = ("sequence_image_paths", "sequence_prompts", "sequence_seconds", "chain_segments")
 PLOT_PARAMS = ("plot", "plot_cell")  # of a grid job, and of the jobs in it; the worker doesn't take them

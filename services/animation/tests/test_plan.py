@@ -84,3 +84,14 @@ def test_the_prompt_names_the_pictures():
     one, two = plan.picture_prompt(Settings(description="A knight."), False), plan.picture_prompt(Settings(background="plain", background_text="green"), True)
     assert "<image1>" in one and "<image2>" not in one and "A knight. " in one
     assert "<image2>" in two and "plain, even colour: green" in two
+
+
+def test_the_box_around_the_head():
+    size = (1000, 1000)
+    box = plan.head({"body": STANDING}, size)
+    assert box == [380, 10, 620, 240]
+    assert plan.head({"body": [None, *STANDING[1:]]}, size) is None  # from behind
+    assert plan.head({"body": [*STANDING[:14], None, None, *STANDING[16:]]}, size) is None
+    without_neck = plan.head({"body": [STANDING[0], None, *STANDING[2:]]}, size)
+    assert without_neck[0] < 440 and without_neck[2] > 560
+    assert plan.head({"body": STANDING}, (40, 40)) is None  # too small to paint

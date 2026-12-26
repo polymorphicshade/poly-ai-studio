@@ -21,6 +21,7 @@ Every type runs in the same job queue. Other features:
 - **Presets**: named groups of settings per generation type. New workspaces can start with one of them.
 - **Outputs**: every video made so far, with its settings, to look at or to go on with.
 - **Queue**: it can be exported to a file and imported again. Videos that were still waiting when the app stopped can be resumed.
+- **Face**: give any video a picture of a face its people should have. FramePack's own model gets it, through the encoder that also reads the start image, and if you like as one more finished frame. It guides the face rather than copying it; to make the faces of a finished video the same as a picture, use the Face tool.
 - **Latent image options**: with no input image, start from noise, black, white or a green screen.
 - **Prompt enhancer and captioner**: rewrite a prompt with an LLM, or caption the start image.
 - **Post-processing**: ESRGAN upscaling with optional GFPGAN face restoration, RIFE frame interpolation, filters, loops, joining, and export to MP4, WebM or GIF. Steps run in any order, on one or more videos, and can be saved as a workflow. Filter settings can be saved as a look.
@@ -60,7 +61,7 @@ Generation jobs share one queue with those of the web UI. Post-processing jobs r
 | GET | `/api/jobs/{id}/videos/0` | the result video (while a generation runs, the video so far); `?download=true` |
 | GET | `/api/jobs/{id}/files/metadata` · `/files/image` | the metadata JSON and start frame of a generation |
 | GET | `/api/jobs/{id}/preview` | latest latent preview (PNG) while a generation runs |
-| GET | `/api/last-state` · `/api/last-state/files/{name}` | the settings of the last generation started in the web UI (what its Restore button loads) · one of its inputs (`input_image`, `input_video`, `end_frame_image`, `sequence_image_N`, `batch_image_N`) |
+| GET | `/api/last-state` · `/api/last-state/files/{name}` | the settings of the last generation started in the web UI (what its Restore button loads) · one of its inputs (`input_image`, `input_video`, `end_frame_image`, `face_image`, `sequence_image_N`, `batch_image_N`) |
 | GET | `/api/health` · `/api/options` · `/api/loras` · `/api/presets` · `/api/models` | status (with RAM and VRAM use, to watch a long queue), field choices and ranges, LoRAs, saved presets, checkpoints and their download state |
 | POST | `/api/metadata` | `file` (the JSON or PNG saved with a video) → the settings it was made with |
 | GET | `/api/size` | `width` and `height`, and with a start image `image_width` and `image_height` → the size the video will have |
@@ -68,7 +69,7 @@ Generation jobs share one queue with those of the web UI. Post-processing jobs r
 | POST | `/api/cleanup` | delete temporary files |
 | POST | `/api/unload` | free every loaded model and its VRAM |
 
-The generation endpoints share these options: `seed` (omit or `-1` for random), `seconds`, `width`, `height`, `steps`, `cfg`, `distilled_cfg`, `cfg_rescale`, `latent_window_size`, `blend_sections`, `negative_prompt`, `cache` (`magcache`/`teacache`/`none`) with `magcache_threshold`, `magcache_max_skips`, `magcache_retention`, `teacache_steps` and `teacache_threshold`, `loras` (JSON `{"name": weight}`), `save_metadata` and `preset`. A `preset` is one saved in the UI for that generation type; the fields you send override it. Prompts can use timestamps, as in the UI.
+The generation endpoints share these options: `seed` (omit or `-1` for random), `seconds`, `width`, `height`, `steps`, `cfg`, `distilled_cfg`, `cfg_rescale`, `latent_window_size`, `blend_sections`, `negative_prompt`, `cache` (`magcache`/`teacache`/`none`) with `magcache_threshold`, `magcache_max_skips`, `magcache_retention`, `teacache_steps` and `teacache_threshold`, `loras` (JSON `{"name": weight}`), `save_metadata`, `face` (a picture of a face the people in the video should have) with `face_strength` (0–1) and `face_hold` (also give it to the model as a finished frame: stronger, but more than the face can get into the video), and `preset`. A `preset` is one saved in the UI for that generation type; the fields you send override it. Prompts can use timestamps, as in the UI.
 
 Every operation returns a job (`202`) that you poll; send `wait=true` to block until it finishes instead. `source_job` takes the video of a finished job, so results can be chained without downloading them: a job's ID (`<id>/1` for its second video), or the `id` of an item in `/api/outputs`. A job's `status` is `queued`, `running`, `done`, `error` or `cancelled`.
 

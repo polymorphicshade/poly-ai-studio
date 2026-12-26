@@ -11,6 +11,7 @@ export type Options = {
   retarget: Record<string, string>
   people: Record<string, string>
   masks: Record<string, string>
+  face_areas: Record<string, string>
   samplers: Record<string, string>
   steps: { fast: number; normal: number }
   prompt: string
@@ -33,7 +34,7 @@ export type Job = {
   seed: number | null
   prompt: string | null
   variant: string | null
-  info: { size?: [number, number]; fps?: number; frames?: number; seconds?: number; missing?: number; fitted?: boolean; steps?: number; segments?: number }
+  info: { size?: [number, number]; fps?: number; frames?: number; seconds?: number; missing?: number; fitted?: boolean; steps?: number; segments?: number; face?: { frames: number; made_at: number; pixels: number; found?: boolean } | null }
   params: Record<string, unknown>
   videos: { url: string }[]
   extras: Record<string, string>

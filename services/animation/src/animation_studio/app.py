@@ -126,6 +126,7 @@ def create_app(config: Config, transport: httpx.AsyncBaseTransport | None = None
         return {
             **{k: project[k] for k in ("id", "name", "created", "updated", "settings")},
             "avatar": avatar and {k: avatar[k] for k in ("version", "width", "height")} | {"looked": bool(looked), "pose": avatar_person(project), "edited": bool(avatar.get("edited"))},
+            "face": project["face"],
             "motion": motion,
             "frames": frames,
             "size": size and {"width": size[0], "height": size[1]},
@@ -227,6 +228,36 @@ def create_app(config: Config, transport: httpx.AsyncBaseTransport | None = None
     async def reset_avatar_pose(project_id: str):
         project = with_avatar(project_id)
         project["avatar"]["edited"] = None
+        store.save(project)
+        return shown(project)
+
+    @app.put("/api/projects/{project_id}/face", tags=["character"], summary="Set a picture of the character's face")
+    async def set_face(project_id: str, image: UploadFile = File(...)):
+        """Every key picture gets this face; see the settings that begin with ``face_``. Best is a sharp picture of only the face."""
+        data, (width, height) = await asyncio.to_thread(_picture, await _read(image))
+        project = store.get(project_id)
+        runs.must_be_idle(project_id)
+        store.path(project, "face.png").write_bytes(data)
+        project["face"] = {"version": uuid.uuid4().hex[:8], "width": width, "height": height}
+        store.save(project)
+        return shown(project)
+
+    def with_face(project_id: str) -> dict[str, Any]:
+        project = store.get(project_id)
+        if not project["face"]:
+            raise NotFound("This project has no picture of a face")
+        return project
+
+    @app.get("/api/projects/{project_id}/face", tags=["character"], response_class=FileResponse, responses=PNG, summary="The picture of the face")
+    async def face(project_id: str):
+        return FileResponse(store.path(with_face(project_id), "face.png"), media_type="image/png", headers={"Cache-Control": "private, no-cache"})
+
+    @app.delete("/api/projects/{project_id}/face", tags=["character"], summary="Take the face from the picture of the character again")
+    async def delete_face(project_id: str):
+        project = with_face(project_id)
+        runs.must_be_idle(project_id)
+        project["face"] = None
+        store.path(project, "face.png").unlink(missing_ok=True)
         store.save(project)
         return shown(project)
 

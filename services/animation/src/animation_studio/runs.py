@@ -96,8 +96,9 @@ def poses_of(project: dict[str, Any]) -> tuple[dict[str, dict | None], bool]:
 def _recipe(project: dict[str, Any], frame: dict[str, Any]) -> str:
     """What a key picture is made from, besides the pose."""
     s = settings_of(project)
+    face = [project["face"]["version"], s.face_again, s.face_again and s.face_hair] if project["face"] else []
     return plan.key(project["avatar"]["version"], size_of(project), plan.picture_prompt(s, False), s.consistent, s.strength, s.picture_steps, s.picture_cfg,
-                    s.picture_cfg > 1 and s.negative_prompt, s.picture_model, frame_seed(project, frame))
+                    s.picture_cfg > 1 and s.negative_prompt, s.picture_model, frame_seed(project, frame), *face)
 
 
 def frame_seed(project: dict[str, Any], frame: dict[str, Any]) -> int:
@@ -211,6 +212,9 @@ class Runs:
     async def _read(file) -> bytes:
         return await asyncio.to_thread(file.read_bytes)
 
+    async def _face(self, project: dict[str, Any]) -> bytes | None:
+        return await self._read(self.store.path(project, "face.png")) if project["face"] else None
+
     async def _pictures(self, project: dict[str, Any], run: Run, again: bool, only: str | None) -> None:
         poses, _ = poses_of(project)
 
@@ -239,11 +243,16 @@ class Runs:
             references = [avatar]
             if first:
                 references.append(await self._read(self.store.picture_file(project, first)))
+            face = await self._face(project)
+            if face:
+                references.append(face)
             pose = {"width": size[0], "height": size[1], "people": [person]}
-            data = await self.studio.picture(plan.picture_prompt(settings, first is not None), pose, references, {
-                "width": size[0], "height": size[1], "strength": settings.strength, "seed": seed, "steps": settings.picture_steps, "cfg": settings.picture_cfg,
-                "negative_prompt": settings.negative_prompt if settings.picture_cfg > 1 else None, "variant": settings.picture_model or None,
-            }, run.update)
+            same = {"width": size[0], "height": size[1], "seed": seed, "steps": settings.picture_steps, "cfg": settings.picture_cfg,
+                    "negative_prompt": settings.negative_prompt if settings.picture_cfg > 1 else None, "variant": settings.picture_model or None}
+            data = await self.studio.picture(plan.picture_prompt(settings, first is not None, face is not None), pose, references, {**same, "strength": settings.strength}, run.update)
+            if face and settings.face_again and (box := plan.head(person, size)):
+                run.job(frame["id"], "The face")
+                data = await self.studio.face(data, face, box, {**same, "keep_hair": not settings.face_hair}, run.update)
             self.store.set_picture(project, frame, data, own=False, key=recipe, pose=person, seed=seed)
             waiting.remove(frame["id"])
             run.done += 1
@@ -266,7 +275,7 @@ class Runs:
         lengths, speed = plan.timing([f["time"] for f in project["frames"]], settings, project["motion"]["duration"])
         prompt = settings.prompt or plan.DEFAULT_PROMPT
         seed = settings.seed if settings.seed is not None else new_seed()
-        job, data = await self.studio.video(pictures, {
+        job, data = await self.studio.video(pictures, await self._face(project) if settings.face_video else None, {
             "prompt": prompt, "prompts": [f["prompt"] for f in frames[:-1]], "segment_seconds": lengths, "chain": settings.chain,
             "end_frame_strength": settings.hold,
             # The shape comes from the pictures, and only the size from these.

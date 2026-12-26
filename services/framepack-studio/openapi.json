@@ -1722,7 +1722,7 @@
   },
   "/last-state/files/{name}": {
    "get": {
-    "summary": "An input of the last state: 'input_image', 'input_video', 'end_frame_image', 'sequence_image_N' or 'batch_image_N'",
+    "summary": "An input of the last state: 'input_image', 'input_video', 'end_frame_image', 'face_image', 'sequence_image_N' or 'batch_image_N'",
     "operationId": "get_last_state_file_last_state_files__name__get",
     "parameters": [
      {
@@ -2532,6 +2532,43 @@
       "title": "Loras",
       "description": "JSON {\"name\": weight, ...} (or a list of names, weight 1.0); see /api/loras"
      },
+     "face": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face",
+      "description": "Optional picture of a face the people in the video should have. The FramePack model gets it itself, next to the start image"
+     },
+     "face_strength": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face Strength",
+      "description": "How much the model looks at the face picture; needs face"
+     },
+     "face_hold": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face Hold",
+      "description": "Also give the model the face picture as a finished frame far away in time. Stronger, but other parts of the picture can get into the video"
+     },
      "preset": {
       "anyOf": [
        {
@@ -2978,6 +3015,43 @@
       ],
       "title": "Loras",
       "description": "JSON {\"name\": weight, ...} (or a list of names, weight 1.0); see /api/loras"
+     },
+     "face": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face",
+      "description": "Optional picture of a face the people in the video should have. The FramePack model gets it itself, next to the start image"
+     },
+     "face_strength": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face Strength",
+      "description": "How much the model looks at the face picture; needs face"
+     },
+     "face_hold": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face Hold",
+      "description": "Also give the model the face picture as a finished frame far away in time. Stronger, but other parts of the picture can get into the video"
      },
      "preset": {
       "anyOf": [
@@ -3427,6 +3501,43 @@
       ],
       "title": "Loras",
       "description": "JSON {\"name\": weight, ...} (or a list of names, weight 1.0); see /api/loras"
+     },
+     "face": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face",
+      "description": "Optional picture of a face the people in the video should have. The FramePack model gets it itself, next to the start image"
+     },
+     "face_strength": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face Strength",
+      "description": "How much the model looks at the face picture; needs face"
+     },
+     "face_hold": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face Hold",
+      "description": "Also give the model the face picture as a finished frame far away in time. Stronger, but other parts of the picture can get into the video"
      },
      "preset": {
       "anyOf": [
@@ -3919,6 +4030,43 @@
       "title": "Loras",
       "description": "JSON {\"name\": weight, ...} (or a list of names, weight 1.0); see /api/loras"
      },
+     "face": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face",
+      "description": "Optional picture of a face the people in the video should have. The FramePack model gets it itself, next to the start image"
+     },
+     "face_strength": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face Strength",
+      "description": "How much the model looks at the face picture; needs face"
+     },
+     "face_hold": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face Hold",
+      "description": "Also give the model the face picture as a finished frame far away in time. Stronger, but other parts of the picture can get into the video"
+     },
      "preset": {
       "anyOf": [
        {
@@ -4304,6 +4452,43 @@
       ],
       "title": "Loras",
       "description": "JSON {\"name\": weight, ...} (or a list of names, weight 1.0); see /api/loras"
+     },
+     "face": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face",
+      "description": "Optional picture of a face the people in the video should have. The FramePack model gets it itself, next to the start image"
+     },
+     "face_strength": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face Strength",
+      "description": "How much the model looks at the face picture; needs face"
+     },
+     "face_hold": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face Hold",
+      "description": "Also give the model the face picture as a finished frame far away in time. Stronger, but other parts of the picture can get into the video"
      },
      "preset": {
       "anyOf": [

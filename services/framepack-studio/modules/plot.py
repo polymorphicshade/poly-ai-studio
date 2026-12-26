@@ -24,6 +24,7 @@ AXES = {
     "cfg": ("CFG", "number", "1-3 [3]"),
     "cfg_rescale": ("CFG rescale", "number", "0-1 [3]"),
     "end_frame_strength": ("End frame strength", "number", "0.05-0.95 [3]"),
+    "face_strength": ("Strength of the face", "number", "0-1 [3]"),
     "latent_window_size": ("Latent window", "number", "5-13 [3]"),
     "magcache_threshold": ("MagCache tolerance", "number", "0.05-0.25 [3]"),
     "magcache_max_skips": ("MagCache skips in a row", "number", "1-5 [3]"),

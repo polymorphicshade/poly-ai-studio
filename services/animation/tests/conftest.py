@@ -76,7 +76,7 @@ class Gateway(httpx.AsyncBaseTransport):
             self.cancelled.append(job["kind"])
             return httpx.Response(200, json=job)
         if more:
-            return httpx.Response(200, content=self.clip if more[0] == "videos" else png((64, 64), "blue"))
+            return httpx.Response(200, content=self.clip if more[0] == "videos" else png((64, 64), "green" if job["kind"] == "face" else "blue"))
         job["polls"] += 1
         if job["polls"] == 1 or job["kind"] in self.hold:
             job.update(status="running", progress={"step": 3, "total": 8}, message="Working", preview=f"/api/{service}/jobs/{job_id}/preview")
@@ -87,7 +87,7 @@ class Gateway(httpx.AsyncBaseTransport):
             if job["kind"] == "controlnet/detect":
                 people = [] if self.nobody else [{"body": [[0, 0]] * 2 + [None] * 16}, {"body": STANDING, "left_hand": HAND, "face": [[0.5, 0.13]] * 68}]
                 job["info"] = {"pose": {"width": 1, "height": 1, "people": people}}
-            elif job["kind"] == "controlnet":
+            elif job["kind"] in ("controlnet", "face"):
                 job["images"] = [f"/api/{service}/jobs/{job_id}/images/0"]
             else:
                 job["videos"] = [{"url": f"/api/{service}/jobs/{job_id}/videos/0"}]

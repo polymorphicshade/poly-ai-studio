@@ -210,6 +210,10 @@ def create_metadata(job_params, job_id, settings, save_placeholder=False):
         "end_frame_strength": job_params.get('end_frame_strength', None),
         "end_frame_image_path": job_params.get('end_frame_image_path', None),
         "end_frame_used": str(end_frame_used),
+
+        # Only of a video with a face picture
+        "face_strength": job_params.get('face_strength') if job_params.get('face_image') is not None else None,
+        "face_hold": job_params.get('face_hold') if job_params.get('face_image') is not None else None,
         
         # Video input-related parameters
         "input_video": os.path.basename(job_params.get('input_image', '')) if job_params.get('input_image') is not None and model_type == "Video" else None,

@@ -45,6 +45,7 @@ export function Studio({ storageKey }: WorkspaceProps) {
   const [s, set] = useSettings(storageKey, DEFAULTS)
   const [start, setStart] = useState<File | null>(null)
   const [end, setEnd] = useState<File | null>(null)
+  const [face, setFace] = useState<File | null>(null)
   const [images, setImages] = useState<File[]>([]) // of a sequence or batch
   const [video, setVideo] = useState<Video | null>(null) // to extend or take apart
   const [toProcess, setToProcess] = useState<Video[]>([])
@@ -116,6 +117,7 @@ export function Studio({ storageKey }: WorkspaceProps) {
     set((now) => fromState(now, last))
     setStart(files.input_image ?? null)
     setEnd(files.end_frame_image ?? null)
+    setFace(files.face_image ?? null)
     if (files.input_video) setVideo({ file: files.input_video })
     // Of a sequence or a batch, by their number: sequence_image_1, sequence_image_2 ...
     const several = Object.keys(files).filter((name) => /^(sequence|batch)_image_\d+$/.test(name))
@@ -139,7 +141,7 @@ export function Studio({ storageKey }: WorkspaceProps) {
       return ["join", await sourcesOf(toJoin)]
     }
     if (mode === "frames") return ["frames", { ...sourceOf(need(video, "Add a video")), every: s.every ?? 1 }]
-    const common = { ...optionsOf(s), remember: true }
+    const common = { ...optionsOf(s), ...(face ? { face, face_hold: s.face_hold } : { face_strength: undefined }), remember: true }
     const several = mode === "sequence" && segments.length > 0 && segments.every((x) => x.prompt.trim())
     if (!several) need(s.prompt.trim(), "Write a prompt")
     const endFrame = takesEnd && end ? { end_frame: end } : { end_frame_strength: undefined }
@@ -220,7 +222,7 @@ export function Studio({ storageKey }: WorkspaceProps) {
           {slider("end_frame_strength", "Strength of the next image", 0.05)}
         </>
       )}
-      {mode === "plot" && <Axes axes={s.axes} onChange={setAxes} hasImage={!!start} hasEnd={takesEnd && !!end} />}
+      {mode === "plot" && <Axes axes={s.axes} onChange={setAxes} hasImage={!!start} hasEnd={takesEnd && !!end} hasFace={!!face} />}
       {mode === "process" && (
         <>
           <VideoList label="Videos" hint="All of them go through the same steps" videos={toProcess} onChange={setToProcess} />
@@ -247,6 +249,13 @@ export function Studio({ storageKey }: WorkspaceProps) {
           Times give parts of the video their own prompt: <code>[1s: waves at the camera] [3s: jumps]</code>
         </Hint>
       </div>
+      <ImageInput label="Face (optional)" hint="Someone the people in the video should look like. Best is a clear picture of only the face. The model sees it next to the start image, so it guides more than it copies" file={face} onChange={setFace} />
+      {face && (
+        <>
+          {!changes("face_strength") && slider("face_strength", "Strength of the face", 0.05)}
+          <SwitchField label="Hold on to it" hint="Also shows the picture to the model as if it were a part of the video. Stronger, but its background or clothes can get into the video, so try a short one first" checked={s.face_hold} onChange={(face_hold) => set({ face_hold })} />
+        </>
+      )}
       {slider("seconds", mode === "sequence" ? "Length of a part (seconds)" : "Length (seconds)", 0.5)}
       <Row>
         <NumberField label="Width" integer min={limits.width.min} max={limits.width.max} placeholder={String(limits.width.default)} value={number("width")} onChange={setNumber("width")} />
@@ -269,7 +278,7 @@ export function Studio({ storageKey }: WorkspaceProps) {
         {(s.cache === "magcache" || changes("cache")) && [slider("magcache_threshold", "MagCache tolerance", 0.01), slider("magcache_max_skips", "Skips in a row"), slider("magcache_retention", "Early steps to keep", 0.01)]}
         {(s.cache === "teacache" || changes("cache")) && [slider("teacache_steps", "TeaCache steps"), slider("teacache_threshold", "TeaCache threshold", 0.01)]}
       </Section>
-      <PresetBar type={type} make={() => ({ ...optionsOf(s), latent_type: s.latent_type, combine_with_source: s.combine_with_source })} onLoad={(options) => set((now) => apply(now, options))} onState={takeState} />
+      <PresetBar type={type} make={() => ({ ...optionsOf(s), latent_type: s.latent_type, combine_with_source: s.combine_with_source, face_hold: s.face_hold })} onLoad={(options) => set((now) => apply(now, options))} onState={takeState} />
     </>
   )
 

@@ -14,10 +14,10 @@ export const DEFAULTS: Settings = { mode: "animate", prompt: "", negative_prompt
 const ONLY: Record<string, Settings["mode"]> = { retarget: "animate", mask_shape: "replace", mask_margin: "replace", relight: "replace", relight_strength: "replace" }
 
 /** The fields of a request. What has no effect is left out, so that it can't be wrong. */
-export function fields(s: Settings, options: Options): Record<string, unknown> {
+export function fields(s: Settings, options: Options, hasFace = false): Record<string, unknown> {
   const out: Record<string, unknown> = { mode: s.mode, prompt: s.prompt.trim(), variant: s.variant, preview: true }
   for (const [name, value] of Object.entries(s.values)) {
-    if (value !== null && name in options.options && (ONLY[name] ?? s.mode) === s.mode) out[name] = value
+    if (value !== null && name in options.options && (ONLY[name] ?? s.mode) === s.mode && (hasFace || !name.startsWith("face_"))) out[name] = value
   }
   if (Number(out.guidance ?? 1) > 1) out.negative_prompt = s.negative_prompt.trim()
   if (Object.keys(s.loras).length) out.loras = s.loras

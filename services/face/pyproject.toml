@@ -1,0 +1,34 @@
+[project]
+name = "ai-studio-face"
+version = "0.1.0"
+description = "Gives someone in a video the face of a picture, on top of a video and an image service."
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "pydantic>=2.7",
+    "python-multipart>=0.0.9",
+    "httpx>=0.27",
+    "pillow>=10.3",
+    "imageio-ffmpeg>=0.6",
+]
+
+[project.scripts]
+face = "face_studio.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/face_studio"]
+
+[tool.uv]
+python-preference = "managed"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

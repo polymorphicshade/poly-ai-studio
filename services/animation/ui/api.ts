@@ -9,6 +9,9 @@ export type Settings = {
   hands: boolean
   face: boolean
   loop: boolean
+  face_again: boolean
+  face_hair: boolean
+  face_video: boolean
   aspect: "avatar" | "video" | "16:9" | "9:16" | "4:3" | "3:4" | "1:1"
   description: string
   background: "avatar" | "plain" | "described"
@@ -64,6 +67,8 @@ export type Project = {
   updated: number
   settings: Settings
   avatar: Avatar | null
+  /** Of the face alone, if there is one */
+  face: { version: string; width: number; height: number } | null
   motion: Motion | null
   frames: Frame[]
   size: { width: number; height: number } | null
@@ -79,6 +84,7 @@ export const MAX_FRAMES = 10
 export const load = () => getJson<Row[]>(`${API}/projects`)
 export const projectUrl = (id: string) => `${API}/projects/${id}`
 export const avatarUrl = (project: Project) => (project.avatar ? `${projectUrl(project.id)}/avatar?${project.avatar.version}` : undefined)
+export const faceUrl = (project: Project) => (project.face ? `${projectUrl(project.id)}/face?${project.face.version}` : undefined)
 export const motionUrl = (project: Project) => (project.motion ? `${projectUrl(project.id)}/motion?${project.motion.version}` : undefined)
 export const thumbnailUrl = (project: Project, index: number) => `${projectUrl(project.id)}/motion/thumbnails/${index}?${project.motion?.version}`
 export const frameUrl = (project: Project, frame: Frame) => `${projectUrl(project.id)}/frames/${frame.id}/image`

@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Wan",
-  "description": "Wan2.2-Animate: a picture of a character moves like the person in a video, or takes the person's place in it.\n\nThe video can be a file, a motion from the library (`/api/motions`) or an earlier result.",
+  "description": "Wan2.2-Animate: a picture of a character moves like the person in a video, or takes the person's place in it.\n\nThe video can be a file, a motion from the library (`/api/motions`) or an earlier result.\n\n`/api/face` gives someone in a video the face of a picture, and keeps everything else.",
   "version": "0.1.0"
  },
  "paths": {
@@ -260,6 +260,125 @@
        }
       }
      }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/face": {
+   "post": {
+    "tags": [
+     "face"
+    ],
+    "summary": "Give someone in a video the face of a picture",
+    "description": "Only the face is made anew, enlarged, with the expression it has in the video. Everything else stays as it is, also the size\nand the frame rate. It works on any video in which a face can be found, whatever it was made with.",
+    "operationId": "change_face_api_face_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_change_face_api_face_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/face/check": {
+   "post": {
+    "tags": [
+     "face"
+    ],
+    "summary": "Look at what /api/face would make anew",
+    "description": "The part of the video with that area in red. Takes seconds, since it doesn't need the model. The result is not kept.",
+    "operationId": "check_face_api_face_check_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_check_face_api_face_check_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/face/find": {
+   "post": {
+    "tags": [
+     "face"
+    ],
+    "summary": "Find the faces in a picture",
+    "description": "`info.faces` of the job has them from left to right. `x` and `y` of one are what `person_x` and `person_y` take, and `box` is around the head\n(left, top, right, bottom). All are shares of the width and height.",
+    "operationId": "find_faces_api_face_find_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_find_faces_api_face_find_post"
+       }
+      }
+     },
+     "required": true
     },
     "responses": {
      "202": {
@@ -592,7 +711,7 @@
     "tags": [
      "jobs"
     ],
-    "summary": "The skeleton a video was made with (name: pose)",
+    "summary": "The skeleton a video was made with (name: pose), or the video before its face was made again (before)",
     "operationId": "extra_api_jobs__job_id__extras__name__get",
     "parameters": [
      {
@@ -953,6 +1072,19 @@
       "title": "Source Job",
       "description": "Instead of video: the ID of an earlier job, to use its result"
      },
+     "face": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face",
+      "description": "A picture of the character's face. The faces of the video are made again from it, in a second pass that takes about as long as the first"
+     },
      "prompt": {
       "type": "string",
       "title": "Prompt",
@@ -1103,6 +1235,48 @@
       "description": "Whom to follow when the video shows several people",
       "default": "largest"
      },
+     "person_x": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Person X",
+      "description": "Instead of person: the one whose head is closest to this spot, together with person_y. Shares of the frame's width and height"
+     },
+     "person_y": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Person Y",
+      "description": "See person_x"
+     },
+     "person_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 36000.0,
+      "minimum": 0.0,
+      "title": "Person At",
+      "description": "When they are at that spot, in seconds of the video. Empty: at the start"
+     },
      "smooth": {
       "type": "number",
       "maximum": 0.95,
@@ -1140,6 +1314,38 @@
       "title": "Mask Margin",
       "description": "replace: how far that reaches around the person, as a share of their height",
       "default": 0.12
+     },
+     "face_area": {
+      "type": "string",
+      "enum": [
+       "face",
+       "head"
+      ],
+      "title": "Face Area",
+      "description": "What is made anew when there is a picture of a face. head also takes the hair from it",
+      "default": "face"
+     },
+     "face_margin": {
+      "type": "number",
+      "maximum": 0.5,
+      "minimum": 0.0,
+      "title": "Face Margin",
+      "description": "How far that reaches beyond it, as a share of the head's height",
+      "default": 0.08
+     },
+     "face_share": {
+      "type": "number",
+      "maximum": 0.8,
+      "minimum": 0.2,
+      "title": "Face Share",
+      "description": "How much of the square that is made anew the head fills. Higher: more detail. Lower: the model sees more of what is around it",
+      "default": 0.45
+     },
+     "face_colour": {
+      "type": "boolean",
+      "title": "Face Colour",
+      "description": "Correct the small shift in colour that the model makes, so that the face goes with what is around it",
+      "default": true
      },
      "fast": {
       "type": "boolean",
@@ -1272,6 +1478,568 @@
     ],
     "title": "Body_animate_api_animate_post"
    },
+   "Body_change_face_api_face_post": {
+    "properties": {
+     "face": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Face",
+      "description": "The face. Best from the front, sharp, and with even light"
+     },
+     "video": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video",
+      "description": "The video"
+     },
+     "motion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Motion",
+      "description": "Instead of video: the ID of a motion from /api/motions"
+     },
+     "source_job": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Job",
+      "description": "Instead of video: the ID of an earlier job, to use its result"
+     },
+     "prompt": {
+      "type": "string",
+      "title": "Prompt",
+      "description": "What is seen, in a sentence. It matters little: the picture and the video say most. Empty: Wan's own standard prompt",
+      "default": ""
+     },
+     "negative_prompt": {
+      "type": "string",
+      "title": "Negative Prompt",
+      "description": "What to avoid. Only used with guidance over 1. Empty: Wan's own",
+      "default": ""
+     },
+     "variant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant",
+      "description": "The model, from /api/models. Empty: the default"
+     },
+     "keep": {
+      "type": "boolean",
+      "title": "Keep",
+      "description": "Put the video into the outputs. Otherwise it is there until the service stops",
+      "default": true
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when the video is done",
+      "default": false
+     },
+     "resolution": {
+      "type": "string",
+      "enum": [
+       "480p",
+       "720p"
+      ],
+      "title": "Resolution",
+      "description": "How many pixels a frame has. 720p takes about three times as long and more GPU memory",
+      "default": "480p"
+     },
+     "start": {
+      "type": "number",
+      "maximum": 36000.0,
+      "minimum": 0.0,
+      "title": "Start",
+      "description": "Where in the video to start, in seconds",
+      "default": 0.0
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 600.0,
+      "minimum": 0.1,
+      "title": "Seconds",
+      "description": "How much of the video to use. Empty: all of it"
+     },
+     "fps": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 30.0,
+      "minimum": 8.0,
+      "title": "Fps",
+      "description": "Frames per second. Empty: as in the video, up to 30. Fewer are made faster"
+     },
+     "person": {
+      "type": "string",
+      "enum": [
+       "largest",
+       "left",
+       "right"
+      ],
+      "title": "Person",
+      "description": "Whom to follow when the video shows several people",
+      "default": "largest"
+     },
+     "person_x": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Person X",
+      "description": "Instead of person: the one whose head is closest to this spot, together with person_y. Shares of the frame's width and height"
+     },
+     "person_y": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Person Y",
+      "description": "See person_x"
+     },
+     "person_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 36000.0,
+      "minimum": 0.0,
+      "title": "Person At",
+      "description": "When they are at that spot, in seconds of the video. Empty: at the start"
+     },
+     "smooth": {
+      "type": "number",
+      "maximum": 0.95,
+      "minimum": 0.0,
+      "title": "Smooth",
+      "description": "Takes shaking out of the motion. High values also soften fast moves",
+      "default": 0.3
+     },
+     "hands": {
+      "type": "boolean",
+      "title": "Hands",
+      "description": "Follow the fingers too",
+      "default": true
+     },
+     "expressions": {
+      "type": "boolean",
+      "title": "Expressions",
+      "description": "Follow the face too",
+      "default": true
+     },
+     "face_area": {
+      "type": "string",
+      "enum": [
+       "face",
+       "head"
+      ],
+      "title": "Face Area",
+      "description": "What is made anew when there is a picture of a face. head also takes the hair from it",
+      "default": "face"
+     },
+     "face_margin": {
+      "type": "number",
+      "maximum": 0.5,
+      "minimum": 0.0,
+      "title": "Face Margin",
+      "description": "How far that reaches beyond it, as a share of the head's height",
+      "default": 0.08
+     },
+     "face_share": {
+      "type": "number",
+      "maximum": 0.8,
+      "minimum": 0.2,
+      "title": "Face Share",
+      "description": "How much of the square that is made anew the head fills. Higher: more detail. Lower: the model sees more of what is around it",
+      "default": 0.45
+     },
+     "face_colour": {
+      "type": "boolean",
+      "title": "Face Colour",
+      "description": "Correct the small shift in colour that the model makes, so that the face goes with what is around it",
+      "default": true
+     },
+     "keep_rest": {
+      "type": "boolean",
+      "title": "Keep Rest",
+      "description": "Keep the parts of the video before start and after its end, unchanged",
+      "default": true
+     },
+     "fast": {
+      "type": "boolean",
+      "title": "Fast",
+      "description": "Use the LightX2V LoRA: 6 steps instead of 20",
+      "default": true
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 60.0,
+      "minimum": 1.0,
+      "title": "Steps",
+      "description": "Empty: 6 in fast mode, 20 otherwise"
+     },
+     "guidance": {
+      "type": "number",
+      "maximum": 10.0,
+      "minimum": 1.0,
+      "title": "Guidance",
+      "description": "How strictly to follow the prompt. Everything over 1 takes twice as long, and is not meant for fast mode",
+      "default": 1.0
+     },
+     "shift": {
+      "type": "number",
+      "maximum": 12.0,
+      "minimum": 1.0,
+      "title": "Shift",
+      "description": "Higher: more steps for the large shapes. Lower: more for details",
+      "default": 5.0
+     },
+     "sampler": {
+      "type": "string",
+      "enum": [
+       "unipc",
+       "dpm++",
+       "euler"
+      ],
+      "title": "Sampler",
+      "default": "unipc"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 2147483647.0,
+      "minimum": 0.0,
+      "title": "Seed",
+      "description": "Empty: a random one"
+     },
+     "relight": {
+      "type": "boolean",
+      "title": "Relight",
+      "description": "replace: use Wan's relighting LoRA, so that the character gets the light of the video",
+      "default": true
+     },
+     "relight_strength": {
+      "type": "number",
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "Relight Strength",
+      "description": "replace: the strength of the relighting LoRA",
+      "default": 1.0
+     },
+     "fast_strength": {
+      "type": "number",
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "Fast Strength",
+      "description": "The strength of the fast mode's LoRA",
+      "default": 1.0
+     },
+     "segment_frames": {
+      "type": "integer",
+      "maximum": 121.0,
+      "minimum": 17.0,
+      "title": "Segment Frames",
+      "description": "How many frames are made at once. Fewer need less GPU memory, more than 77 were not trained",
+      "default": 77
+     },
+     "context_frames": {
+      "type": "integer",
+      "enum": [
+       1,
+       5
+      ],
+      "title": "Context Frames",
+      "description": "How many frames a segment takes over from the one before. 5 joins fast movements better",
+      "default": 1
+     },
+     "audio": {
+      "type": "boolean",
+      "title": "Audio",
+      "description": "Keep the sound of the video",
+      "default": true
+     },
+     "preview": {
+      "type": "boolean",
+      "title": "Preview",
+      "description": "Show what the video looks like while it is being made",
+      "default": true
+     },
+     "loras": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Loras",
+      "description": "Your own LoRAs and their strengths, as JSON: {\"name\": 0.8}. See /api/loras"
+     }
+    },
+    "type": "object",
+    "required": [
+     "face"
+    ],
+    "title": "Body_change_face_api_face_post"
+   },
+   "Body_check_face_api_face_check_post": {
+    "properties": {
+     "video": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video",
+      "description": "The video"
+     },
+     "motion": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Motion",
+      "description": "Instead of video: the ID of a motion from /api/motions"
+     },
+     "source_job": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Source Job",
+      "description": "Instead of video: the ID of an earlier job, to use its result"
+     },
+     "variant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when it is done",
+      "default": false
+     },
+     "resolution": {
+      "type": "string",
+      "enum": [
+       "480p",
+       "720p"
+      ],
+      "title": "Resolution",
+      "description": "How many pixels a frame has. 720p takes about three times as long and more GPU memory",
+      "default": "480p"
+     },
+     "start": {
+      "type": "number",
+      "maximum": 36000.0,
+      "minimum": 0.0,
+      "title": "Start",
+      "description": "Where in the video to start, in seconds",
+      "default": 0.0
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 600.0,
+      "minimum": 0.1,
+      "title": "Seconds",
+      "description": "How much of the video to use. Empty: all of it"
+     },
+     "fps": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 30.0,
+      "minimum": 8.0,
+      "title": "Fps",
+      "description": "Frames per second. Empty: as in the video, up to 30. Fewer are made faster"
+     },
+     "person": {
+      "type": "string",
+      "enum": [
+       "largest",
+       "left",
+       "right"
+      ],
+      "title": "Person",
+      "description": "Whom to follow when the video shows several people",
+      "default": "largest"
+     },
+     "person_x": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Person X",
+      "description": "Instead of person: the one whose head is closest to this spot, together with person_y. Shares of the frame's width and height"
+     },
+     "person_y": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Person Y",
+      "description": "See person_x"
+     },
+     "person_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 36000.0,
+      "minimum": 0.0,
+      "title": "Person At",
+      "description": "When they are at that spot, in seconds of the video. Empty: at the start"
+     },
+     "smooth": {
+      "type": "number",
+      "maximum": 0.95,
+      "minimum": 0.0,
+      "title": "Smooth",
+      "description": "Takes shaking out of the motion. High values also soften fast moves",
+      "default": 0.3
+     },
+     "face_area": {
+      "type": "string",
+      "enum": [
+       "face",
+       "head"
+      ],
+      "title": "Face Area",
+      "description": "What is made anew when there is a picture of a face. head also takes the hair from it",
+      "default": "face"
+     },
+     "face_margin": {
+      "type": "number",
+      "maximum": 0.5,
+      "minimum": 0.0,
+      "title": "Face Margin",
+      "description": "How far that reaches beyond it, as a share of the head's height",
+      "default": 0.08
+     },
+     "face_share": {
+      "type": "number",
+      "maximum": 0.8,
+      "minimum": 0.2,
+      "title": "Face Share",
+      "description": "How much of the square that is made anew the head fills. Higher: more detail. Lower: the model sees more of what is around it",
+      "default": 0.45
+     }
+    },
+    "type": "object",
+    "title": "Body_check_face_api_face_check_post"
+   },
    "Body_download_api_models_download_post": {
     "properties": {
      "name": {
@@ -1290,6 +2058,38 @@
      "name"
     ],
     "title": "Body_download_api_models_download_post"
+   },
+   "Body_find_faces_api_face_find_post": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image",
+      "description": "For example a frame of a video"
+     },
+     "variant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when it is done",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "image"
+    ],
+    "title": "Body_find_faces_api_face_find_post"
    },
    "Body_load_api_models_load_post": {
     "properties": {
@@ -1497,6 +2297,48 @@
       "title": "Person",
       "description": "Whom to follow when the video shows several people",
       "default": "largest"
+     },
+     "person_x": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Person X",
+      "description": "Instead of person: the one whose head is closest to this spot, together with person_y. Shares of the frame's width and height"
+     },
+     "person_y": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Person Y",
+      "description": "See person_x"
+     },
+     "person_at": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 36000.0,
+      "minimum": 0.0,
+      "title": "Person At",
+      "description": "When they are at that spot, in seconds of the video. Empty: at the start"
      },
      "smooth": {
       "type": "number",

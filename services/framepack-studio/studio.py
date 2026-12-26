@@ -307,6 +307,9 @@ def add_generation_job(
         sequence_prompts=None,  # Sequence: one prompt per segment; blank ones use prompt_text
         sequence_seconds=None,  # Sequence: one length per segment; missing ones use total_second_length
         chain_segments=True,  # Sequence: start each segment from the last frame of the one before
+        face_image=None,  # A face the people in the video should have (numpy array)
+        face_strength=0.6,
+        face_hold=False,
         only_params=False,
     ):
     """Queue a generation job and return its ID, or with ``only_params`` return its parameters."""
@@ -430,6 +433,9 @@ def add_generation_job(
         'combine_with_source': combine_with_source,  # Add combine_with_source parameter
         'num_cleaned_frames': num_cleaned_frames,
         'save_metadata_checked': save_metadata_checked,  # NEW: Add save_metadata_checked parameter
+        'face_image': face_image,
+        'face_strength': face_strength,
+        'face_hold': face_hold,
         **sequence_params,
     }
 

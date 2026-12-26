@@ -13,11 +13,13 @@ import random
 import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterator
-from dataclasses import dataclass, field, fields
+from contextlib import contextmanager
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 
 from PIL import Image
 
+from . import face as faces
 from . import loras, pose
 from .models import build_pipeline, free_memory
 from .retarget import MODES as RETARGET
@@ -71,11 +73,20 @@ class Options:
     # The motion
     retarget: str = choice("bones", RETARGET, "off: the skeleton as in the video. fit: as large as the character and where it stands. bones: also with its proportions. Not used by replace")
     person: str = choice("largest", pose.PEOPLE, "Whom to follow when the video shows several people")
+    person_x: float | None = limited(None, 0, 1, "Instead of person: the one whose head is closest to this spot, together with person_y. Shares of the frame's width and height")
+    person_y: float | None = limited(None, 0, 1, "See person_x")
+    person_at: float | None = limited(None, 0, 36000, "When they are at that spot, in seconds of the video. Empty: at the start")
     smooth: float = limited(0.3, 0, 0.95, "Takes shaking out of the motion. High values also soften fast moves")
     hands: bool = text(True, "Follow the fingers too")
     expressions: bool = text(True, "Follow the face too")
     mask_shape: str = choice("box", pose.MASKS, "replace: what is painted anew. body keeps more of the background, box has more room for hair and clothes")
     mask_margin: float = limited(0.12, 0, 0.5, "replace: how far that reaches around the person, as a share of their height")
+    # The face
+    face_area: str = choice("face", faces.AREAS, "What is made anew when there is a picture of a face. head also takes the hair from it")
+    face_margin: float = limited(0.08, 0, 0.5, "How far that reaches beyond it, as a share of the head's height")
+    face_share: float = limited(0.45, 0.2, 0.8, "How much of the square that is made anew the head fills. Higher: more detail. Lower: the model sees more of what is around it")
+    face_colour: bool = text(True, "Correct the small shift in colour that the model makes, so that the face goes with what is around it")
+    keep_rest: bool = text(True, "Keep the parts of the video before start and after its end, unchanged")
     # The model
     fast: bool = text(True, "Use the LightX2V LoRA: 6 steps instead of 20")
     steps: int | None = limited(None, 1, 60, "Empty: 6 in fast mode, 20 otherwise")
@@ -101,6 +112,8 @@ class Options:
                 raise ValueError(f"{f.name} must be between {meta['min']} and {meta['max']}")
         if (self.width is None) != (self.height is None):
             raise ValueError("width and height go together")
+        if (self.person_x is None) != (self.person_y is None):
+            raise ValueError("person_x and person_y go together")
         if not isinstance(self.loras, dict):
             raise ValueError('loras must be a JSON object, like {"name": 0.8}')
         known = loras.scan() if self.loras else []
@@ -110,6 +123,12 @@ class Options:
             if isinstance(weight, bool) or not isinstance(weight, (int, float)) or not -2 <= weight <= 2:
                 raise ValueError("The strength of a LoRA must be between -2 and 2")
         return self
+
+    def spot(self, fps: float, start: float) -> tuple[int, float, float] | None:
+        """Who to follow, for ``pose.follow``: the number of the frame, and where in it."""
+        if self.person_x is None or self.person_y is None:
+            return None
+        return (max(0, round((self.person_at - start) * fps)) if self.person_at is not None else 0), self.person_x, self.person_y
 
     def adapters(self) -> dict[str, float]:
         out = {}
@@ -137,7 +156,7 @@ class Hooks:
 
 @dataclass
 class Result:
-    video: Path
+    video: Path | None
     seed: int | None = None
     variant: str | None = None
     info: dict = field(default_factory=dict)
@@ -190,6 +209,7 @@ class Motion:
     start: float
     people: list[dict | None]
     audio: bool
+    first: int | None = None  # the number of its first frame, if the frames are counted from the start of the video
 
     @property
     def frames(self) -> int:
@@ -198,6 +218,11 @@ class Motion:
     @property
     def found(self) -> int:
         return sum(p is not None for p in self.people)
+
+
+class NoFace(ValueError):
+    def __init__(self):
+        super().__init__("No face was found in this part of the video.")
 
 
 class Engine:
@@ -247,32 +272,38 @@ class Engine:
     def _is_mock(self, name: str | None) -> bool:
         return get_variant(name or self.default_variant) is MOCK
 
-    def motion(self, video: Path, opts: Options, hooks: Hooks, mock: bool) -> Motion:
-        """Finds the poses. They are remembered, so making another video with the same motion starts right away."""
+    def motion(self, video: Path, opts: Options, hooks: Hooks, mock: bool, whole: bool = False) -> Motion:
+        """Finds the poses. They are remembered, so making another video with the same motion starts right away.
+
+        ``whole``: the frames are those of the whole video, in its own size and frame rate, and ``first`` says which is the first one used."""
         info = probe(video)
-        k = min(1.0, 1920 / max(info.width, info.height))  # 4K has nothing to add
+        k = min(1.0, (3840 if whole else 1920) / max(info.width, info.height))  # 4K has nothing to add to a motion
         size = (round(info.width * k / 2) * 2, round(info.height * k / 2) * 2)
-        fps = output_fps(opts, info.fps)
+        fps = output_fps(opts, info.fps) if opts.fps or not whole else round(min(60.0, max(1.0, info.fps)), 3)
+        first = round(opts.start * fps) if whole else None
         limit = min(MAX_FRAMES, max(1, round(opts.seconds * fps))) if opts.seconds else MAX_FRAMES
         with open(video, "rb") as f:
-            key = (hashlib.file_digest(f, "sha256").hexdigest(), fps, opts.start, limit, mock)
+            key = (hashlib.file_digest(f, "sha256").hexdigest(), fps, opts.start, limit, mock, whole)
         poses = self._poses.get(key)
         if poses is None:
             expected = min(limit, max(1, round((info.duration - opts.start) * fps))) if info.duration else 0
             poses = []
-            for frame in read_frames(video, fps, size, opts.start, limit):
+            frames = itertools.islice(read_frames(video, fps, size), first, first + limit) if whole else read_frames(video, fps, size, opts.start, limit)
+            for frame in frames:
                 hooks.check()
                 poses.append(self._detect(frame, mock, hooks))
                 if len(poses) % 10 == 1:
                     hooks.status(f"Reading the motion: frame {len(poses)}{f' of {expected}' if expected >= len(poses) else ''}")
+            if not poses:
+                raise ValueError("This part of the video has no frames.")
             self._poses[key] = poses
             while len(self._poses) > 8:
                 self._poses.popitem(last=False)
         self._poses.move_to_end(key)
-        people = pose.steady(pose.follow(poses, opts.person), opts.smooth, fps)
+        people = pose.steady(pose.follow(poses, opts.person, opts.spot(fps, opts.start)), opts.smooth, fps)
         if not any(people):
-            raise ValueError("Nobody was found in this part of the video. It has to show a person, at least from the waist up.")
-        return Motion(video, size, fps, opts.start, people, info.audio)
+            raise NoFace if whole else ValueError("Nobody was found in this part of the video. It has to show a person, at least from the waist up.")
+        return Motion(video, size, fps, opts.start, people, info.audio, first)
 
     def character(self, image: Image.Image, mock: bool, hooks: Hooks) -> dict | None:
         hooks.status("Looking at the character")
@@ -319,13 +350,14 @@ class Engine:
                 hooks.progress(i + 1, motion.frames)
         return Result(target, info=self._info(motion, size, matched))
 
-    def animate(self, video: Path, image: Image.Image, prompt: str, negative_prompt: str, opts: Options, hooks: Hooks, variant: str | None = None) -> Result:
+    def animate(self, video: Path, image: Image.Image, prompt: str, negative_prompt: str, opts: Options, hooks: Hooks, variant: str | None = None, face: Image.Image | None = None) -> Result:
+        """``face``: a picture of the character's face. The faces of the video are then made again from it, in a second pass."""
         mock = self._is_mock(variant)
-        replace = opts.mode == "replace"
+        replacing = opts.mode == "replace"
         motion = self.motion(video, opts, hooks, mock)
-        size = output_size(opts, motion.size if replace else image.size)
+        size = output_size(opts, motion.size if replacing else image.size)
         # Someone who is put into a video must be seen completely; a picture that comes to life fills the frame.
-        picture = place(image, size, crop=not replace)
+        picture = place(image, size, crop=not replacing)
         people, matched = self._fitted(motion, picture, size, opts, mock, hooks)
         self._release_detector()
 
@@ -335,47 +367,148 @@ class Engine:
         segments = plan(motion.frames, opts.segment_frames, opts.context_frames)
         total = steps * len(segments)
         hooks.check()
-        if mock:
-            from .mock import MockPreviewer as Preview
-            from .mock import MockSampler as Make
-        else:
-            from .preview import Previewer as Preview
-
-            Make = Sampler
-            loras.apply(self.pipe, opts.adapters(), hooks.status)
-            set_scheduler(self.pipe, opts.sampler, opts.shift)
-
         target, skeleton = hooks.folder / "video.mp4", hooks.folder / ".pose.mp4"
-        frames = self._inputs(motion, people, size, opts)
         audio = (motion.video, motion.start) if opts.audio and motion.audio else None
-        hooks.status("Reading the prompt and the character")
-        try:
+        # The second pass needs about as long as the first one.
+        first = replace(hooks, progress=lambda step, _: hooks.progress(step, 2 * total)) if face else hooks
+        with self._sampling(mock, opts, opts.adapters(), hooks):
             with VideoWriter(target, motion.fps, audio) as writer, VideoWriter(skeleton, motion.fps, crf=20) as pose_writer:
-                sampler = Make(self.pipe, picture, prompt.strip() or DEFAULT_PROMPT, negative_prompt.strip() or DEFAULT_NEGATIVE, size, steps, opts.guidance, seed, replace, opts.context_frames)
-                previewer = Preview(self.pipe) if opts.preview else None
-                kept: list[tuple] = []
-                for number, seg in enumerate(segments):
-                    name = f"Part {number + 1} of {len(segments)}" if len(segments) > 1 else "Making the video"
-                    hooks.status(f"{name}: preparing")
-                    kept = kept[len(kept) - seg.carried :] + list(itertools.islice(frames, seg.length - seg.carried))
-                    missing = seg.length - len(kept)  # past the end, it plays backwards a little; that is cut off below
-                    kept += list(itertools.islice(itertools.cycle(kept[-2::-1] or kept), missing))
-                    poses, faces, backgrounds, masks = zip(*kept)
-                    for p in poses[seg.carried : seg.length - missing]:
-                        pose_writer.write(p)
-
-                    def on_step(step, estimate, done=number * steps, name=name):
-                        hooks.check()
-                        hooks.status(name)
-                        hooks.progress(done + step, total)
-                        if previewer and step < steps:
-                            hooks.preview(previewer(estimate(), motion.fps))
-
-                    hooks.check()
-                    made = sampler.segment(seg, list(poses), list(faces), list(backgrounds) if replace else None, list(masks) if replace else None, on_step)
-                    for frame in made[: motion.frames - writer.frames]:
-                        writer.write(Image.fromarray(frame))
+                sampler = self._sampler(mock, picture, prompt, negative_prompt, size, steps, seed, replacing, opts, hooks)
+                inputs = self._inputs(motion, people, size, opts)
+                for given, frame in self._made(sampler, inputs, segments, replacing, steps, 0, total, motion.fps, mock, opts, first):
+                    pose_writer.write(given[0])
+                    writer.write(frame)
                 hooks.status("Saving")
+        info = self._info(motion, size, matched) | {"segments": len(segments), "segment_frames": segments[0].length, "steps": steps}
+        extras = {"pose": skeleton}
+        if face:
+            before = target.replace(hooks.folder / ".before.mp4")
+            # The character's head is where the skeleton's was.
+            at, spot = next((i, q) for i, p in enumerate(people) if p for q in p["body"] if q)
+            again = replace(opts, start=0.0, seconds=None, fps=motion.fps, person_x=spot[0], person_y=spot[1], person_at=at / motion.fps, seed=seed)
+            crops = self._expressions(motion) if opts.expressions else itertools.repeat(pose.face_crop(None, None))
+            second = replace(hooks, progress=lambda step, all_: hooks.progress(total + round(step / max(1, all_) * total), 2 * total))
+            try:
+                info["face"] = self.face(before, face, prompt, negative_prompt, again, second, variant, crops).info["face"]
+                extras["before"] = before
+            except NoFace as e:  # no reason to lose the video
+                log.warning("The face was left as it is: %s", e)
+                info["face"] = None
+                before.replace(target)
+        return Result(target, seed, chosen.name, info, extras)
+
+    def face(self, video: Path, face: Image.Image, prompt: str, negative_prompt: str, opts: Options, hooks: Hooks, variant: str | None = None, expressions: Iterator[Image.Image] | None = None) -> Result:
+        """The same video, with the face of someone in it made anew after a picture.
+
+        ``expressions``: what the face does in each frame, if that isn't to be read from the video."""
+        mock = self._is_mock(variant)
+        motion, squares, side = self._heads(video, opts, hooks, mock)
+        hooks.status("Looking at the face")
+        face = flatten(face)
+        picture, found = faces.portrait(face, pose.follow([self._detect(face, mock, hooks)])[0], side, opts.face_share)
+        self._release_detector()
+
+        chosen = self.load(variant, hooks)
+        steps = opts.steps or STEPS[opts.fast]
+        seed = opts.seed if opts.seed is not None else random.randrange(2**31)
+        parts = faces.spans([s is not None for s in squares], motion.fps)
+        plans = [plan(b - a, opts.segment_frames, opts.context_frames) for a, b in parts]
+        total = steps * sum(map(len, plans))
+        hooks.check()
+
+        def originals():
+            frames = read_frames(motion.video, motion.fps, motion.size)
+            return frames if opts.keep_rest else itertools.islice(frames, motion.first, motion.first + motion.frames)
+
+        def inputs():
+            """What the model gets for each frame in which the head can be seen."""
+            nonlocal expressions
+            expressions = expressions or (self._expressions(motion) if opts.expressions else itertools.repeat(pose.face_crop(None, None)))
+            frames = itertools.islice(read_frames(motion.video, motion.fps, motion.size), motion.first, None)
+            black = Image.new("RGB", (side, side))
+            for person, at, expression, frame in zip(motion.people, squares, expressions, frames):
+                if at is None:
+                    continue
+                person = at.inside(person, motion.size)
+                before = faces.cut(frame, at, side)
+                mask = faces.area(person, side, opts.face_area, opts.face_margin)
+                yield pose.draw(person, (side, side), opts.hands), expression, Image.composite(black, before, mask), mask, before, at
+
+        target = hooks.folder / "video.mp4"
+        audio = (motion.video, 0.0 if opts.keep_rest else motion.first / motion.fps) if opts.audio and motion.audio else None
+        offset = motion.first if opts.keep_rest else 0
+        with self._sampling(mock, opts, replace(opts, mode="replace").adapters(), hooks), VideoWriter(target, motion.fps, audio) as writer:
+            frames, given, done = originals(), inputs(), 0
+            for (a, b), segments in zip(parts, plans):
+                for frame in itertools.islice(frames, a + offset - writer.frames):
+                    writer.write(frame)
+                # Every part starts from the picture again, so that nothing drifts away from it.
+                sampler = self._sampler(mock, picture, prompt, negative_prompt, (side, side), steps, seed, True, opts, hooks)
+                paste = faces.Paste(opts.face_colour)
+                own = itertools.islice(given, b - a)
+                for (_, _, _, mask, before, at), made in self._made(sampler, own, segments, True, steps, done, total, motion.fps, mock, opts, hooks, "Making the face"):
+                    writer.write(paste(next(frames), made, at, mask, before))
+                done += steps * len(segments)
+            for frame in frames:
+                hooks.check()
+                writer.write(frame)
+            hooks.status("Saving")
+        info = self._info(motion, motion.size, None) | {"segments": sum(map(len, plans)), "steps": steps, "face": self._about(squares, side, found)}
+        return Result(target, seed, chosen.name, info)
+
+    def face_preview(self, video: Path, opts: Options, hooks: Hooks, variant: str | None = None) -> Result:
+        """Only what ``face`` would make anew, in red, to see whether it is the right one."""
+        import cv2
+        import numpy as np
+
+        mock = self._is_mock(variant)
+        motion, squares, side = self._heads(video, opts, hooks, mock)
+        self._release_detector()
+        target = hooks.folder / "motion.mp4"
+        frames = itertools.islice(read_frames(motion.video, motion.fps, motion.size), motion.first, None)
+        paste = faces.Paste(colour=False)
+        with VideoWriter(target, motion.fps, crf=20) as writer:
+            for i, (person, at, frame) in enumerate(zip(motion.people, squares, frames)):
+                hooks.check()
+                if at is not None:
+                    before = faces.cut(frame, at, side)
+                    red = Image.blend(before, Image.new("RGB", before.size, (255, 60, 60)), 0.45)
+                    pixels = np.array(paste(frame, red, at, faces.area(at.inside(person, motion.size), side, opts.face_area, opts.face_margin), before))
+                    cv2.rectangle(pixels, (round(at.x), round(at.y)), (round(at.x + at.side), round(at.y + at.side)), (255, 255, 255), max(1, max(motion.size) // 640))
+                    frame = Image.fromarray(pixels)
+                writer.write(frame)
+                hooks.progress(i + 1, motion.frames)
+        return Result(target, info=self._info(motion, motion.size, None) | {"face": self._about(squares, side)})
+
+    def find_faces(self, image: Image.Image, hooks: Hooks, variant: str | None = None) -> Result:
+        """Where the heads in a picture are."""
+        found = faces.boxes(self._detect(flatten(image), self._is_mock(variant), hooks))
+        self._release_detector()
+        return Result(None, info={"faces": found})
+
+    def _heads(self, video: Path, opts: Options, hooks: Hooks, mock: bool) -> tuple[Motion, list, int]:
+        """The person, the square around their head in each frame, and the size it is made in."""
+        motion = self.motion(video, opts, hooks, mock, whole=True)
+        squares = faces.track(motion.people, motion.size, motion.fps, opts.face_share)
+        if not any(squares):
+            raise NoFace
+        return motion, squares, output_size(Options(resolution=opts.resolution), (1, 1))[0]
+
+    @staticmethod
+    def _about(squares: list, side: int, found: bool | None = None) -> dict:
+        seen = [s.side for s in squares if s]
+        return {"frames": len(seen), "made_at": side, "pixels": round(sum(seen) / len(seen))} | ({} if found is None else {"found": found})
+
+    # ------------------------------------------------------------------ making frames
+
+    @contextmanager
+    def _sampling(self, mock: bool, opts: Options, adapters: dict[str, float], hooks: Hooks):
+        """The model as the options want it, and what its errors mean."""
+        try:
+            if not mock:
+                loras.apply(self.pipe, adapters, hooks.status)
+                set_scheduler(self.pipe, opts.sampler, opts.shift)
+            yield
         except Exception as e:
             if type(e).__name__ == "OutOfMemoryError":
                 raise RuntimeError("The GPU ran out of memory. Choose 480p, fewer frames per segment, or a smaller model.") from e
@@ -383,8 +516,43 @@ class Engine:
         finally:
             if hasattr(self.pipe, "maybe_free_model_hooks"):
                 self.pipe.maybe_free_model_hooks()
-        info = self._info(motion, size, matched) | {"segments": len(segments), "segment_frames": segments[0].length, "steps": steps}
-        return Result(target, seed, chosen.name, info, {"pose": skeleton})
+
+    def _sampler(self, mock: bool, picture: Image.Image, prompt: str, negative_prompt: str, size: tuple[int, int], steps: int, seed: int, replacing: bool, opts: Options, hooks: Hooks):
+        hooks.status("Reading the prompt and the character")
+        if mock:
+            from .mock import MockSampler as Make
+        else:
+            Make = Sampler
+        return Make(self.pipe, picture, prompt.strip() or DEFAULT_PROMPT, negative_prompt.strip() or DEFAULT_NEGATIVE, size, steps, opts.guidance, seed, replacing, opts.context_frames)
+
+    def _made(self, sampler, inputs: Iterator[tuple], segments: list, replacing: bool, steps: int, done: int, total: int, fps: float, mock: bool, opts: Options, hooks: Hooks,
+              what: str = "Making the video") -> Iterator[tuple[tuple, Image.Image]]:
+        """Each of the inputs (skeleton, face, background, mask, ...) and the frame that was made from it."""
+        if mock:
+            from .mock import MockPreviewer as Preview
+        else:
+            from .preview import Previewer as Preview
+        previewer = Preview(self.pipe) if opts.preview else None
+        kept: list[tuple] = []
+        for number, seg in enumerate(segments):
+            name = f"{what}: part {number + 1} of {len(segments)}" if len(segments) > 1 else what
+            hooks.status(f"{name}: preparing")
+            kept = kept[len(kept) - seg.carried :] + list(itertools.islice(inputs, seg.length - seg.carried))
+            missing = seg.length - len(kept)  # past the end, it plays backwards a little; that is cut off below
+            kept += list(itertools.islice(itertools.cycle(kept[-2::-1] or kept), missing))
+            poses, expressions, backgrounds, masks = zip(*(k[:4] for k in kept))
+
+            def on_step(step, estimate, before=done + number * steps, name=name):
+                hooks.check()
+                hooks.status(name)
+                hooks.progress(before + step, total)
+                if previewer and step < steps:
+                    hooks.preview(previewer(estimate(), fps))
+
+            hooks.check()
+            made = sampler.segment(seg, list(poses), list(expressions), list(backgrounds) if replacing else None, list(masks) if replacing else None, on_step)
+            for given, frame in zip(kept[seg.carried : seg.length - missing], made):
+                yield given, Image.fromarray(frame)
 
     def _release_detector(self) -> None:
         """Its GPU memory is needed for the video, and it loads in a moment."""
@@ -398,24 +566,26 @@ class Engine:
         return info | ({} if matched is None else {"fitted": matched})
 
     @staticmethod
-    def _inputs(motion: Motion, people: list[dict | None], size: tuple[int, int], opts: Options) -> Iterator[tuple]:
-        """What the model gets for each frame: skeleton, face, and for replace the background and the mask."""
-        replace = opts.mode == "replace"
-        frames = read_frames(motion.video, motion.fps, motion.size, motion.start, motion.frames) if opts.expressions or replace else itertools.repeat(None)
+    def _expressions(motion: Motion) -> Iterator[Image.Image]:
+        """The face of the person in each frame, for the model to read its expression from."""
+        frames = read_frames(motion.video, motion.fps, motion.size, motion.start, motion.frames) if motion.first is None else read_frames(motion.video, motion.fps, motion.size)
         box = None
-        empty = pose.face_crop(None, None)
+        for person, frame in zip(motion.people, itertools.islice(frames, motion.first, None)):
+            box = pose.face_box(person, motion.size) or box
+            yield pose.face_crop(frame, box)
+
+    def _inputs(self, motion: Motion, people: list[dict | None], size: tuple[int, int], opts: Options) -> Iterator[tuple]:
+        """What the model gets for each frame: skeleton, face, and for replace the background and the mask."""
+        replacing = opts.mode == "replace"
+        frames = read_frames(motion.video, motion.fps, motion.size, motion.start, motion.frames) if replacing else itertools.repeat(None)
+        expressions = self._expressions(motion) if opts.expressions else itertools.repeat(pose.face_crop(None, None))
         black = Image.new("RGB", size)
-        for person, original, frame in zip(people, motion.people, frames):
-            skeleton = pose.draw(person, size, opts.hands)
-            face = empty
-            if opts.expressions:
-                box = pose.face_box(original, motion.size) or box
-                face = pose.face_crop(frame, box)
+        for person, expression, frame in zip(people, expressions, frames):
             background = mask = None
-            if replace:
+            if replacing:
                 mask = pose.person_mask(person, size, opts.mask_shape, opts.mask_margin)
                 background = Image.composite(black, place(frame, size, crop=True), mask)
-            yield skeleton, face, background, mask
+            yield pose.draw(person, size, opts.hands), expression, background, mask
 
 
 __all__ = ["DEFAULT_NEGATIVE", "DEFAULT_PROMPT", "Engine", "Hooks", "Options", "Result", "Stopped", "output_size"]

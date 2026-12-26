@@ -73,6 +73,7 @@ OPTIONS = {
     "teacache_steps": (25, 1, 50, "TeaCache steps"),
     "teacache_threshold": (0.15, 0.01, 1.0, "TeaCache relative L1 threshold"),
     "end_frame_strength": (1.0, 0.05, 1.0, "How strongly the end frame guides the video"),
+    "face_strength": (0.6, 0.0, 1.0, "How much the model looks at the face picture; needs face"),
     "context_frames": (5, 2, 10, "extend: frames of the input video used as context"),
 }
 INT_OPTIONS = {"width", "height", "steps", "latent_window_size", "blend_sections", "magcache_max_skips",
@@ -87,7 +88,7 @@ PRESET_KEYS = {
     "magcache_threshold": "magcache_threshold", "magcache_max_consecutive_skips": "magcache_max_skips",
     "magcache_retention_ratio": "magcache_retention", "latent_type": "latent_type",
     "end_frame_strength_original": "end_frame_strength", "combine_with_source": "combine_with_source",
-    "num_cleaned_frames": "context_frames", "lora_values": "loras",
+    "num_cleaned_frames": "context_frames", "lora_values": "loras", "face_strength": "face_strength", "face_hold": "face_hold",
 }
 
 # More names, in the metadata files next to the videos.
@@ -205,6 +206,11 @@ def generation_options(
     teacache_steps: int | None = Form(None),
     teacache_threshold: float | None = Form(None),
     loras: str | None = Form(None, description='JSON {"name": weight, ...} (or a list of names, weight 1.0); see /api/loras'),
+    face: UploadFile | None = File(None, description="Optional picture of a face the people in the video should have. The FramePack model "
+                                                     "gets it itself, next to the start image"),
+    face_strength: float | None = Form(None, description=OPTIONS["face_strength"][3]),
+    face_hold: bool | None = Form(None, description="Also give the model the face picture as a finished frame far away in time. Stronger, "
+                                                    "but other parts of the picture can get into the video"),
     preset: str | None = Form(None, description="A saved preset of this generation type (see /presets); explicit fields override it"),
     save_metadata: bool = Form(True, description="Write the metadata JSON and start image next to the video"),
     remember: bool = Form(False, description="Keep these settings and inputs for GET /last-state"),
@@ -212,6 +218,7 @@ def generation_options(
     """The options shared by every generation endpoint. Only the fields a client sent are kept, so a
     preset can fill in the rest before the defaults do."""
     given = dict(locals())
+    given["face"] = _image(face, "face")
     return {k: v for k, v in given.items() if v is not None}
 
 
@@ -266,7 +273,9 @@ def create_api(
         """Save a request for GET /last-state, if it asked for that."""
         if not given.get("remember"):
             return
-        values = {k: v for k, v in (given | more).items() if k != "remember"}
+        values = {k: v for k, v in (given | more).items() if k not in ("remember", "face")}
+        if "face" in given:
+            media = media | {"face_image": given["face"]}
         try:
             await asyncio.to_thread(last_state.save, values | {"model_type": generation_type}, media)
         except Exception as e:  # never fail a job over this
@@ -312,7 +321,7 @@ def create_api(
     def resolve(model_type: str, given: dict) -> dict:
         """Merge explicit fields over the preset over the defaults, and validate."""
         values = {k: v[0] for k, v in OPTIONS.items()} | {
-            "negative_prompt": "", "cache": "magcache", "latent_type": "noise", "combine_with_source": True, "loras": {},
+            "negative_prompt": "", "cache": "magcache", "latent_type": "noise", "combine_with_source": True, "loras": {}, "face_hold": False,
         }
         given = {k: v for k, v in given.items() if k != "remember"}
         preset_name = given.pop("preset", None)
@@ -391,6 +400,9 @@ def create_api(
             lora_loaded_names=list(lora_names),
             lora_values=[weights.get(n, 1.0) for n in lora_names],
             save_metadata_checked=values.get("save_metadata", True),
+            face_image=values.get("face"),
+            face_strength=values["face_strength"],
+            face_hold=bool(values["face_hold"]),
             **more,
         )
 
@@ -718,6 +730,8 @@ def create_api(
             _bad("end_frame needs model=original")
         if "end_frame_strength" in names and end is None:
             _bad("The axis end_frame_strength needs an end_frame")
+        if "face_strength" in names and "face" not in opts:
+            _bad("The axis face_strength needs a face")
         if "latent_type" in names and img is not None:
             _bad("The axis latent_type is about videos without an image")
         await remember(type_of(model), given, {"input_image": img, "end_frame_image": end}, model=model, plot={
@@ -733,7 +747,8 @@ def create_api(
                     params["input_image"] = starts.setdefault(values["latent_type"], params["input_image"])
                 videos.append(params | {"plot": axes, "plot_cell": list(place)})
             shared = {k: v for k, v in videos[0].items() if k != "plot_cell"} | {
-                "model_type": type_of(model), "prompt_text": base["prompt"], "seed": base["seed"], "input_image": None, "end_frame_image": None}
+                "model_type": type_of(model), "prompt_text": base["prompt"], "seed": base["seed"], "input_image": None,
+                "end_frame_image": None, "face_image": None}
             return job_queue.add_job(shared, job_type=JobType.GRID, child_job_params_list=videos)
 
         return await respond([await asyncio.to_thread(add)], wait)
@@ -1021,7 +1036,7 @@ def create_api(
             "files": {name: f"{API_BASE_URL}/last-state/files/{name}" if f else None for name, f in state["media"].items()},
         }
 
-    @app.get("/last-state/files/{name}", summary="An input of the last state: 'input_image', 'input_video', 'end_frame_image', 'sequence_image_N' or 'batch_image_N'")
+    @app.get("/last-state/files/{name}", summary="An input of the last state: 'input_image', 'input_video', 'end_frame_image', 'face_image', 'sequence_image_N' or 'batch_image_N'")
     def get_last_state_file(name: str, download: bool = False):
         state = last_state.load()
         path = last_state.media_path(state, name) if state else None

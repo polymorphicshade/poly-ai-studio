@@ -26,6 +26,11 @@ class Settings(BaseModel):
     face: bool = Field(False, description="Follow the face too. The character can get the face shape of the person in the video")
     loop: bool = Field(False, description="End where it starts, for movements that are repeated, such as a walk")
 
+    # With a picture of the face
+    face_again: bool = Field(True, description="With a face picture: give each key picture that face in a step of its own, after it is drawn. Otherwise the picture is only shown while it is drawn")
+    face_hair: bool = Field(False, description="With face_again: take the hair of the face picture too")
+    face_video: bool = Field(False, description="With a face picture: show it to Framepack as well, for the frames between the key pictures")
+
     # The key pictures, from Qwen Image
     aspect: Literal["avatar", "video", "16:9", "9:16", "4:3", "3:4", "1:1"] = Field("avatar", description="The shape of the pictures and the video")
     description: Long = Field("", description="What the character looks like, or what else is in the picture. The avatar itself says most")

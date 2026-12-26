@@ -38,7 +38,7 @@ class Store:
         self._projects: dict[str, dict[str, Any]] = {}
         for file in self.folder.glob("*/project.json"):
             try:
-                project = json.loads(file.read_text("utf-8"))
+                project = {"face": None} | json.loads(file.read_text("utf-8"))  # older ones have none
                 project["settings"] = Settings(**project["settings"]).model_dump()
                 self._projects[file.parent.name] = project
             except (OSError, ValueError, KeyError, TypeError, ValidationError) as e:
@@ -55,7 +55,7 @@ class Store:
     def create(self, name: str, settings: Settings) -> dict[str, Any]:
         now = time.time()
         project = {"id": uuid.uuid4().hex[:12], "name": name, "created": now, "updated": now, "settings": settings.model_dump(), "seed": new_seed(),
-                   "avatar": None, "motion": None, "frames": [], "videos": []}
+                   "avatar": None, "face": None, "motion": None, "frames": [], "videos": []}
         self._projects[project["id"]] = project
         self.save(project)
         return project

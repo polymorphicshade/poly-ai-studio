@@ -9,7 +9,7 @@ const PLACES = ["Columns", "Rows", "Blocks of rows"]
 const NAMES: Record<string, string> = { magcache: "MagCache", teacache: "TeaCache", none: "None", f1: "F1", green: "Green screen" }
 
 /** What changes from video to video in a plot. */
-export function Axes({ axes, onChange, hasImage, hasEnd }: { axes: Axis[]; onChange: (axes: Axis[]) => void; hasImage: boolean; hasEnd: boolean }) {
+export function Axes({ axes, onChange, hasImage, hasEnd, hasFace }: { axes: Axis[]; onChange: (axes: Axis[]) => void; hasImage: boolean; hasEnd: boolean; hasFace: boolean }) {
   const { options: { plot, latent_types, caches } } = useData()
   const choices: Record<string, string[]> = { model: ["original", "f1"], latent_type: latent_types, cache: caches }
   const count = axes.reduce((n, a) => n * countValues(axisValues(a, plot.axes)), axes.length ? 1 : 0)
@@ -22,7 +22,7 @@ export function Axes({ axes, onChange, hasImage, hasEnd }: { axes: Axis[]; onCha
       {[...axes, ...(axes.length < PLACES.length ? [null] : [])].map((axis, i) => {
         const usedElsewhere = (name: string) => axes.some((a, at) => at !== i && a.axis === name && plot.axes[name].kind !== "text")
         const options = Object.entries(plot.axes)
-          .filter(([name]) => name === axis?.axis || (!usedElsewhere(name) && (name !== "latent_type" || !hasImage) && (name !== "end_frame_strength" || hasEnd)))
+          .filter(([name]) => name === axis?.axis || (!usedElsewhere(name) && (name !== "latent_type" || !hasImage) && (name !== "end_frame_strength" || hasEnd) && (name !== "face_strength" || hasFace)))
           .map(([value, { label }]) => ({ value, label }))
         const set = (values: string) => onChange(axes.map((a, at) => (at === i ? { ...a, values } : a)))
         const known = axis && plot.axes[axis.axis]

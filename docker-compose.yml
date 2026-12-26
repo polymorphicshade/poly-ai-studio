@@ -199,6 +199,17 @@ services:
       - ${CONFIG_DIR:-./data/config}/animation:/data/animations
       - ${OUTPUTS_DIR:-./data/outputs}/animation:/data/outputs
 
+  # Has no models: wan makes the faces in the videos, and qwen-image the pictures of faces.
+  face:
+    <<: *container
+    build: ./services/face
+    image: ai-studio-face
+    environment:
+      GATEWAY_URL: http://gateway:8090   # where the other services are
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/face:/data/faces
+      - ${OUTPUTS_DIR:-./data/outputs}/face:/data/outputs
+
   # Runs once before the others: makes the folders above and gives the ones Docker made as root to uid 1000, the user
   # every service runs as. Folders that belong to someone else are left alone.
   init:
@@ -219,11 +230,11 @@ services:
         for dir in \
             models/qwen-chat models/chatterbox models/qwen-tts models/qwen-image models/stable-diffusion models/framepack models/wan \
             outputs/character outputs/chatterbox outputs/qwen-tts outputs/qwen-image outputs/stable-diffusion outputs/framepack \
-            outputs/wan outputs/animation \
+            outputs/wan outputs/animation outputs/face \
             config/gateway/tls config/qwen-chat config/character config/chatterbox/library config/chatterbox/prompts config/qwen-tts \
             config/stable-diffusion/models config/stable-diffusion/outputs config/stable-diffusion \
             config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack \
-            config/wan config/animation
+            config/wan config/animation config/face
         do
             mkdir -p "$$dir"
             [ "$$(stat -c %u "$$dir")" != 0 ] || chown -R 1000:1000 "$$dir" || echo "$$dir belongs to root, which can't be changed"

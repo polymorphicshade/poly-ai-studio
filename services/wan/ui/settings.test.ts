@@ -3,13 +3,19 @@ import type { Options } from "./api"
 import { DEFAULTS, fields, fromJob } from "./settings"
 
 const of = (value: string | number | boolean | null) => ({ default: value, description: "" })
-const options = { options: { mode: of("animate"), retarget: of("bones"), mask_margin: of(0.12), guidance: of(1), steps: of(null), seed: of(null), fast: of(true), start: of(0) } } as unknown as Options
+const options = { options: { mode: of("animate"), retarget: of("bones"), mask_margin: of(0.12), guidance: of(1), steps: of(null), seed: of(null), fast: of(true), face_margin: of(0.08), start: of(0) } } as unknown as Options
 
 test("only what has an effect is sent", () => {
   const s = { ...DEFAULTS, prompt: " dance ", negative_prompt: "blurry", values: { retarget: "off", mask_margin: 0.3, steps: null, fast: false, old_option: 1 } }
   expect(fields(s, options)).toEqual({ mode: "animate", prompt: "dance", variant: "", preview: true, retarget: "off", fast: false })
   expect(fields({ ...s, mode: "replace" }, options)).toMatchObject({ mode: "replace", mask_margin: 0.3 })
   expect(fields({ ...s, values: { guidance: 3 } }, options)).toMatchObject({ guidance: 3, negative_prompt: "blurry" })
+})
+
+test("the options of the face go with a face", () => {
+  const s = { ...DEFAULTS, values: { face_margin: 0.2 } }
+  expect(fields(s, options)).not.toHaveProperty("face_margin")
+  expect(fields(s, options, true)).toMatchObject({ face_margin: 0.2 })
 })
 
 test("a job's settings come back", () => {

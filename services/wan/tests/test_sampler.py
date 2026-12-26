@@ -148,3 +148,24 @@ def test_the_plan():
                 assert len(segments) == 1 or segments[-1].start + carried < total  # none that only repeats
                 assert all(b.start == a.start + a.length - carried for a, b in zip(segments, segments[1:]))
     assert plan(77) == [Segment(0, 77, 0)] and len(plan(78)) == 2
+
+
+@pytest.mark.parametrize("mode", ["animate", "replace"])
+def test_a_video_and_then_its_face(pipe, clip, character, tmp_path, monkeypatch, mode):
+    """The whole way with the real model code. Only the detector is a stand-in."""
+    from wan_animate import engine, mock, pose, video
+
+    monkeypatch.setattr(pose, "FACE_SIZE", FACE)
+    monkeypatch.setattr(engine, "output_size", lambda opts, source: SIZE)
+    runner = engine.Engine("q4_k_m")
+    monkeypatch.setattr(runner, "_detect", lambda image, *_: mock.detect(image))
+    monkeypatch.setattr(runner, "load", lambda name, hooks: setattr(runner, "pipe", pipe) or engine.get_variant("q4_k_m"))
+    steps, previews = [], []
+    hooks = engine.Hooks(tmp_path, progress=lambda step, total: steps.append((step, total)), preview=previews.append)
+    opts = engine.Options(mode=mode, seconds=0.8, steps=2, fast=False, relight=False, seed=1, segment_frames=17).validate()
+    result = runner.animate(clip, character, "", "", opts, hooks, None, character)
+    assert result.info["frames"] == 24 and result.info["face"] | {"pixels": 0} == {"frames": 24, "made_at": 32, "pixels": 0, "found": True}
+    assert steps == [(i, 8) for i in range(1, 9)] and len(previews) == 4 and result.seed == 1
+    before, after = (list(video.read_frames(f)) for f in (result.extras["before"], result.video))
+    assert len(before) == len(after) == 24 and before[0].size == after[0].size == SIZE
+    assert any((np.asarray(a) != np.asarray(b)).any() for a, b in zip(before, after))

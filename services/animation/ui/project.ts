@@ -81,9 +81,11 @@ export function useProject(id: string, onChange: () => void) {
     await flush()
     const mine = ++turn.current
     const next = await send<Project>(method, url + path, body)
+    // Something else was asked for in the meantime, and its answer may not know of this yet, such as of a large upload.
     if (mine === turn.current) show(next)
+    else await refresh()
     return next
-  }, [url, flush, show])
+  }, [url, flush, show, refresh])
 
   useEffect(() => () => void flush().catch(() => {}), [flush]) // another project is opened, or the page
   const busy = !!project && project.run.state !== "idle"

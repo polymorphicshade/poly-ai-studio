@@ -95,8 +95,7 @@ class JobManager:
                 if data["id"] != file.parent.name or not video.is_file():
                     continue
                 job = Job(folder=file.parent, status="done", message="Done", video=video, **{k: data[k] for k in KEPT})
-                if (skeleton := file.parent / ".pose.mp4").is_file():
-                    job.extras["pose"] = skeleton
+                job.extras = {name: extra for name in ("pose", "before") if (extra := file.parent / f".{name}.mp4").is_file()}
                 job.over.set()
                 self.jobs[job.id] = job
             except (ValueError, KeyError, TypeError, OSError) as e:

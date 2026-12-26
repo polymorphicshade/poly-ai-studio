@@ -12,7 +12,7 @@ import { plural, seconds } from "@/lib/format"
 import { usePolling, useVisible } from "@/lib/hooks"
 import { API, isOver, type Job } from "./api"
 
-const KINDS: Record<string, string> = { animate: "Video", motion: "Motion preview", download: "Download", load: "Loading a model" }
+const KINDS: Record<string, string> = { animate: "Video", motion: "Motion preview", face: "Face", face_check: "Face check", faces: "Looking for faces", download: "Download", load: "Loading a model" }
 
 /** All jobs of the server, newest first: they go on, and stay in the list, when the page is closed. */
 export function useJobs() {
@@ -59,7 +59,7 @@ export function JobList({ jobs, refresh, use }: { jobs: Job[] | null; refresh: (
 
 function JobCard({ job, refresh, use }: { job: Job; refresh: () => Promise<void>; use: Use }) {
   const { status, progress, info, params } = job
-  const [skeleton, setSkeleton] = useState(false)
+  const [shown, setShown] = useState<"video" | "pose" | "before">("video")
   const wait = useGpuWait()
   const over = isOver(job)
   const video = job.videos[0]?.url
@@ -105,11 +105,13 @@ function JobCard({ job, refresh, use }: { job: Job; refresh: () => Promise<void>
       {status === "error" && <Notice>{job.error || "It failed"}</Notice>}
       {status === "cancelled" && <p className="text-muted-foreground text-xs">Cancelled</p>}
       {info.fitted === false && <Notice tone="warning">No person was found in the character's picture, so the motion could not be fitted to it. It works best with a picture that shows the whole body from the front.</Notice>}
+      {info.face === null && <Notice tone="warning">No face was found in the video, so it is as it was before that step.</Notice>}
+      {info.face?.found === false && <Notice tone="warning">No face was found in the picture of the face, so all of the picture was used. It works best with a clear one of only the face.</Notice>}
       {!!info.missing && info.missing > (info.frames ?? 0) / 10 && <Notice tone="warning">{`The person can't be seen in ${plural(info.missing, "frame")} of ${info.frames}.`}</Notice>}
 
       {video ? (
         <>
-          <video key={skeleton ? "pose" : "video"} src={skeleton ? job.extras.pose : video} controls loop muted autoPlay={job.kind === "motion" || skeleton} preload="metadata" className="mx-auto max-h-[60vh] rounded-md" />
+          <video key={shown} src={shown === "video" ? video : job.extras[shown]} controls loop muted autoPlay={job.kind === "motion" || shown !== "video"} preload="metadata" className="mx-auto max-h-[60vh] rounded-md" />
           <div className="flex flex-wrap items-center gap-1.5">
             {job.kind === "animate" && (
               <>
@@ -147,10 +149,13 @@ function JobCard({ job, refresh, use }: { job: Job; refresh: () => Promise<void>
                     <DropdownMenuItem onSelect={() => use.motion(job)}>Add it to the motions</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
-                {job.extras.pose && (
-                  <Button variant="ghost" size="sm" aria-pressed={skeleton} onClick={() => setSkeleton(!skeleton)}>
-                    {skeleton ? "Show the video" : "Show the skeleton"}
-                  </Button>
+                {(["before", "pose"] as const).map(
+                  (what) =>
+                    job.extras[what] && (
+                      <Button key={what} variant="ghost" size="sm" aria-pressed={shown === what} onClick={() => setShown(shown === what ? "video" : what)}>
+                        {shown === what ? "Show the video" : what === "pose" ? "Show the skeleton" : "Show it before the face"}
+                      </Button>
+                    ),
                 )}
               </>
             )}

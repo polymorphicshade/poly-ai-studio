@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from PIL import Image, ImageOps, UnidentifiedImageError
 from starlette.background import BackgroundTask
 
-from . import __version__, dwpose, engine, loras, models, pose, retarget, sampler, video
+from . import __version__, dwpose, engine, face as faces, loras, models, pose, retarget, sampler, video
 from .engine import DEFAULT_NEGATIVE, DEFAULT_PROMPT, Engine, Options
 from .jobs import OVER, Job, JobManager
 from .motions import Motions
@@ -30,14 +30,16 @@ from .variants import DEFAULT_VARIANT, get_variant, list_variants
 
 DESCRIPTION = """Wan2.2-Animate: a picture of a character moves like the person in a video, or takes the person's place in it.
 
-The video can be a file, a motion from the library (`/api/motions`) or an earlier result."""
+The video can be a file, a motion from the library (`/api/motions`) or an earlier result.
+
+`/api/face` gives someone in a video the face of a picture, and keeps everything else."""
 
 
 def _defaults() -> dict:
     return {f.name: f.default if f.default is not MISSING else None for f in fields(Options)}
 
 
-def options_form(only: set[str] | None = None):
+def options_form(only: set[str] | None = None, without: frozenset[str] = frozenset()):
     """Options as form fields, for FastAPI: the same names, defaults and limits as in ``engine.Options``."""
     hints = get_type_hints(Options)
 
@@ -53,7 +55,7 @@ def options_form(only: set[str] | None = None):
 
     parameters = []
     for f in fields(Options):
-        if only and f.name not in only:
+        if (only and f.name not in only) or f.name in without:
             continue
         kind, default, meta = hints[f.name], f.default, f.metadata
         if f.name == "loras":
@@ -66,16 +68,24 @@ def options_form(only: set[str] | None = None):
 
 
 # What decides how the motion looks, for the preview without the model
-MOTION_FIELDS = {"mode", "resolution", "aspect", "width", "height", "start", "seconds", "fps", "retarget", "person", "smooth", "hands", "mask_shape", "mask_margin"}
+MOTION_FIELDS = {"mode", "resolution", "aspect", "width", "height", "start", "seconds", "fps", "retarget", "person", "smooth", "hands", "mask_shape", "mask_margin", "person_x", "person_y", "person_at"}
 
 
-def _picture(upload: UploadFile) -> Image.Image:
+# What decides which part of a video /api/face makes anew
+FACE_CHECK = {"resolution", "start", "seconds", "fps", "person", "person_x", "person_y", "person_at", "smooth", "face_area", "face_margin", "face_share"}
+FACE_FIELDS = FACE_CHECK | {
+    "hands", "expressions", "face_colour", "keep_rest", "fast", "steps", "guidance", "shift", "sampler", "seed", "relight", "relight_strength", "fast_strength",
+    "segment_frames", "context_frames", "audio", "preview", "loras",
+}
+
+
+def _picture(upload: UploadFile, name: str = "image") -> Image.Image:
     try:
         image = Image.open(io.BytesIO(upload.file.read()))
         image.load()
         return ImageOps.exif_transpose(image)
     except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError) as e:
-        raise HTTPException(400, "image is not a picture that can be read") from e
+        raise HTTPException(400, f"{name} is not a picture that can be read") from e
 
 
 def create_app(engine_: Engine | None = None, outputs: str | Path = "outputs", motions_dir: str | Path = "motions") -> FastAPI:
@@ -152,6 +162,7 @@ def create_app(engine_: Engine | None = None, outputs: str | Path = "outputs", m
             "retarget": retarget.MODES,
             "people": pose.PEOPLE,
             "masks": pose.MASKS,
+            "face_areas": faces.AREAS,
             "samplers": sampler.SAMPLERS,
             "steps": {"fast": engine.STEPS[True], "normal": engine.STEPS[False]},
             "prompt": DEFAULT_PROMPT,
@@ -225,21 +236,25 @@ def create_app(engine_: Engine | None = None, outputs: str | Path = "outputs", m
     MOTION = Form(None, description="Instead of video: the ID of a motion from /api/motions")
     SOURCE_JOB = Form(None, description="Instead of video: the ID of an earlier job, to use its result")
 
+    PROMPT = Form("", description="What is seen, in a sentence. It matters little: the picture and the video say most. Empty: Wan's own standard prompt")
+    NEGATIVE = Form("", description="What to avoid. Only used with guidance over 1. Empty: Wan's own")
+    VARIANT = Form(None, description="The model, from /api/models. Empty: the default")
+
     @app.post("/api/animate", tags=["video"], status_code=202, summary="Move a character like the person in a video")
     async def animate(
         image: UploadFile = File(..., description="The character. For replace, best one that is seen completely"),
         video: UploadFile | None = VIDEO, motion: str | None = MOTION, source_job: str | None = SOURCE_JOB,
-        prompt: str = Form("", description="What is seen, in a sentence. It matters little: the picture and the video say most. Empty: Wan's own standard prompt"),
-        negative_prompt: str = Form("", description="What to avoid. Only used with guidance over 1. Empty: Wan's own"),
-        variant: str | None = Form(None, description="The model, from /api/models. Empty: the default"),
-        opts: Options = Depends(options_form()),
+        face: UploadFile | None = File(None, description="A picture of the character's face. The faces of the video are made again from it, in a second pass that takes about as long as the first"),
+        prompt: str = PROMPT, negative_prompt: str = NEGATIVE, variant: str | None = VARIANT,
+        opts: Options = Depends(options_form(without=frozenset({"keep_rest"}))),
         wait: bool = Form(False, description="Answer when the video is done"),
     ):
         name = check(variant)
         picture = await asyncio.to_thread(_picture, image)
+        close = await asyncio.to_thread(_picture, face, "face") if face and face.filename else None
         file, folder, about = await asyncio.to_thread(source, video, motion, source_job)
-        params = asdict(opts) | {"prompt": prompt, "negative_prompt": negative_prompt, "variant": name, "image": image.filename} | about
-        job = jobs.submit("animate", lambda hooks: runner.animate(file, picture, prompt, negative_prompt, opts, hooks, name), params, prompt.strip() or None, folder, keep=True)
+        params = asdict(opts) | {"prompt": prompt, "negative_prompt": negative_prompt, "variant": name, "image": image.filename, "face": face.filename if close else None} | about
+        job = jobs.submit("animate", lambda hooks: runner.animate(file, picture, prompt, negative_prompt, opts, hooks, name, close), params, prompt.strip() or None, folder, keep=True)
         return await respond(job, wait)
 
     @app.post("/api/motion", tags=["video"], status_code=202, summary="Look at the motion before making the video")
@@ -258,6 +273,49 @@ def create_app(engine_: Engine | None = None, outputs: str | Path = "outputs", m
         file, folder, about = await asyncio.to_thread(source, video, motion, source_job)
         params = {k: v for k, v in asdict(opts).items() if k in MOTION_FIELDS} | about
         return await respond(jobs.submit("motion", lambda hooks: runner.preview(file, picture, opts, hooks, name), params, uploads=folder), wait)
+
+    @app.post("/api/face", tags=["face"], status_code=202, summary="Give someone in a video the face of a picture")
+    async def change_face(
+        face: UploadFile = File(..., description="The face. Best from the front, sharp, and with even light"),
+        video: UploadFile | None = File(None, description="The video"), motion: str | None = MOTION, source_job: str | None = SOURCE_JOB,
+        prompt: str = PROMPT, negative_prompt: str = NEGATIVE, variant: str | None = VARIANT,
+        opts: Options = Depends(options_form(FACE_FIELDS)),
+        keep: bool = Form(True, description="Put the video into the outputs. Otherwise it is there until the service stops"),
+        wait: bool = Form(False, description="Answer when the video is done"),
+    ):
+        """Only the face is made anew, enlarged, with the expression it has in the video. Everything else stays as it is, also the size
+        and the frame rate. It works on any video in which a face can be found, whatever it was made with."""
+        name = check(variant)
+        picture = await asyncio.to_thread(_picture, face, "face")
+        file, folder, about = await asyncio.to_thread(source, video, motion, source_job)
+        params = {k: v for k, v in asdict(opts).items() if k in FACE_FIELDS} | {"prompt": prompt, "negative_prompt": negative_prompt, "variant": name, "face": face.filename} | about
+        job = jobs.submit("face", lambda hooks: runner.face(file, picture, prompt, negative_prompt, opts, hooks, name), params, prompt.strip() or None, folder, keep=keep)
+        return await respond(job, wait)
+
+    @app.post("/api/face/check", tags=["face"], status_code=202, summary="Look at what /api/face would make anew")
+    async def check_face(
+        video: UploadFile | None = File(None, description="The video"), motion: str | None = MOTION, source_job: str | None = SOURCE_JOB,
+        variant: str | None = Form(None, include_in_schema=False),
+        opts: Options = Depends(options_form(FACE_CHECK)),
+        wait: bool = Form(False, description="Answer when it is done"),
+    ):
+        """The part of the video with that area in red. Takes seconds, since it doesn't need the model. The result is not kept."""
+        name = check(variant)
+        file, folder, about = await asyncio.to_thread(source, video, motion, source_job)
+        params = {k: v for k, v in asdict(opts).items() if k in FACE_CHECK} | about
+        return await respond(jobs.submit("face_check", lambda hooks: runner.face_preview(file, opts, hooks, name), params, uploads=folder), wait)
+
+    @app.post("/api/face/find", tags=["face"], status_code=202, summary="Find the faces in a picture")
+    async def find_faces(
+        image: UploadFile = File(..., description="For example a frame of a video"),
+        variant: str | None = Form(None, include_in_schema=False),
+        wait: bool = Form(False, description="Answer when it is done"),
+    ):
+        """`info.faces` of the job has them from left to right. `x` and `y` of one are what `person_x` and `person_y` take, and `box` is around the head
+        (left, top, right, bottom). All are shares of the width and height."""
+        name = check(variant)
+        picture = await asyncio.to_thread(_picture, image)
+        return await respond(jobs.submit("faces", lambda hooks: runner.find_faces(picture, hooks, name)), wait)
 
     # ------------------------------------------------------------------ jobs
 
@@ -310,7 +368,7 @@ def create_app(engine_: Engine | None = None, outputs: str | Path = "outputs", m
             raise HTTPException(400, str(e)) from e
         return FileResponse(target, media_type=video.FORMATS[format], filename=name, background=BackgroundTask(shutil.rmtree, folder, True))
 
-    @app.get("/api/jobs/{job_id}/extras/{name}", tags=["jobs"], summary="The skeleton a video was made with (name: pose)", response_class=FileResponse, responses={200: {"content": {"video/mp4": {}}}})
+    @app.get("/api/jobs/{job_id}/extras/{name}", tags=["jobs"], summary="The skeleton a video was made with (name: pose), or the video before its face was made again (before)", response_class=FileResponse, responses={200: {"content": {"video/mp4": {}}}})
     def extra(job_id: str, name: str):
         return FileResponse(video_of(job_id, name), media_type="video/mp4")
 

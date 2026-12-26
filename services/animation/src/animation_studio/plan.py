@@ -75,8 +75,22 @@ def _inside(people: list[dict | None], size: tuple[int, int]) -> list[dict | Non
     return [p and {key: part and [q and [round(q[0] * k + shift[0], 5), round(q[1] * k + shift[1], 5)] for q in part] for key, part in p.items()} for p in people]
 
 
-def picture_prompt(settings: Settings, second: bool) -> str:
-    """``second``: the first key picture is shown too."""
+def head(person: dict, size: tuple[int, int]) -> list[int] | None:
+    """The box around the head of a skeleton in pixels, or None if the face can't be seen."""
+    nose, neck, *_ = body = person["body"]
+    if not nose or not any(body[i] for i in (14, 15)):
+        return None
+    points = [(p[0] * size[0], p[1] * size[1]) for p in (nose, neck, *body[14:18]) if p]
+    (x, y), length = points[0], max(math.dist(points[0], p) for p in points[1:])
+    if not neck:
+        length *= 2  # from the nose to an ear
+    box = [x - 1.2 * length, y - 1.3 * length, x + 1.2 * length, y + length]
+    left, top, right, bottom = (round(min(size[i % 2], max(0, v))) for i, v in enumerate(box))
+    return [left, top, right, bottom] if right - left >= 16 and bottom - top >= 16 else None
+
+
+def picture_prompt(settings: Settings, second: bool, face: bool = False) -> str:
+    """``second``: the first key picture is shown too. ``face``: and, as the last one, a picture of the face."""
     text = ["The same character as in <image1>, in a new pose that follows the skeleton exactly. Keep the character's face, hair, body, clothes, colours and art style of <image1>. The whole character is one single figure."]
     if settings.description:
         text.append(settings.description.rstrip(".") + ".")
@@ -88,6 +102,8 @@ def picture_prompt(settings: Settings, second: bool) -> str:
         text.append("The background is the one of <image1>.")
     if second:
         text.append("The background, light, camera and size of the character are exactly those of <image2>, which is another moment of the same scene.")
+    if face:
+        text.append(f"The character's face is the one in <image{3 if second else 2}>, which only shows how the face looks: the same facial structure, eyes, nose, mouth and skin, in the art style of <image1>.")
     return " ".join(text)
 
 

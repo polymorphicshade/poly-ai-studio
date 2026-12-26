@@ -1,5 +1,5 @@
 import { type Models as PictureModels } from "@services/qwen-image/ui/api"
-import { Film, Loader2, PersonStanding, Square } from "lucide-react"
+import { Film, Loader2, PersonStanding, ScanFace, Square, X } from "lucide-react"
 import { useEffect, useState } from "react"
 import { confirm } from "@/components/dialogs"
 import { Field, Hint, Notice, NumberField, Row, Section, SeedField, Segmented, SelectField, SliderField, SwitchField, TextArea, TextField } from "@/components/fields"
@@ -10,7 +10,7 @@ import { Progress } from "@/components/ui/progress"
 import { ClipInput, type Part, WHOLE } from "@/components/video"
 import { attempt, form, getJson } from "@/lib/api"
 import { plural, seconds } from "@/lib/format"
-import { API, avatarUrl, doing, motionUrl, type Project, type Settings, type Stage } from "./api"
+import { API, avatarUrl, doing, faceUrl, motionUrl, type Project, type Settings, type Stage } from "./api"
 import { Frames, Strip, TakeFrames } from "./frames"
 import { type Act, useProject } from "./project"
 import { Skeleton, SkeletonEditor, type Subject } from "./skeleton"
@@ -58,6 +58,14 @@ export function Studio({ id, picker, onChange }: { id: string; picker: React.Rea
       {picker}
       {missing.length > 0 && <Notice tone="warning">{`${missing.join(" and ")} ${missing.length > 1 ? "are" : "is"} not running. This page needs ${missing.length > 1 ? "them" : "it"}.`}</Notice>}
       <AvatarInput project={project} act={act} busy={busy} onFile={setAvatar} onEdit={setEditing} />
+      <FaceInput project={project} act={act} busy={busy} />
+      {project.face && (
+        <>
+          <SwitchField label="A step of its own for the face" hint="Each key picture gets the face after it is drawn, which is more exact and takes longer. Off: the face is only shown while the picture is drawn" checked={s.face_again} onChange={set("face_again")} />
+          {s.face_again && <SwitchField label="The hair too" hint="Off: the hair of the character's picture" checked={s.face_hair} onChange={set("face_hair")} />}
+          <SwitchField label="Show it to Framepack too" hint="For the frames between the key pictures, if the face changes there" checked={s.face_video} onChange={set("face_video")} />
+        </>
+      )}
       {sending ? (
         <Field label="Motion">
           <p className="text-muted-foreground flex items-center justify-center gap-2 rounded-lg border border-dashed p-6 text-xs">
@@ -84,7 +92,7 @@ export function Studio({ id, picker, onChange }: { id: string; picker: React.Rea
         <SelectField label="Fit the motion to the character" hint="Body proportions suits characters that aren't built like the figure in the video" value={s.retarget} onChange={(v) => change({ retarget: v as Settings["retarget"] })} options={[{ value: "bones", label: "Body proportions" }, { value: "fit", label: "Size and position" }, { value: "off", label: "As in the video" }]} />
         {s.retarget !== "off" && <SwitchField label="Keep the figure in the picture" hint="Makes the character smaller if a pose needs more room" checked={s.keep_inside} onChange={set("keep_inside")} />}
         <SwitchField label="Fingers" hint="Turn it off if the hands come out badly" checked={s.hands} onChange={set("hands")} />
-        <SwitchField label="Face" hint="Follows the expression too. The character can get the face shape of the figure in the video" checked={s.face} onChange={set("face")} />
+        <SwitchField label="Expression" hint="Follows the face too. The character can get the face shape of the figure in the video" checked={s.face} onChange={set("face")} />
       </Section>
       <Section title="Key pictures" note="Qwen Image">
         <TextArea label="Description (optional)" className="min-h-16" placeholder="A knight in silver armour with a red cape" hint="Helps with details that get lost" value={s.description} onChange={set("description")} />
@@ -205,6 +213,31 @@ function ReplaceButton({ accept, onFile, children }: { accept: string; onFile: (
     }}>
       {children}
     </Button>
+  )
+}
+
+function FaceInput({ project, act, busy }: { project: Project; act: Act; busy: boolean }) {
+  const set = (image: File) => !busy && void attempt(() => act("PUT", "/face", form({ image })))
+  const { over, props } = useDrop(([file]) => set(file))
+  const hint = "The same face in all pictures. Best is a sharp picture of the face alone, in the style of the character"
+  if (!project.face) {
+    return (
+      <Field label="Face (optional)" hint={hint}>
+        <FileArea label="Face" onFiles={([file]) => set(file)}>
+          <ScanFace className="size-5" /> Drop a picture or click to choose one
+        </FileArea>
+      </Field>
+    )
+  }
+  return (
+    <Field label="Face" action={!busy && <ReplaceButton accept="image/*" onFile={set}>Another picture</ReplaceButton>}>
+      <div className={`flex items-center gap-3 rounded-lg border p-2 ${over ? "border-primary" : ""}`} {...props}>
+        <Picture src={faceUrl(project)} alt="The face" imgClassName="max-h-28" />
+        <Button type="button" variant="ghost" size="sm" disabled={busy} onClick={() => attempt(() => act("DELETE", "/face"))}>
+          <X /> Remove
+        </Button>
+      </div>
+    </Field>
   )
 }
 

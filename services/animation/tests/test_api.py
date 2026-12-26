@@ -150,6 +150,33 @@ def test_only_what_changed_is_made_again(client, gateway, clip):
     assert got["frames"][1]["picture"] | {"version": 0} == {"version": 0, "own": False, "stale": False, "seed": 5} and len(gateway.did("controlnet")) == 7
 
 
+def test_a_face_for_all_pictures(client, gateway, clip):
+    url = client.ready(clip, 3, seed=7)
+    client.run(url, "pictures")
+    assert client.get(f"{url}/face").status_code == 404 and not gateway.did("face")
+    gateway.calls.clear()
+    got = client.put(f"{url}/face", files={"image": ("f.png", png((90, 90), "pink"))}).json()
+    assert (got["face"]["width"], got["face"]["height"]) == (90, 90) and all(f["picture"]["stale"] for f in got["frames"])
+    done = client.run(url)
+    assert done["run"]["error"] is None
+    face, pictures = client.get(f"{url}/face").content, gateway.did("controlnet")
+    assert [p["references"][-1] == face for p in pictures] == [True] * 3 and "face is the one in <image3>" in pictures[1]["prompt"][0]
+    again = gateway.did("face")
+    assert len(again) == 3 and again[0]["face"] == [face] and again[0]["keep_hair"] == ["true"] and again[0]["seed"] == ["7"]
+    # Only the head: the box is around the nose of the skeleton, and in the picture.
+    [[left, top, right, bottom]], size = json.loads(again[0]["selection"][0])["boxes"], done["size"]
+    nose = [done["frames"][0]["pose"]["body"][0][i] * size[k] for i, k in enumerate(("width", "height"))]
+    assert 0 <= left < nose[0] < right <= size["width"] and 0 <= top < nose[1] < bottom < size["height"] / 2
+    made = client.get(f"{url}/frames/{done['frames'][0]['id']}/picture").content
+    assert Image.open(io.BytesIO(made)).getpixel((5, 5)) == (0, 128, 0)  # the one with the new face
+    assert "face" not in gateway.did("sequence")[0]
+    change = lambda **s: [f["picture"]["stale"] for f in client.patch(url, json={"settings": s}).json()["frames"]]
+    assert change(face_video=True) == [False] * 3 and change(face_hair=True) == [True] * 3 and change(face_again=False) == [True] * 3
+    client.run(url)
+    assert len(gateway.did("face")) == 3 and gateway.did("sequence")[-1]["face"] == [face]
+    assert all(f["picture"]["stale"] for f in client.delete(f"{url}/face").json()["frames"])
+
+
 def test_what_is_missing(client, gateway, clip):
     url = f"/api/projects/{client.post('/api/projects', json={}).json()['id']}"
     start = lambda until="video": client.post(f"{url}/run", json={"until": until, "wait": True})
@@ -226,11 +253,13 @@ def test_projects_survive_a_restart(client, gateway, clip, config):
 def test_the_other_services_know_what_they_are_sent(client, gateway, clip):
     """Every field, with a value it can have, according to the API descriptions of Qwen Image and Framepack."""
     url = client.ready(clip, 3, picture_steps=8, picture_cfg=2, negative_prompt="blurry", picture_model="x", video_steps=20, interpolation="2x", seed=1, prompt="Runs")
+    client.put(f"{url}/face", files={"image": ("f.png", png())})
+    client.patch(url, json={"settings": {"face_video": True}})
     assert client.run(url)["run"]["error"] is None
     docs = {s: json.loads((Path(__file__).parents[2] / s / "openapi.json").read_text("utf-8")) for s in ("qwen-image", "framepack-studio")}
-    assert {k for k, _ in gateway.calls} == {"controlnet/detect", "controlnet", "sequence", "postprocess"}
+    assert {k for k, _ in gateway.calls} == {"controlnet/detect", "controlnet", "face", "sequence", "postprocess"}
     for kind, fields in gateway.calls:
-        doc = docs["qwen-image" if kind.startswith("controlnet") else "framepack-studio"]
+        doc = docs["qwen-image" if kind.startswith("controlnet") or kind == "face" else "framepack-studio"]
         path = f"/api/{kind}" if f"/api/{kind}" in doc["paths"] else f"/{kind}"  # Framepack's description leaves /api out
         [content] = doc["paths"][path]["post"]["requestBody"]["content"].values()
         schema = content["schema"]

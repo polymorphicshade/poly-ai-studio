@@ -104,9 +104,17 @@ class Studio:
         job = await self._job(QWEN, "/controlnet", update, {"prompt": prompt, "control_type": "pose", "pose": pose, "preview": "fast", **options}, files)
         return await self._file(QWEN, job, "images")
 
-    async def video(self, pictures: list[bytes], options: dict[str, Any], update: Update) -> tuple[str, bytes]:
+    async def face(self, picture: bytes, face: bytes, box: list[int], options: dict[str, Any], update: Update) -> bytes:
+        """The picture with another face inside of the box."""
+        files = [("image", ("picture.png", picture, "image/png")), ("face", ("face.png", face, "image/png"))]
+        job = await self._job(QWEN, "/face", update, {"selection": {"polygons": [], "boxes": [box]}, "preview": "fast", **options}, files)
+        return await self._file(QWEN, job, "images")
+
+    async def video(self, pictures: list[bytes], face: bytes | None, options: dict[str, Any], update: Update) -> tuple[str, bytes]:
         """A video through the pictures: Framepack's ID of it, and the file."""
         files = [("images", (f"{i}.png", data, "image/png")) for i, data in enumerate(pictures)]
+        if face:
+            files.append(("face", ("face.png", face, "image/png")))
         job = await self._job(FRAMEPACK, "/sequence", update, options, files)
         return job["id"], await self._file(FRAMEPACK, job, "videos")
 

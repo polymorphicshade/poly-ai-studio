@@ -1,0 +1,1705 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Face",
+  "description": "Gives someone in a finished video the face of a picture. Everything else in the video stays as it is, with its sound.\n\nWan makes the face anew, close up, with the expression and the light of the video. Qwen Image can make or change the\npicture of the face. Their turns on the GPU are taken care of.\n\nIn short: create a project, `PUT` its video, `POST` a face, and start a run. `/try` does it for two seconds, to see how it looks.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Unload",
+    "description": "There is nothing to unload: the models belong to the other services.",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Wait"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/needs": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Whether the services this one uses are running",
+    "description": "`qwen-image` is only needed to make or change pictures of faces.",
+    "operationId": "needs_api_needs_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "additionalProperties": {
+          "type": "boolean"
+         },
+         "type": "object",
+         "title": "Response Needs Api Needs Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "All projects, the one last changed first",
+    "operationId": "projects_api_projects_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Create a project",
+    "operationId": "create_api_projects_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewProject"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "A project",
+    "description": "``run`` says what is being done. ``results`` has the finished videos, the newest first: ``whole`` ones, and a ``try`` of a short\npart. ``source`` of one is the version of the video it was made from, to compare the two.",
+    "operationId": "get_api_projects__project_id__get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Change the name, the face or some of the settings",
+    "operationId": "change_api_projects__project_id__patch",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeProject"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Delete a project",
+    "description": "Its finished videos stay in the outputs folder.",
+    "operationId": "delete_api_projects__project_id__delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/video": {
+   "put": {
+    "tags": [
+     "video"
+    ],
+    "summary": "Set the video",
+    "description": "It is kept in full size and with its sound. The results there are stay.",
+    "operationId": "set_video_api_projects__project_id__video_put",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_set_video_api_projects__project_id__video_put"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "video"
+    ],
+    "summary": "The video",
+    "operationId": "get_video_api_projects__project_id__video_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "version",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "An earlier one, from which a result was made (its source)",
+       "title": "Version"
+      },
+      "description": "An earlier one, from which a result was made (its source)"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "video/mp4": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/people": {
+   "post": {
+    "tags": [
+     "person"
+    ],
+    "summary": "Find the faces at one moment of the video",
+    "description": "``people.faces`` of the project has them from left to right when ``run.state`` is ``idle``. Use one's ``x`` and ``y`` and the\n``at`` of ``people`` to say whose face changes, or take a picture of it with ``/faces/from-video``.",
+    "operationId": "find_api_projects__project_id__people_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Find"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "person"
+    ],
+    "summary": "The frame of the video that was looked at",
+    "operationId": "people_api_projects__project_id__people_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/person": {
+   "put": {
+    "tags": [
+     "person"
+    ],
+    "summary": "Say whose face changes, by a place in the picture",
+    "description": "Whoever's head is closest to it at that moment. They are followed from there.",
+    "operationId": "set_person_api_projects__project_id__person_put",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Spot"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "person"
+    ],
+    "summary": "Go by the setting person again",
+    "operationId": "reset_person_api_projects__project_id__person_delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/faces": {
+   "post": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "Add a picture of a face",
+    "description": "It is the one that is used, until you choose another with ``PATCH``.",
+    "operationId": "add_face_api_projects__project_id__faces_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_add_face_api_projects__project_id__faces_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/faces/from-video": {
+   "post": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "Add a face from the video",
+    "description": "To give someone the face they have in their best moment: look for the faces there, and take one of them.",
+    "operationId": "face_from_video_api_projects__project_id__faces_from_video_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/FromVideo"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/faces/make": {
+   "post": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "Make a picture of a face, or change one, with words",
+    "description": "Qwen Image does it. For example \"Seen from the front, neutral expression, even light\" for a picture that is none of that.",
+    "operationId": "make_face_api_projects__project_id__faces_make_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/MakeFace"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/faces/{face_id}": {
+   "get": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "A picture of a face",
+    "operationId": "get_face_api_projects__project_id__faces__face_id__get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "Delete a picture of a face",
+    "operationId": "delete_face_api_projects__project_id__faces__face_id__delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/check": {
+   "post": {
+    "tags": [
+     "run"
+    ],
+    "summary": "See what will be made anew",
+    "description": "The video with that area in red, in seconds instead of minutes. It shows whether the right person is followed, and all of the time.",
+    "operationId": "check_api_projects__project_id__check_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Start"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "run"
+    ],
+    "summary": "The video with the area in red",
+    "operationId": "get_check_api_projects__project_id__check_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "video/mp4": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/try": {
+   "post": {
+    "tags": [
+     "run"
+    ],
+    "summary": "Change the face in a short part, to see how it looks",
+    "description": "If you pointed at a person, the part should be close to that moment.",
+    "operationId": "try_it_api_projects__project_id__try_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Try"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/run": {
+   "post": {
+    "tags": [
+     "run"
+    ],
+    "summary": "Change the face in the video",
+    "description": "Ask for the project until ``run.state`` is ``idle``. Then ``results`` has the video first, or ``run.error`` says what went wrong.",
+    "operationId": "run_api_projects__project_id__run_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Start"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/stop": {
+   "post": {
+    "tags": [
+     "run"
+    ],
+    "summary": "Stop the work",
+    "operationId": "stop_api_projects__project_id__stop_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/results/{result_id}": {
+   "get": {
+    "tags": [
+     "results"
+    ],
+    "summary": "A finished video",
+    "operationId": "get_result_api_projects__project_id__results__result_id__get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "result_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Result Id"
+      }
+     },
+     {
+      "name": "download",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Save it instead of showing it",
+       "default": false,
+       "title": "Download"
+      },
+      "description": "Save it instead of showing it"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "video/mp4": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "results"
+    ],
+    "summary": "Delete a finished video",
+    "operationId": "delete_result_api_projects__project_id__results__result_id__delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "result_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Result Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/results/{result_id}/use": {
+   "post": {
+    "tags": [
+     "results"
+    ],
+    "summary": "Go on with a finished video",
+    "description": "It becomes the video of the project, for example to change the face of someone else in it.",
+    "operationId": "use_result_api_projects__project_id__results__result_id__use_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "result_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Result Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_add_face_api_projects__project_id__faces_post": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image",
+      "description": "Best sharp, from the front, with even light, and only one person in it"
+     }
+    },
+    "type": "object",
+    "required": [
+     "image"
+    ],
+    "title": "Body_add_face_api_projects__project_id__faces_post"
+   },
+   "Body_set_video_api_projects__project_id__video_put": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "File",
+      "description": "MP4, WebM, MOV, MKV, AVI or GIF"
+     }
+    },
+    "type": "object",
+    "required": [
+     "file"
+    ],
+    "title": "Body_set_video_api_projects__project_id__video_put"
+   },
+   "ChangeProject": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 80,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "face": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face",
+      "description": "The ID of the face to use, from the project's faces"
+     },
+     "settings": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Settings",
+      "description": "Only those that change; see Settings"
+     }
+    },
+    "type": "object",
+    "title": "ChangeProject"
+   },
+   "Find": {
+    "properties": {
+     "at": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "At",
+      "description": "The moment of the video to look at, in seconds",
+      "default": 0.0
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when it is done",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Find"
+   },
+   "FromVideo": {
+    "properties": {
+     "index": {
+      "type": "integer",
+      "minimum": 0.0,
+      "title": "Index",
+      "description": "Which one of the project's people.faces",
+      "default": 0
+     }
+    },
+    "type": "object",
+    "title": "FromVideo"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "MakeFace": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Prompt",
+      "description": "With a face: what to change. Without one: what the person looks like"
+     },
+     "face": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face",
+      "description": "The ID of the face to change. It stays, and the new one is added"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 2147483647.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Empty: a random one"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when it is done",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "prompt"
+    ],
+    "title": "MakeFace"
+   },
+   "NewProject": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name",
+      "default": "New video"
+     },
+     "settings": {
+      "$ref": "#/components/schemas/Settings",
+      "default": {
+       "start": 0.0,
+       "person": "largest",
+       "area": "face",
+       "margin": 0.08,
+       "colour": true,
+       "expressions": true,
+       "smooth": 0.3,
+       "relight": true,
+       "relight_strength": 1.0,
+       "prompt": "",
+       "resolution": "480p",
+       "share": 0.45,
+       "fast": true,
+       "guidance": 1.0,
+       "negative_prompt": "",
+       "segment_frames": 77,
+       "context_frames": 1,
+       "model": "",
+       "loras": {}
+      }
+     }
+    },
+    "type": "object",
+    "title": "NewProject"
+   },
+   "Settings": {
+    "properties": {
+     "start": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "Start",
+      "description": "Where the face begins to change, in seconds. What is before that stays as it is",
+      "default": 0.0
+     },
+     "end": {
+      "anyOf": [
+       {
+        "type": "number",
+        "exclusiveMinimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End",
+      "description": "Where that ends. Empty: at the end of the video"
+     },
+     "person": {
+      "type": "string",
+      "enum": [
+       "largest",
+       "left",
+       "right"
+      ],
+      "title": "Person",
+      "description": "Whose face it is, if there are several and you didn't point at one (PUT /person)",
+      "default": "largest"
+     },
+     "area": {
+      "type": "string",
+      "enum": [
+       "face",
+       "head"
+      ],
+      "title": "Area",
+      "description": "face: up to the hairline. head: with the hair, which is then that of the picture",
+      "default": "face"
+     },
+     "margin": {
+      "type": "number",
+      "maximum": 0.5,
+      "minimum": 0.0,
+      "title": "Margin",
+      "description": "How far that reaches beyond the face, as a share of the head's height",
+      "default": 0.08
+     },
+     "colour": {
+      "type": "boolean",
+      "title": "Colour",
+      "description": "Match the colours of the new face with what is around it",
+      "default": true
+     },
+     "expressions": {
+      "type": "boolean",
+      "title": "Expressions",
+      "description": "Follow the expression in the video. Off: the face only turns with the head, for videos in which the face is too broken to follow",
+      "default": true
+     },
+     "smooth": {
+      "type": "number",
+      "maximum": 0.95,
+      "minimum": 0.0,
+      "title": "Smooth",
+      "description": "Takes shaking out of the movement",
+      "default": 0.3
+     },
+     "relight": {
+      "type": "boolean",
+      "title": "Relight",
+      "description": "Give the face the light of the video",
+      "default": true
+     },
+     "relight_strength": {
+      "type": "number",
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "Relight Strength",
+      "default": 1.0
+     },
+     "prompt": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "Prompt",
+      "description": "What the person looks like, such as glasses or a beard. The picture says most",
+      "default": ""
+     },
+     "resolution": {
+      "type": "string",
+      "enum": [
+       "480p",
+       "720p"
+      ],
+      "title": "Resolution",
+      "description": "How large the face is made before it is put into the video: 624 or 960 pixels. 720p is for close-ups, and takes about three times as long",
+      "default": "480p"
+     },
+     "share": {
+      "type": "number",
+      "maximum": 0.8,
+      "minimum": 0.2,
+      "title": "Share",
+      "description": "How much of that the head fills. Higher: more detail. Lower: the model sees more of what is around it",
+      "default": 0.45
+     },
+     "fast": {
+      "type": "boolean",
+      "title": "Fast",
+      "description": "6 steps instead of 20",
+      "default": true
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 60.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps",
+      "description": "Empty: 6 in fast mode, 20 otherwise"
+     },
+     "guidance": {
+      "type": "number",
+      "maximum": 10.0,
+      "minimum": 1.0,
+      "title": "Guidance",
+      "description": "Over 1, the prompt is followed more strictly and it takes twice as long. Not for fast mode",
+      "default": 1.0
+     },
+     "negative_prompt": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "Negative Prompt",
+      "description": "What to avoid. Only used with guidance over 1",
+      "default": ""
+     },
+     "segment_frames": {
+      "type": "integer",
+      "maximum": 121.0,
+      "minimum": 17.0,
+      "title": "Segment Frames",
+      "description": "How many frames are made at once. Fewer need less GPU memory",
+      "default": 77
+     },
+     "context_frames": {
+      "type": "integer",
+      "enum": [
+       1,
+       5
+      ],
+      "title": "Context Frames",
+      "description": "How many frames a part takes over from the one before. 5 joins fast movements better",
+      "default": 1
+     },
+     "model": {
+      "type": "string",
+      "maxLength": 80,
+      "title": "Model",
+      "description": "A model from /api/wan/models. Empty: its default",
+      "default": ""
+     },
+     "loras": {
+      "additionalProperties": {
+       "type": "number",
+       "maximum": 2.0,
+       "minimum": -2.0
+      },
+      "type": "object",
+      "title": "Loras",
+      "description": "LoRAs from /api/wan/loras and their strengths, such as one of the person",
+      "default": {}
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 2147483647.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Empty: a random one each time"
+     }
+    },
+    "type": "object",
+    "title": "Settings",
+    "description": "How a face is put into a video. Everything has a default that suits most."
+   },
+   "Spot": {
+    "properties": {
+     "x": {
+      "type": "number",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "X",
+      "description": "Where the head is, as a share of the width"
+     },
+     "y": {
+      "type": "number",
+      "maximum": 1.0,
+      "minimum": 0.0,
+      "title": "Y",
+      "description": "As a share of the height"
+     },
+     "at": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "At",
+      "description": "When it is there, in seconds of the video. Best a moment in the part that is changed",
+      "default": 0.0
+     }
+    },
+    "type": "object",
+    "required": [
+     "x",
+     "y"
+    ],
+    "title": "Spot"
+   },
+   "Start": {
+    "properties": {
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when it is done",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Start"
+   },
+   "Try": {
+    "properties": {
+     "at": {
+      "type": "number",
+      "minimum": 0.0,
+      "title": "At",
+      "description": "Where to start, in seconds of the video",
+      "default": 0.0
+     },
+     "seconds": {
+      "type": "number",
+      "maximum": 10.0,
+      "minimum": 0.5,
+      "title": "Seconds",
+      "default": 2.0
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when it is done",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Try"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}
