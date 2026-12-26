@@ -14,10 +14,11 @@ import { Avatar } from "./avatar"
 import { MemoryList, useMemories } from "./memories"
 import { ModelField } from "./model"
 import { SceneFields } from "./scene"
+import { SystemMessageEditor } from "./system-message"
 import { TemperamentEditor } from "./temperament"
 import { VoiceEditor } from "./voice"
 
-const EMPTY: Profile = { name: "", tagline: "", personality: "", backstory: "", temperament: {}, voice: null, model: "", agent: false }
+const EMPTY: Profile = { name: "", tagline: "", personality: "", backstory: "", temperament: {}, voice: null, model: "", system_message: "", agent: false }
 const KEYS = Object.keys(EMPTY) as (keyof Profile)[]
 
 /** start and scene: what a new character and its first chat begin with. */
@@ -92,12 +93,13 @@ function Fields({ subject: { character, start, scene: begin }, onClose, onSaved 
         <DialogDescription>Only the name is needed. The more you write, the more of a person it becomes.</DialogDescription>
       </DialogHeader>
       <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
-        <TabsList className="mx-6 w-auto">
+        <TabsList className="mx-6 w-auto justify-start overflow-x-auto [scrollbar-width:none]">
           <TabsTrigger value="who">Character</TabsTrigger>
           <TabsTrigger value="temperament">Temperament</TabsTrigger>
           {!character && <TabsTrigger value="scene">First scene</TabsTrigger>}
           <TabsTrigger value="voice">Voice</TabsTrigger>
           <TabsTrigger value="memory">Memories</TabsTrigger>
+          <TabsTrigger value="system">System message</TabsTrigger>
         </TabsList>
         <div className="min-h-0 flex-1 overflow-y-auto px-6 py-4">
           <TabsContent value="who" className="space-y-4">
@@ -128,6 +130,9 @@ function Fields({ subject: { character, start, scene: begin }, onClose, onSaved 
           <TabsContent value="memory" className="space-y-3">
             <Hint>What {name} knows for good, in every chat. Characters add to this by themselves when you tell them something worth remembering. They never change what you write here. A chat can have memories of its own: see its settings.</Hint>
             <MemoryList {...memories} />
+          </TabsContent>
+          <TabsContent value="system">
+            <SystemMessageEditor value={profile.system_message} onChange={(system_message) => set({ system_message })} name={name} />
           </TabsContent>
         </div>
       </Tabs>

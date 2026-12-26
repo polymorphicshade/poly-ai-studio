@@ -91,6 +91,24 @@ AGENT = """{name} can use the tools that come with this chat, and nobody has to 
 WHO = (("personality", "Personality"), ("backstory", "Backstory"))
 SCENE = (("style", "How {name} talks"), ("situation", "The situation"), ("user", "Who the other person is"))
 
+# The places in a system message, and what comes there. All but the name bring their own heading, and nothing if there is nothing to say.
+PLACES = {
+    "name": "The character's name",
+    "tagline": "The few words under the name",
+    "personality": "The personality",
+    "backstory": "The backstory",
+    "temperament": "The moods the character leans towards, and how they show",
+    "style": "How the character talks in this chat",
+    "situation": "The situation of this chat",
+    "user": "Who you are in this chat",
+    "voice": "The description of the voice",
+    "tools": "When and how to use tools, if the character is an agent",
+    "memories": "What the character remembers: in general, and from this chat",
+    "summary": "What was said earlier, once a conversation is too long to send all of it",
+}
+PLACE = re.compile(rf"\{{({'|'.join(PLACES)})\}}")
+SYSTEM_MESSAGE = "\n\n".join([RULES, *(f"{{{place}}}" for place in PLACES if place != "name")])
+
 
 class Learned(BaseModel):
     text: str
@@ -116,26 +134,38 @@ def _numbered(memories: list[dict[str, Any]]) -> str:
 
 
 def system_prompt(character: dict[str, Any], chat: dict[str, Any], memories: list[dict[str, Any]], summary: str) -> str:
+    """The character's own system message, or else the usual one, with everything there is to know in its places."""
+    values = _sections(character, chat, memories, summary)
+    # First without the places that stay empty, so that they leave no gaps. What is filled in stays as it was written.
+    text = PLACE.sub(lambda m: m[0] if values[m[1]] else "", character["system_message"] or SYSTEM_MESSAGE)
+    text = re.sub(r"\n[ \t]*\n\s*\n", "\n\n", text).strip()
+    return PLACE.sub(lambda m: values[m[1]], text)
+
+
+def _sections(character: dict[str, Any], chat: dict[str, Any], memories: list[dict[str, Any]], summary: str) -> dict[str, str]:
+    """What goes in each place of the system message. Empty: there is nothing to say."""
     name = character["name"]
-    parts = [RULES.format(name=name)]
+    out = dict.fromkeys(PLACES, "") | {"name": name}
     if character["tagline"]:
-        parts.append(f"# {name} in a few words\n{character['tagline']}")
-    parts += [f"# {title}\n{character[key]}" for key, title in WHO if character[key]]
+        out["tagline"] = f"# {name} in a few words\n{character['tagline']}"
+    out |= {key: f"# {title}\n{character[key]}" for key, title in WHO if character[key]}
     if character["temperament"]:
         leanings = "\n".join(f"- {TONES[mood]}: {weight}" for mood, weight in sorted(character["temperament"].items(), key=lambda leaning: -leaning[1]))
-        parts.append(f"# {name}'s temperament\n{TEMPERAMENT.format(name=name, leanings=leanings)}")
-    parts += [f"# {title.format(name=name)}\n{chat[key]}" for key, title in SCENE if chat[key]]
+        out["temperament"] = f"# {name}'s temperament\n{TEMPERAMENT.format(name=name, leanings=leanings)}"
+    out |= {key: f"# {title.format(name=name)}\n{chat[key]}" for key, title in SCENE if chat[key]}
     if character["voice"] and character["voice"]["description"]:
-        parts.append(f"# {name}'s voice\n{character['voice']['description']}")
+        out["voice"] = f"# {name}'s voice\n{character['voice']['description']}"
     if character["agent"]:
-        parts.append(f"# What {name} can do\n{AGENT.format(name=name)}")
+        out["tools"] = f"# What {name} can do\n{AGENT.format(name=name)}"
+    known = []
     if always := [m for m in memories if not m["chat_id"]]:
-        parts.append(f"# What {name} remembers\n{_numbered(always)}")
+        known.append(f"# What {name} remembers\n{_numbered(always)}")
     if here := [m for m in memories if m["chat_id"]]:
-        parts.append(f"# What {name} remembers from this chat (it counts more than anything else {name} remembers)\n{_numbered(here)}")
+        known.append(f"# What {name} remembers from this chat (it counts more than anything else {name} remembers)\n{_numbered(here)}")
+    out["memories"] = "\n\n".join(known)
     if summary:
-        parts.append(f"# What was said before the messages below\n{summary}")
-    return "\n\n".join(parts)
+        out["summary"] = f"# What was said before the messages below\n{summary}"
+    return out
 
 
 def _clock(moment: float, utc_offset: int) -> str:

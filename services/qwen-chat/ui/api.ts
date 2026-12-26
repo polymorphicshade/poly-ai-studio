@@ -18,7 +18,8 @@ export type Message = {
   versions?: number[]
   summary?: string | null
 }
-export type ChatRow = { id: string; title: string; updated: number; running: boolean; preset_id: number | null; match?: { snippet: string; message_id: number } | null }
+export type ChatRow = { id: string; title: string; updated: number; running: boolean; preset_id: number | null; model: string; match?: { snippet: string; message_id: number } | null }
+/** Its model is empty for the configured one. */
 export type Chat = ChatRow & { messages: Message[] }
 export type Preset = { id: number; name: string; text: string; default: boolean }
 export type Settings = { searxng_url: string; searxng_url_from_env: boolean; searxng_url_in_env: string }

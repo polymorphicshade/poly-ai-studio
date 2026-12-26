@@ -13,7 +13,7 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 - You can have a voice too, for your own messages.
 - New voice messages play by themselves. The speaker button turns the voice off, which is faster.
 - The microphone button turns speech into text (Whisper).
-- A character can have a chat model of its own.
+- A character can have a chat model of its own, and a system message of its own.
 - A character can be an agent, which searches the web, reads pages and calculates when it needs to.
 - Replies go on when you close the page. You can stop one, or ask for another one: the old reply stays until the new one is there.
 
@@ -53,6 +53,14 @@ A character with a temperament hardly ever sounds neutral, so with Qwen TTS and 
 - The answer comes in one step if the model writes it in the right form. If it doesn't, it is asked once more, which takes longer.
 - How well this works depends on the chat model. A character with a model of its own needs one that can use tools.
 - A web page can contain text that tries to steer the model. The tools only read public pages, but an agent can remember, or repeat, what such a page says.
+
+**The system message** is what the chat model is told before the conversation: how to be a person in a chat, what the answer looks like, and all about the character. To change it for a character, open "System message" in its settings.
+
+- Places in curly brackets are filled in for each reply: `{name}` is the name, and `{personality}`, `{memories}` and the others are sections with a heading, or nothing if there is nothing to say. A click on one under the text adds it.
+- What has no place in it isn't sent. Without `{memories}`, for example, the character doesn't know what it remembers, and without `{summary}` it forgets the start of a long conversation.
+- The answer has the same form whatever it says, with a thought, parts and memories. But only the system message explains what these are for, so replies, voice directions and memories get worse if you take that out. It matters most for agents, whose first answer isn't held to that form.
+- A character without a message of its own always has the usual one, also when a new version improves it. "Use the usual one" goes back to it.
+- The summaries of long conversations are written without it.
 
 **Your own voice** is the same in every chat: choose it with "Your voice" under the list of the characters. The speaker button under a message of yours then records it. If you turn on "Speak my messages when I send them", that happens by itself, before the character answers, which makes you wait longer for the reply. The sound waves give a message a mood or another voice. This is only for your ears: the character reads your words. It is fastest when you and the character use the same speech service, because only one stays loaded next to the chat model.
 
@@ -98,7 +106,7 @@ curl -X PUT $S/me -H 'Content-Type: application/json' -d '{"voice": {"engine": "
 
 Without `wait`, the answer comes at once. Then ask for `GET /chats/<chat id>/messages` until `state` is `idle`: it is `thinking` while the text is written, and `speaking` while the text is there and being recorded.
 
-`model` gives a character its own chat model, in the forms that `CHAT_MODEL` in [.env.example](../../.env.example) can have. `GET /api/qwen-chat/models` lists those that are on the disk.
+`model` gives a character its own chat model, in the forms that `CHAT_MODEL` in [.env.example](../../.env.example) can have. `GET /api/qwen-chat/models` lists those that are on the disk. `system_message` replaces the usual system message, which `GET /api/character/system-message` returns with the places it can have.
 
 ## Files
 

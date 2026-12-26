@@ -53,6 +53,8 @@ UPDATE chats SET leaf_id = (SELECT max(id) FROM messages WHERE chat_id = chats.i
 ALTER TABLE files ADD COLUMN parts TEXT NOT NULL DEFAULT '[]';
 ALTER TABLE files ADD COLUMN note TEXT NOT NULL DEFAULT '';
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+""", """
+ALTER TABLE chats ADD COLUMN model TEXT NOT NULL DEFAULT '';
 """]
 UNTITLED = "New chat"
 DAY = 24 * 3600
@@ -111,10 +113,10 @@ class Store:
         rows = self._run("SELECT * FROM chats WHERE id = ?", chat_id)
         return _chat(rows[0]) if rows else None
 
-    def create_chat(self, title: str = "", preset_id: Optional[int] = None) -> dict[str, Any]:
+    def create_chat(self, title: str = "", preset_id: Optional[int] = None, model: str = "") -> dict[str, Any]:
         chat_id, now = uuid.uuid4().hex[:12], time.time()
-        self._run("INSERT INTO chats (id, title, created, updated, preset_id) VALUES (?, ?, ?, ?, ?)",
-                  chat_id, title.strip() or UNTITLED, now, now, preset_id)
+        self._run("INSERT INTO chats (id, title, created, updated, preset_id, model) VALUES (?, ?, ?, ?, ?, ?)",
+                  chat_id, title.strip() or UNTITLED, now, now, preset_id, model)
         return self.chat(chat_id)
 
     def rename_chat(self, chat_id: str, title: str) -> None:
@@ -122,6 +124,10 @@ class Store:
 
     def set_chat_preset(self, chat_id: str, preset_id: Optional[int]) -> None:
         self._run("UPDATE chats SET preset_id = ? WHERE id = ?", preset_id, chat_id)
+
+    def set_chat_model(self, chat_id: str, model: str) -> None:
+        """``model``: empty for the configured one."""
+        self._run("UPDATE chats SET model = ? WHERE id = ?", model, chat_id)
 
     def delete_chat(self, chat_id: str) -> None:
         files = {a["id"] for m in self.all_messages(chat_id) for a in m["attachments"]}

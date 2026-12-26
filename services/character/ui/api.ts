@@ -15,9 +15,15 @@ export type Profile = {
   voice: CharacterVoice | null
   /** The chat model that plays the character. Empty: the one Qwen Chat uses. */
   model: string
+  /** What the chat model is told, instead of the usual text. Empty: the usual one. */
+  system_message: string
   /** Can use the tools of Qwen Chat. */
   agent: boolean
 }
+/** The usual one, and the places in it that are filled in. */
+export type SystemMessage = { text: string; places: { name: string; description: string }[] }
+/** What a system message leaves out. */
+export const unusedPlaces = (text: string, { places }: SystemMessage) => places.filter((p) => !text.includes(`{${p.name}}`))
 /** thinking: writing a reply; speaking: a message is there and is being recorded */
 export type State = "idle" | "thinking" | "speaking"
 /** You, in every chat. speak: your messages are recorded when you send them. */

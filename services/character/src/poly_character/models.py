@@ -80,11 +80,13 @@ class Profile(BaseModel):
     model: str = Field("", max_length=500, description="The chat model that plays the character: a Hugging Face repo (owner/name or owner/name:QUANT), the "
                                                        "address of one of its files, or a file in CHAT_MODELS_DIR. GET /api/qwen-chat/models lists those on the "
                                                        "disk. Empty: the one Qwen Chat uses")
-
+    system_message: str = Field("", max_length=30000, description="What the chat model is told before the conversation, instead of the usual system message. "
+                                                                  "`{name}`, `{personality}`, `{memories}` and so on are filled in; what has no place in it isn't "
+                                                                  "sent. GET /api/system-message has the usual one and all the places. Empty: the usual one")
     agent: bool = Field(False, description="Let the character use all the tools that Qwen Chat has, such as searching the web, reading web pages and "
                                            "calculating. GET /api/qwen-chat/tools lists them")
 
-    @field_validator("name", "tagline", "personality", "backstory", "model", mode="before")
+    @field_validator("name", "tagline", "personality", "backstory", "model", "system_message", mode="before")
     @classmethod
     def _strip(cls, value):
         return value.strip() if isinstance(value, str) else value

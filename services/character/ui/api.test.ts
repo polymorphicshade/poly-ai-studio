@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { chatName, mood, type Part, toolText } from "./api"
+import { chatName, mood, type Part, toolText, unusedPlaces } from "./api"
 
 const part = (more: Partial<Part>): Part => ({ text: "Hm.", emotion: "neutral", intensity: "moderate", delivery: "normal", pace: "normal", direction: "", pause: 0, undertone: "neutral", undertone_intensity: "slight", ...more })
 
@@ -29,4 +29,10 @@ test("what a tool was used for", () => {
 test("a chat without a name", () => {
   expect(chatName({ title: "At sea", created: 0 })).toBe("At sea")
   expect(chatName({ title: "", created: 1e9 })).toContain("Chat of")
+})
+
+test("what a system message leaves out", () => {
+  const usual = { text: "You are {name}.\n\n{memories}", places: [{ name: "name", description: "The name" }, { name: "memories", description: "What it remembers" }] }
+  expect(unusedPlaces(usual.text, usual)).toEqual([])
+  expect(unusedPlaces("You are {name}. No {memory}, no memories.", usual).map((p) => p.name)).toEqual(["memories"])
 })

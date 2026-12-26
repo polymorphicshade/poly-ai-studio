@@ -234,7 +234,7 @@
     "tags": [
      "chats"
     ],
-    "summary": "Rename a chat, or change its preset",
+    "summary": "Rename a chat, or change its preset or its model",
     "operationId": "change_chat_api_chats__chat_id__patch",
     "parameters": [
      {
@@ -1237,6 +1237,19 @@
       ],
       "title": "Preset Id",
       "description": "null: no instructions"
+     },
+     "model": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model",
+      "description": "The model for the next replies, as in a new chat. Empty: the configured one"
      }
     },
     "type": "object",
@@ -1473,6 +1486,13 @@
       ],
       "title": "Preset Id",
       "description": "The preset with its instructions. Left out: the default preset. null: none"
+     },
+     "model": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Model",
+      "description": "The model that answers in this chat: anything that `CHAT_MODEL` can be, or a `model` from `GET /api/models`. Empty: the configured one",
+      "default": ""
      }
     },
     "type": "object",

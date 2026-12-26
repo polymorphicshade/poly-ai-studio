@@ -12,7 +12,7 @@ A chat and its API for [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B
 - Formulas and colored code.
 - Long chats go on: when the context fills up, the model gets a summary of the oldest messages.
 - Adjustable thinking (off, low, high, extra high), with the model's thoughts shown on request.
-- Any GGUF or safetensors model that llama.cpp supports, from Hugging Face or from your own disk, set in one line.
+- Any GGUF or safetensors model that llama.cpp supports, from Hugging Face or from your own disk, set in one line. Each chat can have another one.
 - Loads the model with the first message. A button and an API call unload it, so other apps can use the GPU.
 - APIs for other programs: OpenAI-compatible, and Anthropic-compatible for Claude Code.
 
@@ -32,6 +32,14 @@ Set `CHAT_MODEL` in `.env`, then run `docker compose up -d`:
 For a split model, any one of its parts will do. The vision part (`mmproj-*.gguf`) is found by itself if it is in the same repo or folder; without it, the model only reads text. Private and gated models need `HF_TOKEN`.
 
 **Safetensors models** are converted to GGUF on first use, because llama.cpp can't load them directly. The result (`CHAT_QUANTIZE`, `Q4_K_M` by default) is kept, so this happens once. It is slow and needs a lot of disk space: about 1.5 times the size of a 16-bit model, on top of the original. If a GGUF version exists, use that instead.
+
+**Another model for a chat.** Chats use `CHAT_MODEL` unless you choose another model under the message box: one that is on the disk, or any other from Hugging Face by its name, in the forms above. It is kept with the chat and answers from the next reply on. New chats begin with the one you chose last.
+
+- Only one model is loaded at a time, so going back and forth between chats with different models takes a moment each time.
+- A model that isn't on the disk yet is downloaded with the first message, which can take a long time.
+- The context size and the other settings in `.env` count for every model, and so do the sampling settings, which are Qwen's.
+- Pictures, videos, tools and thinking only work with models that can handle them.
+- In the API, it is the `model` of a chat: `POST /api/chats` and `PATCH /api/chats/{id}`.
 
 **Another model for one request.** `POST /v1/chat/completions` takes `use_model`, with the same values as above (your own files only from `CHAT_MODELS_DIR`). It loads in place of the running model once that has finished its replies, and the next request without `use_model` brings the configured one back. `GET /api/models` lists what is on the disk. This is how Character gives a character a model of its own.
 

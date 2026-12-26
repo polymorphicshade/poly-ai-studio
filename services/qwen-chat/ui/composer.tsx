@@ -1,12 +1,14 @@
 import { ArrowUp, FileText, Loader2, Paperclip, Square, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
+import { ask } from "@/components/dialogs"
 import { Picker } from "@/components/fields"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
 import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { attempt, form, message, send as call } from "@/lib/api"
+import { EXAMPLE, modelOptions, OTHER, useChatModels } from "@/lib/chat-models"
 import { uid } from "@/lib/format"
 import { useVisible } from "@/lib/hooks"
 import { API, type Attached, type Preset, type Settings } from "./api"
@@ -48,11 +50,13 @@ export function useAttachments() {
   return { items, add, remove }
 }
 
-export function Composer({ chats, files, presets, settings, preset, onPreset, options, setOptions, onSend }: {
+export function Composer({ chats, files, presets, settings, model, onModel, preset, onPreset, options, setOptions, onSend }: {
   chats: Chats
   files: ReturnType<typeof useAttachments>
   presets: Preset[]
   settings: Settings
+  model: string
+  onModel: (model: string) => void
   preset: number | null
   onPreset: (id: number | null) => void
   options: Options
@@ -138,6 +142,7 @@ export function Composer({ chats, files, presets, settings, preset, onPreset, op
             files.add([...(e.target.files ?? [])])
             e.target.value = ""
           }} />
+          <ModelPicker value={model} onChange={onModel} />
           <Picker aria-label="How much the model thinks before it answers" size="sm" className="w-36" value={options.effort} onChange={(effort) => setOptions({ effort })} options={EFFORTS} />
           <Picker aria-label="Instructions for this chat" size="sm" className="w-40" value={preset === null ? "" : String(preset)} onChange={(id) => onPreset(Number(id) || null)} options={[{ value: "", label: "No instructions" }, ...presets.map((p) => ({ value: String(p.id), label: p.name }))]} />
           <Label className="ml-1 gap-2 text-xs font-normal" title={settings.searxng_url ? "Let the model search the web, read web pages and calculate" : "Let the model read web pages and calculate. For web search, set a SearXNG address in the settings."}>
@@ -156,6 +161,24 @@ export function Composer({ chats, files, presets, settings, preset, onPreset, op
       </div>
     </form>
   )
+}
+
+/** The model that answers: the configured one, one that is on the disk, or any other by its name. */
+function ModelPicker({ value, onChange }: { value: string; onChange: (model: string) => void }) {
+  const found = useChatModels()
+  const options = modelOptions(found, found?.default || "Usual model")
+  if (!options.some((o) => o.value === value)) options.splice(-1, 0, { value, label: value.split("/").at(-1)!, group: "Hugging Face" })
+  const choose = async (next: string) => {
+    if (next !== OTHER) return onChange(next)
+    const name = await ask({
+      title: "Another model",
+      description: "A Hugging Face repository, or the address of one of its files. It downloads with the first message, which can take a long time and many GB.",
+      placeholder: EXAMPLE,
+      action: "Use it",
+    })
+    if (name) onChange(name)
+  }
+  return <Picker aria-label="The model that answers" size="sm" position="popper" className="w-48" value={value} onChange={choose} options={options} />
 }
 
 function Preview({ item }: { item: Pending }) {

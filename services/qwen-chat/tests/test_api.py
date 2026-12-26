@@ -214,6 +214,28 @@ def test_another_model_for_one_request(client, chat, settings):
     assert client.post("/api/unload").json()["unloaded"] == ["mock"]
 
 
+def test_a_chat_with_another_model(client, chat):
+    def loaded():
+        return client.get("/api/health").json()["loaded"]
+
+    other = client.post("/api/chats", json={"model": " owner/other-GGUF:Q4_K_M "}).json()
+    assert other["model"] == "owner/other-GGUF:Q4_K_M" and client.get(f"/api/chats/{chat}").json()["model"] == ""
+    assert say(client, other["id"], "Hi")["status"] == "done" and loaded() == "other-GGUF:Q4_K_M"
+    say(client, chat, "Hi")
+    assert loaded() == "mock"
+    assert client.patch(f"/api/chats/{chat}", json={"model": "a/b", "title": "New"}).json()["model"] == "a/b"
+    assert client.patch(f"/api/chats/{chat}", json={"preset_id": None}).json()["model"] == "a/b"  # only what is given changes
+    client.post(f"/api/chats/{chat}/regenerate", json={"stream": False})
+    assert loaded() == "b"
+    r = client.patch(f"/api/chats/{chat}", json={"title": "Newer", "model": "../elsewhere.gguf"})
+    assert r.status_code == 400 and "does not exist" in r.json()["detail"]
+    assert client.post("/api/chats", json={"model": "nonsense"}).status_code == 400
+    assert client.get(f"/api/chats/{chat}").json()["title"] == "New"
+    assert client.patch(f"/api/chats/{chat}", json={"model": ""}).json()["model"] == ""
+    say(client, chat, "Hi")
+    assert loaded() == "mock"
+
+
 def test_leaving_room_for_others(client, chat):
     engine = client.app.state.engine
     assert ask(client, leave_gb=8).status_code == 200

@@ -22,7 +22,7 @@ from . import __version__, claude_api, export
 from .config import Settings
 from .documents import DocumentError, read_document
 from .engine import Busy, Engine, EngineError, read_vram
-from .models import describe, on_disk
+from .models import ModelError, describe, on_disk, parse_chosen
 from .replies import Options, Replies, Reply
 from .store import UNTITLED, Store, title_from
 from .tools import ToolError, Tools, clean_search_url, find as find_on_web, search
@@ -42,6 +42,8 @@ FIRST_PING, PING = 5, 15  # seconds without anything to send
 class NewChat(BaseModel):
     title: str = Field("", max_length=200, description="Empty: taken from the first message")
     preset_id: int | None = Field(None, description="The preset with its instructions. Left out: the default preset. null: none")
+    model: str = Field("", max_length=500, description="The model that answers in this chat: anything that `CHAT_MODEL` can be, or a `model` from "
+                                                       "`GET /api/models`. Empty: the configured one")
 
 
 class ChatChanges(BaseModel):
@@ -49,6 +51,7 @@ class ChatChanges(BaseModel):
 
     title: str | None = Field(None, min_length=1, max_length=200)
     preset_id: int | None = Field(None, description="null: no instructions")
+    model: str | None = Field(None, max_length=500, description="The model for the next replies, as in a new chat. Empty: the configured one")
 
 
 class Version(BaseModel):
@@ -221,6 +224,14 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
             raise HTTPException(404, f"No preset {preset_id}")
         return preset
 
+    def checked_model(name: str) -> str:
+        if name := name.strip():
+            try:
+                parse_chosen(name, settings.models_dir)
+            except ModelError as e:
+                raise HTTPException(400, str(e)) from e
+        return name
+
     # ------------------------------------------------------------------ the model
 
     @app.get("/api/health", tags=["model"], summary="Whether the server is up, and what the model is doing")
@@ -264,7 +275,7 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
             body.preset_id = next((p["id"] for p in store.presets() if p["default"]), None)
         elif body.preset_id is not None:
             find_preset(body.preset_id)
-        return store.create_chat(body.title, body.preset_id)
+        return store.create_chat(body.title, body.preset_id, checked_model(body.model))
 
     @app.get("/api/chats/{chat_id}", tags=["chats"], summary="A chat with its messages",
              description="`versions` lists the ids of all versions of a message, if you edited it or asked for another reply. `steps` are "
@@ -277,15 +288,18 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
             messages = [reply.message if m["id"] == reply.message["id"] else m for m in messages]
         return chat | {"running": reply is not None, "messages": messages}
 
-    @app.patch("/api/chats/{chat_id}", tags=["chats"], summary="Rename a chat, or change its preset")
+    @app.patch("/api/chats/{chat_id}", tags=["chats"], summary="Rename a chat, or change its preset or its model")
     async def change_chat(chat_id: str, body: ChatChanges):
         find(chat_id)
+        model = None if body.model is None else checked_model(body.model)
+        if body.preset_id is not None:
+            find_preset(body.preset_id)
         if body.title is not None:
             store.rename_chat(chat_id, body.title.strip() or UNTITLED)
         if "preset_id" in body.model_fields_set:
-            if body.preset_id is not None:
-                find_preset(body.preset_id)
             store.set_chat_preset(chat_id, body.preset_id)
+        if model is not None:
+            store.set_chat_model(chat_id, model)
         return store.chat(chat_id)
 
     @app.delete("/api/chats/{chat_id}", tags=["chats"], summary="Delete a chat and its attachments")

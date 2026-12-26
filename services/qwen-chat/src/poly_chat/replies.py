@@ -102,7 +102,9 @@ class Reply:
     def __init__(self, store: Store, engine: Engine, tools: Tools, chat_id: str, options: Options):
         self.store, self.engine, self.tools, self.options = store, engine, tools, options
         self.history = store.messages(chat_id)
-        preset = store.preset(store.chat(chat_id)["preset_id"])
+        chat = store.chat(chat_id)
+        self.model = chat["model"] or None  # None: the configured one
+        preset = store.preset(chat["preset_id"])
         self.instructions = preset["text"] if preset else ""
         self.message = store.add_message(chat_id, "assistant", status="running")
         self.finished = asyncio.Event()
@@ -116,7 +118,7 @@ class Reply:
         self.task.add_done_callback(self._finish)
 
     async def _write(self, hold: Hold) -> None:
-        starting = asyncio.create_task(self.engine.ensure(hold))
+        starting = asyncio.create_task(self.engine.ensure(hold, self.model))
         try:
             while not (await asyncio.wait({starting}, timeout=0.5))[0]:
                 self._set_status(self.engine.status_text())

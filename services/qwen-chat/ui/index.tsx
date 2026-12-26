@@ -26,6 +26,7 @@ function ChatPage({ health, presets, settings, reload }: Loaded & { reload: () =
   const chats = useChats()
   const files = useAttachments()
   const [options, setOptions] = useSettings("qwen-chat.options", { effort: "high", tools: true })
+  const [last, setLast] = useSettings("qwen-chat.model", { model: "" }) // chosen last, for new chats
   const [newPreset, setNewPreset] = useState<number | null | undefined>() // chosen for the new chat; undefined: the default one
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [menuOpen, setMenuOpen] = useState(false)
@@ -42,6 +43,16 @@ function ChatPage({ health, presets, settings, reload }: Loaded & { reload: () =
     })
   }
 
+  const model = openId ? (chat?.model ?? "") : last.model
+  const chooseModel = (model: string) =>
+    attempt(async () => {
+      if (openId) {
+        await send("PATCH", `${API}/chats/${openId}`, { model })
+        await chats.reload(openId)
+      }
+      setLast({ model })
+    })
+
   /** As a job, so that a message that waits for the GPU is still answered when the page is closed. */
   const ask = (id: string, what: "messages" | "regenerate", body: { text?: string; attachments?: string[]; edit_of?: number }) => async (signal: AbortSignal) => {
     const about = { label: what === "messages" ? "Reply" : "New reply", text: body.text, tag: tagOf(id) }
@@ -52,7 +63,7 @@ function ChatPage({ health, presets, settings, reload }: Loaded & { reload: () =
   const onSend = async (text: string, attachments: string[], accepted: () => void) => {
     let id = openId
     if (!id) {
-      id = (await send<Chat>("POST", `${API}/chats`, { preset_id: preset })).id
+      id = (await send<Chat>("POST", `${API}/chats`, { preset_id: preset, model })).id
       setNewPreset(undefined)
       go(id, true)
     }
@@ -99,7 +110,7 @@ function ChatPage({ health, presets, settings, reload }: Loaded & { reload: () =
           <span className="truncate">{chat?.title ?? "New chat"}</span>
         </div>
         <Messages chats={chats} actions={{ edit, regenerate, context: health.context }} />
-        <Composer chats={chats} files={files} presets={presets} settings={settings} preset={preset} onPreset={choosePreset} options={options} setOptions={setOptions} onSend={onSend} />
+        <Composer chats={chats} files={files} presets={presets} settings={settings} model={model} onModel={chooseModel} preset={preset} onPreset={choosePreset} options={options} setOptions={setOptions} onSend={onSend} />
       </div>
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={settings} presets={presets} reload={reload} />
     </div>

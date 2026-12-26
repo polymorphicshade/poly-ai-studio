@@ -113,6 +113,19 @@ def test_a_model_of_its_own(client, gateway):
     assert "use_model" not in gateway.chats[0] and gateway.chats[1]["use_model"] == "owner/name-GGUF:Q4_K_M"
 
 
+def test_a_system_message_of_its_own(client, gateway):
+    usual = client.get("/api/system-message").json()
+    assert usual["text"].startswith("You are {name}") and all(f"{{{p['name']}}}" in usual["text"] and p["description"] for p in usual["places"])
+    mara = client.make(system_message=" You are {name}. {personality} ", personality="Kind.")
+    client.say(mara, "Hi")
+    assert gateway.chats[0]["messages"][0]["content"] == "You are Mara. # Personality\nKind." and "response_format" in gateway.chats[0]
+    character = client.get(f"/api/characters/{client.owner(mara)}").json()
+    assert character["system_message"] == "You are {name}. {personality}"
+    client.put(f"/api/characters/{character['id']}", json={"name": "Mara"})
+    client.say(mara, "Hi")
+    assert "private online chat room" in gateway.chats[1]["messages"][0]["content"]
+
+
 def test_another_reply_forgets_what_the_first_one_learned(client, gateway):
     mara = client.make(greeting="Hello.")
     gateway.answers = [answer("Hi Sam", remember=[("The other person is called Sam.", 0)]), answer("Oh hi")]

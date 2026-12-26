@@ -296,6 +296,7 @@ def test_chats_from_the_first_version_are_kept(settings):
             messages = client.get("/api/chats/a").json()["messages"]
             assert [m["content"] for m in messages][:3] == ["Hello", "Hi", "Bye"] and messages[0]["versions"] == [messages[0]["id"]]
             assert len(client.get("/api/presets").json()["presets"]) == 2
+            assert client.get("/api/chats/a").json()["model"] == ""
             say(client, "a", "Still there?")
     assert len(messages) == 5
 

@@ -74,7 +74,7 @@ export function SelectField({ label, hint, action, value, onChange, options, pla
   )
 }
 
-export function Picker({ value, onChange, options, placeholder, disabled, className, size, ...aria }: { value: string; onChange: (value: string) => void; options: Option[]; placeholder?: string; disabled?: boolean; className?: string; size?: "sm" | "default"; "aria-label"?: string }) {
+export function Picker({ value, onChange, options, placeholder, disabled, className, size, position, ...aria }: { value: string; onChange: (value: string) => void; options: Option[]; placeholder?: string; disabled?: boolean; className?: string; size?: "sm" | "default"; /** popper: next to the box, which shows more of a long list near the edge of the page. */ position?: "popper"; "aria-label"?: string }) {
   const id = useFieldId()
   const groups = [...new Set(options.map((o) => o.group))]
   const item = (o: Option) => (
@@ -87,7 +87,7 @@ export function Picker({ value, onChange, options, placeholder, disabled, classN
       <SelectTrigger id={id} size={size} className={cn("w-full min-w-0 [&>span]:truncate", className)} {...aria}>
         <SelectValue placeholder={placeholder} />
       </SelectTrigger>
-      <SelectContent>
+      <SelectContent position={position}>
         {groups.map((group) => (
           <SelectGroup key={group ?? ""}>
             {group && <SelectLabel>{group}</SelectLabel>}

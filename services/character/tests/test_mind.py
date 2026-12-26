@@ -33,6 +33,24 @@ def test_the_prompt_tells_what_belongs_to_the_character_and_what_to_the_chat():
     assert always < here < text.index("8. Sam is a pirate.")
 
 
+def test_a_system_message_of_its_own():
+    memories = [{"id": 7, "text": "Sam has {name} and a cat.", "chat_id": None}]
+    own = 'You are {name}.\n\n{backstory}\n\n{personality}\n\n\n{memories}\n\n{tools}\nAnswer like {"text": "Hi", "by": "{name}"} or {this}.\n\n{summary}'
+    assert system_prompt(MARA | {"system_message": own}, BAR, memories, "") == (
+        "You are Mara.\n\n# Personality\nSarcastic.\n\n# What Mara remembers\n7. Sam has {name} and a cat.\n\n"
+        'Answer like {"text": "Hi", "by": "Mara"} or {this}.')
+    assert reply_request(MARA | {"system_message": "Be brief."}, BAR, memories, "", [msg(1, "user", "Hi")])["messages"][0] == {"role": "system", "content": "Be brief."}
+    # The usual one, written out, is the same as none.
+    everything = MARA | {"tagline": "A bartender", "backstory": "Born\n\n\nin Cork.", "temperament": {"pride": 20}, "agent": True}
+    scene = BAR | {"situation": "On a ship.", "user": "Sam"}
+    usual = system_prompt(everything, scene, memories, "They met.")
+    assert usual == system_prompt(everything | {"system_message": mind.SYSTEM_MESSAGE}, scene, memories, "They met.")
+    headings = [line for line in usual.splitlines() if line.startswith("# ")]
+    assert headings == ["# Mara in a few words", "# Personality", "# Backstory", "# Mara's temperament", "# How Mara talks", "# The situation", "# Who the other person is",
+                        "# Mara's voice", "# What Mara can do", "# What Mara remembers", "# What was said before the messages below"]
+    assert "Born\n\n\nin Cork." in usual
+
+
 def test_turns():
     turns = conversation([msg(1, "character", "Hello."), msg(2, "user", "You're ugly", 60), msg(3, "user", "Sorry", 70),
                           msg(4, "character", "Charming.", 80, [part("Charming.", "sarcasm", direction="Slow clap.", pause=0.8)], "Rude."),

@@ -128,6 +128,26 @@
     }
    }
   },
+  "/api/system-message": {
+   "get": {
+    "tags": [
+     "characters"
+    ],
+    "summary": "The usual system message",
+    "description": "What the chat model is told about a character that has no ``system_message`` of its own. ``places`` are filled in for each reply.",
+    "operationId": "system_message_api_system_message_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/characters": {
    "get": {
     "tags": [
@@ -1719,6 +1739,13 @@
       "description": "The chat model that plays the character: a Hugging Face repo (owner/name or owner/name:QUANT), the address of one of its files, or a file in CHAT_MODELS_DIR. GET /api/qwen-chat/models lists those on the disk. Empty: the one Qwen Chat uses",
       "default": ""
      },
+     "system_message": {
+      "type": "string",
+      "maxLength": 30000,
+      "title": "System Message",
+      "description": "What the chat model is told before the conversation, instead of the usual system message. `{name}`, `{personality}`, `{memories}` and so on are filled in; what has no place in it isn't sent. GET /api/system-message has the usual one and all the places. Empty: the usual one",
+      "default": ""
+     },
      "agent": {
       "type": "boolean",
       "title": "Agent",
@@ -1974,6 +2001,13 @@
       "maxLength": 500,
       "title": "Model",
       "description": "The chat model that plays the character: a Hugging Face repo (owner/name or owner/name:QUANT), the address of one of its files, or a file in CHAT_MODELS_DIR. GET /api/qwen-chat/models lists those on the disk. Empty: the one Qwen Chat uses",
+      "default": ""
+     },
+     "system_message": {
+      "type": "string",
+      "maxLength": 30000,
+      "title": "System Message",
+      "description": "What the chat model is told before the conversation, instead of the usual system message. `{name}`, `{personality}`, `{memories}` and so on are filled in; what has no place in it isn't sent. GET /api/system-message has the usual one and all the places. Empty: the usual one",
       "default": ""
      },
      "agent": {
