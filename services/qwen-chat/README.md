@@ -169,6 +169,7 @@ If the model runs out of GPU memory, for example on a large image, keep more of 
 | `POST /api/files` | Upload an image, a video or a document to attach to a message |
 | `GET`, `POST /api/presets`, `PUT`, `DELETE /api/presets/{id}` | The saved instructions |
 | `GET`, `PATCH /api/settings`, `POST /api/settings/test-search` | The SearXNG address, and a test of it |
+| `GET /api/tools`, `POST /api/tools/{name}` | The tools, for other programs that offer them to the model through `/v1/chat/completions`, and to run one. This is how Character's agents search the web |
 | `GET /api/health` | What the model is doing: download progress, loaded or not, in use or not |
 | `POST /api/load` | Load the model now |
 | `POST /api/unload` | Free the GPU memory. Answers 409 while a reply is being written; `?wait=true` waits for it instead |

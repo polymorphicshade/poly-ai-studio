@@ -9,9 +9,11 @@ import threading
 import time
 import uuid
 from pathlib import Path
-from typing import Any, Collection, Optional
+from typing import Any, Collection, Optional, Sequence
 
-from .models import Me, Part, Profile, Scene, Voice
+from pydantic import BaseModel
+
+from .models import Me, Part, Profile, Scene, ToolUse, Voice
 from .temperament import tint
 
 CHATS = """(
@@ -20,7 +22,8 @@ CHATS = """(
 )"""
 MESSAGES = """(
     id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
-    role TEXT NOT NULL, text TEXT NOT NULL, parts TEXT, thought TEXT NOT NULL DEFAULT '', audio TEXT, voice TEXT, speech_error TEXT, created REAL NOT NULL
+    role TEXT NOT NULL, text TEXT NOT NULL, parts TEXT, thought TEXT NOT NULL DEFAULT '', audio TEXT, voice TEXT, speech_error TEXT, created REAL NOT NULL,
+    tools TEXT
 )"""
 # A memory without a chat_id belongs to the character in general. learned_in: the chat it comes from, wherever it is kept.
 SCHEMA = f"""
@@ -58,6 +61,8 @@ class Store:
         self._add_chats(data_dir / "characters-before-chats.db")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.executescript(SCHEMA)
+        if "tools" not in {r["name"] for r in self._db.execute("PRAGMA table_info(messages)")}:  # from before there were agents
+            self._db.execute("ALTER TABLE messages ADD COLUMN tools TEXT")
 
     def close(self) -> None:
         self._db.close()
@@ -219,7 +224,8 @@ class Store:
             audio = None
         return {"id": row["id"], "role": row["role"], "text": row["text"], "created": row["created"], "audio": audio, "recorded": recorded, "speech_error": row["speech_error"],
                 "parts": [Part(**p).model_dump() for p in json.loads(row["parts"])] if row["parts"] else [],
-                "voice": json.loads(row["voice"]) if row["voice"] else None, "thought": row["thought"], "learned": learned or []}
+                "voice": json.loads(row["voice"]) if row["voice"] else None, "thought": row["thought"], "learned": learned or [],
+                "tools": json.loads(row["tools"]) if row["tools"] else []}
 
     def messages(self, chat_id: str, limit: int = -1, after: int = 0, before: Optional[int] = None) -> list[dict[str, Any]]:
         """The newest ``limit`` messages, oldest first."""
@@ -243,10 +249,11 @@ class Store:
         found = self.messages(chat_id, 1)
         return found[0] if found else None
 
-    def add_message(self, chat_id: str, role: str, text: str, parts: Optional[list[Part]] = None, thought: str = "") -> int:
+    def add_message(self, chat_id: str, role: str, text: str, parts: Sequence[Part] = (), thought: str = "",
+                    tools: Sequence[ToolUse] = ()) -> int:
         self.chat(chat_id)
-        return self._run("INSERT INTO messages (chat_id, role, text, parts, thought, created) VALUES (?, ?, ?, ?, ?, ?)",
-                         chat_id, role, text, _json(parts) if parts else None, thought, time.time()).lastrowid
+        return self._run("INSERT INTO messages (chat_id, role, text, parts, thought, tools, created) VALUES (?, ?, ?, ?, ?, ?, ?)",
+                         chat_id, role, text, _json(parts) if parts else None, thought, _json(tools) if tools else None, time.time()).lastrowid
 
     def set_speech_error(self, message_id: int, error: str) -> None:
         self._run("UPDATE messages SET speech_error = ? WHERE id = ?", error, message_id)
@@ -358,5 +365,5 @@ def _active(chat: dict[str, Any]) -> float:
     return max(chat["created"], chat["last"]["created"] if chat["last"] else 0)
 
 
-def _json(parts: list[Part]) -> str:
-    return json.dumps([p.model_dump() for p in parts], ensure_ascii=False)
+def _json(items: Sequence[BaseModel]) -> str:
+    return json.dumps([i.model_dump() for i in items], ensure_ascii=False)

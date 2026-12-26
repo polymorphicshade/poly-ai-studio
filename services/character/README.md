@@ -14,11 +14,12 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 - New voice messages play by themselves. The speaker button turns the voice off, which is faster.
 - The microphone button turns speech into text (Whisper).
 - A character can have a chat model of its own.
+- A character can be an agent, which searches the web, reads pages and calculates when it needs to.
 - Replies go on when you close the page. You can stop one, or ask for another one: the old reply stays until the new one is there.
 
 ## How a reply is made
 
-1. The chat model gets the character, the scene, the memories and the conversation. It answers with JSON: what the character thinks, then the message in up to six parts, then what to remember. Each part has a mood, a direction for the voice ("almost to herself, voice drops") and the seconds of silence before it.
+1. The chat model gets the character, the scene, the memories and the conversation. An agent first uses tools, if it needs any. It answers with JSON: what the character thinks, then the message in up to six parts, then what to remember. Each part has a mood, a direction for the voice ("almost to herself, voice drops") and the seconds of silence before it.
 2. Each part gets an undertone from the character's temperament.
 3. The text appears in the chat.
 4. The speech service records it.
@@ -43,6 +44,15 @@ A character with a temperament hardly ever sounds neutral, so with Qwen TTS and 
 **Memories** belong to the character, which has them in every chat, or to one chat. Those are only known there, and are deleted with it. The settings of a chat say where the character puts what it learns in it. If it stays in the chat, nothing said there changes the general memories; where the two differ, the chat's count. The globe next to a chat's memory makes it a general one.
 
 **How a message sounds.** The button with the sound waves under a message shows the mood, undertone, tempo, direction and pause of each part, and the voice. Change them and record the message again; the old recording stays until the new one is there. A different voice is only for that message. The next replies go on from the mood that you chose.
+
+**Agents.** With "Agent" on (it is off at first), a character can use every tool that Qwen Chat has: searching the web, once a [SearXNG address](../qwen-chat/README.md#web-search) is set there, reading web pages, and calculating. A tool that is added to Qwen Chat later is there for agents too.
+
+- The character decides by itself when it needs one, and can use several, up to 8 times in a row. Then it answers in its own manner.
+- The chat shows what it is doing at the moment, and under each reply what it used. Point at a line to see what was found.
+- It still knows the start of each result (2000 characters) in later replies.
+- The answer comes in one step if the model writes it in the right form. If it doesn't, it is asked once more, which takes longer.
+- How well this works depends on the chat model. A character with a model of its own needs one that can use tools.
+- A web page can contain text that tries to steer the model. The tools only read public pages, but an agent can remember, or repeat, what such a page says.
 
 **Your own voice** is the same in every chat: choose it with "Your voice" under the list of the characters. The speaker button under a message of yours then records it. If you turn on "Speak my messages when I send them", that happens by itself, before the character answers, which makes you wait longer for the reply. The sound waves give a message a mood or another voice. This is only for your ears: the character reads your words. It is fastest when you and the character use the same speech service, because only one stays loaded next to the chat model.
 

@@ -84,6 +84,10 @@ class NewMessage(Again):
     edit_of: int | None = Field(None, description="An earlier message of yours that this one replaces. The old version is kept, with everything after it")
 
 
+class ToolCall(BaseModel):
+    arguments: dict[str, Any] | str = Field({}, description="As an object, or as the JSON text that a model wrote")
+
+
 class ChatCompletion(BaseModel):
     """Passed on to llama.cpp as it is. Any other field it knows works too."""
 
@@ -159,6 +163,7 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
     engine = engine or Engine(settings)
     store: Store
     replies: Replies
+    tools: Tools
 
     async def load() -> None:
         release = engine.hold()
@@ -175,10 +180,11 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        nonlocal store, replies
+        nonlocal store, replies, tools
         store = Store(settings.data_dir)
         # A result takes at most about a sixth of the context.
-        replies = Replies(store, engine, Tools(search_url, min(20000, settings.context // 2)))
+        tools = Tools(search_url, min(20000, settings.context // 2))
+        replies = Replies(store, engine, tools)
         preloading = asyncio.create_task(preload_model()) if preload else None
         yield
         if preloading:
@@ -482,6 +488,22 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
         if found.startswith("Nothing was found"):
             raise HTTPException(400, f"SearXNG answered, but without results. {found}")
         return {"ok": True}
+
+    # ------------------------------------------------------------------ tools
+
+    @app.get("/api/tools", tags=["tools"], summary="What the model can use in chats",
+             description="In OpenAI's format, to put into `tools` of `/v1/chat/completions`. `web_search` is only there when a SearXNG address is set.")
+    async def list_tools() -> list[dict[str, Any]]:
+        return tools.definitions()
+
+    @app.post("/api/tools/{name}", tags=["tools"], summary="Run a tool",
+              description="For programs that let the model use these tools through `/v1/chat/completions`, which leaves running them to the caller. "
+                          "Doesn't need the model. With `error`, `result` says what went wrong, in words that the model understands too.")
+    async def run_tool(name: str, call: ToolCall):
+        try:
+            return {"result": await tools.run(name, call.arguments if isinstance(call.arguments, str) else json.dumps(call.arguments)), "error": False}
+        except ToolError as e:
+            return {"result": f"Error: {e}", "error": True}
 
     # ------------------------------------------------------------------ OpenAI-compatible
 

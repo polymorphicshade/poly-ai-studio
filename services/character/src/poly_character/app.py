@@ -239,7 +239,8 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
     @app.get("/api/chats/{chat_id}/messages", tags=["chat"], summary="The conversation")
     async def messages(chat_id: str, limit: int = Query(100, ge=1, le=1000), before: Optional[int] = Query(None, description="Only messages older than this one")):
         """The newest messages, oldest first. ``state`` is ``thinking`` while the character writes, ``speaking`` while a message that is
-        already there is being recorded (``recording`` says which), else ``idle``. ``error`` says why there is no reply."""
+        already there is being recorded (``recording`` says which), else ``idle``. ``using`` is
+        the tool that an agent uses at this moment, and ``tools`` of a message those it used for it. ``error`` says why there is no reply."""
         return conversation(chat_id, limit, before)
 
     @app.post("/api/chats/{chat_id}/messages", tags=["chat"], status_code=201, summary="Say something to the character")

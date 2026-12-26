@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { chatName, mood, type Part } from "./api"
+import { chatName, mood, type Part, toolText } from "./api"
 
 const part = (more: Partial<Part>): Part => ({ text: "Hm.", emotion: "neutral", intensity: "moderate", delivery: "normal", pace: "normal", direction: "", pause: 0, undertone: "neutral", undertone_intensity: "slight", ...more })
 
@@ -13,6 +13,17 @@ test("the temperament shows in it", () => {
   expect(mood([part({ emotion: "excitement", undertone: "sarcasm" })])).toBe("🤩 Excited, a little sarcastic")
   expect(mood([part({ emotion: "joy", undertone: "sarcasm", undertone_intensity: "strong", delivery: "loud" })])).toBe("😊 Happy, also very sarcastic, loud")
   expect(mood([part({ undertone: "sarcasm" })])).toBe("🙄 A little sarcastic")
+})
+
+test("what a tool was used for", () => {
+  const text = (name: string, given: unknown, now = false) => toolText({ name, arguments: JSON.stringify(given) }, now)
+  expect(text("web_search", { query: "tea" })).toEqual({ text: "Searched the web for “tea”" })
+  expect(text("web_search", { query: "tea" }, true).text).toBe("Searching the web for “tea”")
+  expect(text("read_page", { url: "https://www.tea.example/green/" })).toEqual({ text: "Read tea.example/green", url: "https://www.tea.example/green/" })
+  expect(text("read_page", { url: "javascript:alert(1)" }).url).toBeUndefined()
+  expect(text("send_mail", {}).text).toBe("Used send mail")
+  expect(toolText({ name: "calculate", arguments: "{" }).text).toBe("Calculated ")
+  expect(toolText({ name: "read_page", arguments: "null" }).text).toBe("Read a page")
 })
 
 test("a chat without a name", () => {

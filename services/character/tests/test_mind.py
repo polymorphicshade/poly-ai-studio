@@ -13,7 +13,7 @@ BAR = Scene(title="Friday", style="Short sentences.").model_dump()
 
 
 def msg(i, role, text, at=0.0, parts=(), thought=""):
-    return {"id": i, "role": role, "text": text, "created": at, "parts": list(parts), "thought": thought}
+    return {"id": i, "role": role, "text": text, "created": at, "parts": list(parts), "thought": thought, "tools": []}
 
 
 def test_the_prompt_has_what_is_known_and_nothing_else():

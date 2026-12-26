@@ -15,6 +15,8 @@ export type Profile = {
   voice: CharacterVoice | null
   /** The chat model that plays the character. Empty: the one Qwen Chat uses. */
   model: string
+  /** Can use the tools of Qwen Chat. */
+  agent: boolean
 }
 /** thinking: writing a reply; speaking: a message is there and is being recorded */
 export type State = "idle" | "thinking" | "speaking"
@@ -42,9 +44,14 @@ export type Message = {
   voice: CharacterVoice | null
   speech_error: string | null
   learned: string[]
+  /** What the character used to find out more, before this reply. */
+  tools: ToolUse[]
 }
-/** recording: the message that is being recorded, while speaking. */
-export type Conversation = { messages: Message[]; total: number; state: State; recording: number | null; error: string | null }
+/** arguments: JSON, as the model wrote it. */
+export type ToolCall = { name: string; arguments: string }
+export type ToolUse = ToolCall & { result: string; error: boolean }
+/** recording: the message that is being recorded, while speaking. using: the tool that an agent uses at the moment, while thinking. */
+export type Conversation = { messages: Message[]; total: number; state: State; recording: number | null; using: ToolCall | null; error: string | null }
 /** chat_id: the chat it belongs to; null: the character has it in every chat. */
 export type Memory = { id: number; text: string; learned: boolean; chat_id: string | null }
 
@@ -90,6 +97,28 @@ export function mood(parts: Part[]): string | null {
     return [`${emoji} ${[degree ? degree + label.toLowerCase() : label, !neutral && under && `${HINT[undertone_intensity]} ${under.label.toLowerCase()}`, how].filter(Boolean).join(", ")}`]
   })
   return steps.filter((step, i) => step !== steps[i - 1]).join(" → ") || null
+}
+
+const ABILITIES: Record<string, string> = { web_search: "search the web", read_page: "read web pages", calculate: "calculate" }
+/** What a tool is for. Those that are new here go by their name. */
+export const toolAbility = (name: string) => ABILITIES[name] ?? name.replaceAll("_", " ")
+
+/** What a tool was used for, or ``now`` is used for. url: the page that was read. */
+export function toolText({ name, arguments: json }: ToolCall, now = false): { text: string; url?: string } {
+  let given: Record<string, unknown> = {}
+  try {
+    given = Object(JSON.parse(json))
+  } catch {
+    // The model wrote it wrong, which is also why it didn't work.
+  }
+  const about = (key: string) => (typeof given[key] === "string" ? (given[key] as string) : "")
+  if (name === "web_search") return { text: `${now ? "Searching" : "Searched"} the web for “${about("query")}”` }
+  if (name === "calculate") return { text: `${now ? "Calculating" : "Calculated"} ${about("expression")}` }
+  if (name === "read_page") {
+    const url = /^https?:\/\//i.test(about("url")) ? about("url") : undefined
+    return { text: `${now ? "Reading" : "Read"} ${about("url").replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "") || "a page"}`, url }
+  }
+  return { text: `${now ? "Using" : "Used"} ${toolAbility(name)}` }
 }
 
 /** What the voice was told, for the curious. */

@@ -183,6 +183,17 @@ def test_not_while_it_is_being_recorded(client, gateway):
     assert client.until(chat, "idle")["messages"][1]["audio"] is True
 
 
+def test_a_database_from_before_there_were_agents(client, gateway, settings):
+    chat = client.make()
+    client.say(chat, "Hi")
+    db = sqlite3.connect(settings.data_dir / "characters.db")
+    db.execute("ALTER TABLE messages DROP COLUMN tools")
+    db.commit()
+    db.close()
+    with Client(create_app(settings, gateway)) as again:
+        assert [m["tools"] for m in again.say(chat, "Hello")["messages"]] == [[], []] and again.get(f"/api/chats/{chat}/messages").json()["total"] == 4
+
+
 MINE = {"engine": "qwen-tts", "id": "serena", "language": "Auto", "description": ""}
 
 

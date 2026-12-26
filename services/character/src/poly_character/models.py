@@ -38,6 +38,15 @@ class Part(Manner):
     text: str = Field(min_length=1, max_length=8000)
 
 
+class ToolUse(BaseModel):
+    """A tool that the character used on the way to a reply."""
+
+    name: str
+    arguments: str = Field("", description="JSON, as the model wrote it")
+    result: str = ""
+    error: bool = False
+
+
 class Voice(BaseModel):
     """The sound comes from a voice file in a speech service's library. How it is used changes with every reply: the mood and the
     moment direct it, along the lines of the description."""
@@ -71,6 +80,9 @@ class Profile(BaseModel):
     model: str = Field("", max_length=500, description="The chat model that plays the character: a Hugging Face repo (owner/name or owner/name:QUANT), the "
                                                        "address of one of its files, or a file in CHAT_MODELS_DIR. GET /api/qwen-chat/models lists those on the "
                                                        "disk. Empty: the one Qwen Chat uses")
+
+    agent: bool = Field(False, description="Let the character use all the tools that Qwen Chat has, such as searching the web, reading web pages and "
+                                           "calculating. GET /api/qwen-chat/tools lists them")
 
     @field_validator("name", "tagline", "personality", "backstory", "model", mode="before")
     @classmethod

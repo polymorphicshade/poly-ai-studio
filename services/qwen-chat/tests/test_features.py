@@ -177,6 +177,19 @@ def test_a_reply_that_uses_tools(client, chat):
     assert say(client, chat, "calculate 1 + 1", tools=False)["steps"] == []
 
 
+def test_tools_for_other_programs(client):
+    assert [t["function"]["name"] for t in client.get("/api/tools").json()] == ["read_page", "calculate"]
+    client.patch("/api/settings", json={"searxng_url": "http://10.0.0.5"})
+    assert "web_search" in [t["function"]["name"] for t in client.get("/api/tools").json()]
+    for arguments in ({"expression": "6 * 7"}, '{"expression": "6 * 7"}'):
+        assert client.post("/api/tools/calculate", json={"arguments": arguments}).json() == {"result": "42", "error": False}
+    for name, arguments, why in (("calculate", '{"expr', "not a JSON object"), ("calculate", {}, "valid expression"), ("fly", {}, "no tool called fly"),
+                                 ("read_page", {"url": "http://127.0.0.1/"}, "")):
+        got = client.post(f"/api/tools/{name}", json={"arguments": arguments}).json()
+        assert got["error"] and got["result"].startswith("Error: ") and why in got["result"]
+    assert client.get("/api/health").json()["loaded"] in (None, [], "")  # none of this needs the model
+
+
 def test_endless_tool_use_comes_to_an_end(client, chat, monkeypatch):
     real = client.app.state.engine.stream
 

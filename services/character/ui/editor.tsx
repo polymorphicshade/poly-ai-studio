@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { form, message as reason, request, send } from "@/lib/api"
 import { useObjectUrl } from "@/lib/hooks"
+import { AgentField } from "./agent"
 import { API, avatarUrl, type Character, EMPTY_SCENE, type Profile, type Scene } from "./api"
 import { Avatar } from "./avatar"
 import { MemoryList, useMemories } from "./memories"
@@ -16,7 +17,7 @@ import { SceneFields } from "./scene"
 import { TemperamentEditor } from "./temperament"
 import { VoiceEditor } from "./voice"
 
-const EMPTY: Profile = { name: "", tagline: "", personality: "", backstory: "", temperament: {}, voice: null, model: "" }
+const EMPTY: Profile = { name: "", tagline: "", personality: "", backstory: "", temperament: {}, voice: null, model: "", agent: false }
 const KEYS = Object.keys(EMPTY) as (keyof Profile)[]
 
 /** start and scene: what a new character and its first chat begin with. */
@@ -41,7 +42,7 @@ function Fields({ subject: { character, start, scene: begin }, onClose, onSaved 
   const [error, setError] = useState("")
   const [tab, setTab] = useState("who")
   const set = (patch: Partial<Profile>) => setProfile((now) => ({ ...now, ...patch }))
-  const text = (key: Exclude<keyof Profile, "voice" | "temperament">) => ({ value: profile[key], onChange: (v: string) => set({ [key]: v }) })
+  const text = (key: Exclude<keyof Profile, "voice" | "temperament" | "agent">) => ({ value: profile[key], onChange: (v: string) => set({ [key]: v }) })
   const id = character?.id
   const memories = useMemories(id, null, setError)
 
@@ -110,6 +111,7 @@ function Fields({ subject: { character, start, scene: begin }, onClose, onSaved 
             <TextArea label="Personality" maxLength={8000} placeholder="Sarcastic, proud, secretly kind. Can't stand rudeness." hint="Also say how the character takes things: an insult, a compliment, bad news. That decides the mood, and with it the voice." {...text("personality")} />
             <TextArea label="Backstory" maxLength={16000} placeholder="Where they grew up, what they do, what they lost, who matters to them" {...text("backstory")} />
             <ModelField value={profile.model} onChange={(model) => set({ model })} />
+            <AgentField value={profile.agent} onChange={(agent) => set({ agent })} />
           </TabsContent>
           <TabsContent value="temperament">
             <TemperamentEditor value={profile.temperament} onChange={(temperament) => set({ temperament })} name={name} />

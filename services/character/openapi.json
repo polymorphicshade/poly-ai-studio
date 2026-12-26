@@ -820,7 +820,7 @@
      "chat"
     ],
     "summary": "The conversation",
-    "description": "The newest messages, oldest first. ``state`` is ``thinking`` while the character writes, ``speaking`` while a message that is\nalready there is being recorded (``recording`` says which), else ``idle``. ``error`` says why there is no reply.",
+    "description": "The newest messages, oldest first. ``state`` is ``thinking`` while the character writes, ``speaking`` while a message that is\nalready there is being recorded (``recording`` says which), else ``idle``. ``using`` is\nthe tool that an agent uses at this moment, and ``tools`` of a message those it used for it. ``error`` says why there is no reply.",
     "operationId": "messages_api_chats__chat_id__messages_get",
     "parameters": [
      {
@@ -1719,6 +1719,12 @@
       "description": "The chat model that plays the character: a Hugging Face repo (owner/name or owner/name:QUANT), the address of one of its files, or a file in CHAT_MODELS_DIR. GET /api/qwen-chat/models lists those on the disk. Empty: the one Qwen Chat uses",
       "default": ""
      },
+     "agent": {
+      "type": "boolean",
+      "title": "Agent",
+      "description": "Let the character use all the tools that Qwen Chat has, such as searching the web, reading web pages and calculating. GET /api/qwen-chat/tools lists them",
+      "default": false
+     },
      "chat": {
       "$ref": "#/components/schemas/Scene",
       "description": "The character's first chat"
@@ -1969,6 +1975,12 @@
       "title": "Model",
       "description": "The chat model that plays the character: a Hugging Face repo (owner/name or owner/name:QUANT), the address of one of its files, or a file in CHAT_MODELS_DIR. GET /api/qwen-chat/models lists those on the disk. Empty: the one Qwen Chat uses",
       "default": ""
+     },
+     "agent": {
+      "type": "boolean",
+      "title": "Agent",
+      "description": "Let the character use all the tools that Qwen Chat has, such as searching the web, reading web pages and calculating. GET /api/qwen-chat/tools lists them",
+      "default": false
      }
     },
     "additionalProperties": false,

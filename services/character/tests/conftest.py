@@ -33,9 +33,21 @@ def answer(reply="Hi!", emotion="neutral", remember=(), parts=None):
     return json.dumps({"thought": "Hm.", "parts": parts or [part(reply, emotion)], "remember": [{"text": t, "replaces": r} for t, r in remember]})
 
 
+def use(name, **arguments):
+    """An answer that wants a tool, for a list of them."""
+    return name, json.dumps(arguments)
+
+
+SEARCH, CALCULATE = ({"type": "function", "function": {"name": n, "description": "", "parameters": {"type": "object", "properties": {}}}} for n in ("web_search", "calculate"))
+
+
 class Gateway(httpx.AsyncBaseTransport):
     def __init__(self):
-        self.answers = []           # what the chat model says next; when empty, an echo
+        self.answers = []           # what the chat model says next, or a list of tools it uses first; when empty, an echo
+        self.tools = [SEARCH, CALCULATE]
+        self.used = []              # the tools that ran
+        self.results = {}           # what they find
+        self.slow_tools = False
         self.chats, self.speech, self.transcribed = [], [], []
         self.down = set()
         self.loaded = {"qwen-tts": [], "chatterbox": []}
@@ -57,6 +69,14 @@ class Gateway(httpx.AsyncBaseTransport):
             return httpx.Response(200, json={"services": rows})
         if path == "/api/qwen-chat/health":
             return httpx.Response(200, json={"ok": True, "context": self.context})
+        if path == "/api/qwen-chat/tools":
+            return httpx.Response(200, json=self.tools)
+        if path.startswith("/api/qwen-chat/tools/"):
+            while self.slow_tools:
+                await asyncio.sleep(0.01)
+            name = path.rpartition("/")[2]
+            self.used.append((name, json.loads(body)["arguments"]))
+            return httpx.Response(200, json={"result": self.results.get(name, f"{name} doesn't work"), "error": name not in self.results})
         if path.endswith("/unload"):
             self.gpu.append((service, "unload"))
             return httpx.Response(200, json={"unloaded": []})
@@ -69,6 +89,13 @@ class Gateway(httpx.AsyncBaseTransport):
         if path == "/v1/chat/completions":
             self.chats.append(json.loads(body))
             text = self.answers.pop(0) if self.answers else answer(f"Reply {len(self.chats)}")
+            if isinstance(text, list):
+                assert self.chats[-1]["tools"] and "response_format" not in self.chats[-1]
+                deltas = [{"content": "Let me see."}]
+                for i, (name, arguments) in enumerate(text):  # the arguments come in pieces, as from a real model
+                    deltas += [{"tool_calls": [{"index": i, "id": "x", "function": {"name": name, "arguments": arguments[:5]}}]},
+                               {"tool_calls": [{"index": i, "function": {"arguments": arguments[5:]}}]}]
+                return httpx.Response(200, text="".join(f"data: {json.dumps({'choices': [{'delta': d}]})}\n\n" for d in deltas) + "data: [DONE]\n\n")
             pieces = [text[i:i + 20] for i in range(0, len(text), 20)]
             lines = [json.dumps({"choices": [{"delta": {"content": p}}]}) for p in pieces]
             return httpx.Response(200, text="".join(f"data: {x}\n\n" for x in (*lines, "[DONE]")) if text != "cut" else "data: {}\n\n")

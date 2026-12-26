@@ -5,11 +5,12 @@ from __future__ import annotations
 import json
 import logging
 import wave
-from typing import Any, Awaitable, Callable, Optional
+from typing import Any, Awaitable, Callable, NamedTuple, Optional
+from urllib.parse import quote
 
 import httpx
 
-from .models import Part, Voice
+from .models import Part, ToolUse, Voice
 from .speech import chatterbox_requests, join_wavs, qwen_request
 
 log = logging.getLogger("uvicorn.error")
@@ -18,6 +19,13 @@ SHARE = "X-Share-GPU"  # tells the gateway which speech service and the chat mod
 MOST_GB = 16           # a speech model that needs more room than this gets the GPU to itself
 CONTEXT = 65536  # what Qwen Chat uses unless it is set up otherwise
 ENGINES = {"qwen-tts": "Qwen TTS", "chatterbox": "Chatterbox"}
+
+
+class Said(NamedTuple):
+    """What the chat model answers: words, or the tools it wants to use first, or both."""
+
+    text: str
+    calls: list[ToolUse]
 
 
 class StudioError(Exception):
@@ -85,9 +93,25 @@ class Studio:
         except (StudioError, KeyError, TypeError, ValueError):
             return CONTEXT  # if something is wrong with the service, the request for the reply says so
 
+    async def tools(self) -> list[dict[str, Any]]:
+        """What Qwen Chat lets a model use, in the form that a request has them in."""
+        found = await self._json("Qwen Chat", "GET", "/api/qwen-chat/tools")
+        return found if isinstance(found, list) else []
+
+    async def use(self, call: ToolUse) -> ToolUse:
+        """Runs a tool. One that doesn't work out is a result too: the model reads why, and tries something else."""
+        try:
+            done = await self._json("Qwen Chat", "POST", f"/api/qwen-chat/tools/{quote(call.name, safe='')}", json={"arguments": call.arguments})
+            return call.model_copy(update={"result": str(done["result"]), "error": bool(done["error"])})
+        except (StudioError, KeyError, TypeError) as e:
+            return call.model_copy(update={"result": f"Error: {e if isinstance(e, StudioError) else 'the tool gave no result'}", "error": True})
+
     # ------------------------------------------------------------------ the chat and the speech model side by side
 
     async def chat(self, request: dict[str, Any], speech: Optional[str] = None) -> str:
+        return (await self.ask(request, speech)).text
+
+    async def ask(self, request: dict[str, Any], speech: Optional[str] = None) -> Said:
         """``speech``: the service that will say the answer, if one will."""
         if not speech or not self.speech_gb:
             return await self._chat(request)
@@ -96,9 +120,9 @@ class Studio:
         except StudioError as e:
             if not _full(e):
                 raise
-        text = await self._chat(request)
+        said = await self._chat(request)
         self._set_room(0)  # it only runs with the GPU to itself
-        return text
+        return said
 
     async def _with_speech(self, engine: str, ask: Callable[[dict[str, str]], Awaitable[httpx.Response]]) -> httpx.Response:
         """Runs ``ask``, which sends a request with these headers to a speech service, in the room that the chat model left."""
@@ -129,9 +153,9 @@ class Studio:
 
     # ------------------------------------------------------------------ requests
 
-    async def _chat(self, request: dict[str, Any], headers: Optional[dict[str, str]] = None) -> str:
+    async def _chat(self, request: dict[str, Any], headers: Optional[dict[str, str]] = None) -> Said:
         """Streamed, so that hanging up makes the model stop at once."""
-        text = ""
+        text, calls = "", {}
         try:
             async with self.client.stream("POST", "/v1/chat/completions", json=request | {"stream": True}, headers=headers) as response:
                 if response.status_code != 200:
@@ -141,13 +165,18 @@ class Studio:
                     if not line.startswith("data:"):
                         continue
                     if (data := line[5:].strip()) == "[DONE]":
-                        return text
+                        return Said(text, [ToolUse(**calls[i]) for i in sorted(calls)] if request.get("tools") else [])
                     chunk = json.loads(data)
                     if "error" in chunk:
                         error = chunk["error"]
                         raise StudioError(f"Qwen Chat: {error.get('message') if isinstance(error, dict) else error}")
                     for choice in chunk.get("choices") or []:
-                        text += (choice.get("delta") or {}).get("content") or ""
+                        delta = choice.get("delta") or {}
+                        text += delta.get("content") or ""
+                        for piece in delta.get("tool_calls") or []:
+                            call = calls.setdefault(piece.get("index") or 0, {"name": "", "arguments": ""})
+                            for key in call:
+                                call[key] += (piece.get("function") or {}).get(key) or ""
         except httpx.ConnectError as e:
             raise StudioError("AI Studio's gateway can't be reached") from e
         except httpx.HTTPError as e:

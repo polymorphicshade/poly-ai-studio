@@ -12,7 +12,8 @@ import { attempt, form, getJson, message as reason, request, send } from "@/lib/
 import { record } from "@/lib/audio"
 import { usePolling, useStored, useVisible } from "@/lib/hooks"
 import { type ServiceStatus, useStatus } from "@/lib/status"
-import { API, audioUrl, avatarUrl, type Character, type Chat, chatName, directions, type Me, type Message, mood } from "./api"
+import { ToolList } from "./agent"
+import { API, audioUrl, avatarUrl, type Character, type Chat, chatName, directions, type Me, type Message, mood, toolText } from "./api"
 import { Avatar } from "./avatar"
 import { usePlayer } from "./player"
 import { useConversation } from "./rooms"
@@ -94,7 +95,7 @@ export function Room({ character, room, me, onVoice, onEdit, onScene, onNewChat,
   // Qwen Chat says how far a download is, which can take long when a character has a model of its own.
   const [engine, setEngine] = useState("")
   usePolling(async () => setEngine((await getJson<{ status?: string }>("/api/qwen-chat/health")).status ?? ""), 1500, chat?.state === "thinking")
-  const chatWait = engine.replace(/…$/, "") || delay(status?.services.find((s) => s.id === "qwen-chat"), "chat")
+  const chatWait = (chat?.using && toolText(chat.using, true).text) || engine.replace(/…$/, "") || delay(status?.services.find((s) => s.id === "qwen-chat"), "chat")
   const recorded = messages.find((m) => m.id === chat?.recording)
   const recorder = (recorded?.role === "user" ? me.voice : voice)?.engine
   const speechWait = recorder && delay(status?.services.find((s) => s.id === recorder), "speech")
@@ -301,6 +302,7 @@ function Bubble({ message, character, voiced, first, playing, recording, onPlay,
             </Button>
           </span>
         </div>
+        {message.tools.length > 0 && <ToolList tools={message.tools} />}
         {message.learned.length > 0 && (
           <p className="text-muted-foreground flex items-start gap-1.5 text-xs">
             <Brain className="mt-0.5 size-3 shrink-0" /> <span>Will remember: {message.learned.join(" ")}</span>

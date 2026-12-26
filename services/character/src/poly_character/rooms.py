@@ -8,8 +8,9 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any, Optional, Sequence
 
-from .mind import Unreadable, read_answer, reply_request, room_for_chat, summary_request, to_summarize
-from .models import Manner, Part, Voice
+from .mind import (KEPT_RESULT, MAX_ROUNDS, Answer, Unreadable, finished, read_answer, reply_request, room_for_chat, summary_request, to_summarize,
+                   tool_request)
+from .models import Manner, Part, ToolUse, Voice
 from .speech import speakable
 from .store import NotFound, Store
 from .studio import Studio, StudioError
@@ -26,6 +27,7 @@ class Nothing(Exception):
 class Room:
     state: str = "idle"             # idle, thinking (the text) or speaking (the recording)
     recording: Optional[int] = None  # the message, while speaking
+    using: Optional[ToolUse] = None  # the tool, while thinking
     error: Optional[str] = None     # why there was no reply
     task: Optional[asyncio.Task] = None
     speak: bool = True
@@ -44,7 +46,7 @@ class Rooms:
 
     def status(self, chat_id: str) -> dict[str, Any]:
         room = self._rooms.get(chat_id) or Room()
-        return {"state": room.state, "recording": room.recording, "error": room.error}
+        return {"state": room.state, "recording": room.recording, "using": room.using and room.using.model_dump(include={"name", "arguments"}), "error": room.error}
 
     async def close(self) -> None:
         await asyncio.gather(*(self.stop(i) for i in list(self._rooms)))
@@ -126,7 +128,7 @@ class Rooms:
         if task := room.task:
             task.cancel()
             await asyncio.wait({task})
-            room.state, room.recording, room.task = "idle", None, None  # one that hadn't begun yet didn't do it itself
+            room.state, room.recording, room.using, room.task = "idle", None, None, None  # one that hadn't begun yet didn't do it itself
 
     def _start(self, chat_id: str, room: Room, speak: bool, utc_offset: int, replaces: Sequence[int] = ()) -> None:
         room.speak, room.utc_offset, room.error = speak, utc_offset, None
@@ -154,7 +156,7 @@ class Rooms:
             log.exception("A reply failed")
             room.error = "Something went wrong. The log of this service has the details"
         finally:
-            room.state, room.recording, room.task = "idle", None, None
+            room.state, room.recording, room.using, room.task = "idle", None, None, None
 
     async def _say_out_loud(self, chat_id: str, room: Room, message_id: int) -> None:
         room.state, room.recording = "speaking", message_id
@@ -188,13 +190,18 @@ class Rooms:
         summary, upto = self.store.summary(chat_id)
         messages = [m for m in self.store.messages(chat_id, after=upto) if m["id"] not in replaces]
         memories = self.store.memories(character["id"], chat_id, without=replaces)
-        full = room_for_chat(await self.studio.context(), character, chat, memories, summary)
-        while old := to_summarize(messages, full):
+        context = await self.studio.context()
+        full = room_for_chat(context, character, chat, memories, summary)
+        while old := to_summarize(messages, full, character["agent"]):
             summary = read_text(await self.studio.chat(summary_request(character, summary, old), speech)) or summary
             self.store.set_summary(chat_id, summary, old[-1]["id"])
             messages = messages[len(old):]
-        answer = read_answer(await self.studio.chat(reply_request(character, chat, memories, summary, messages, room.utc_offset), speech))
-        message_id = self.store.add_message(chat_id, "character", answer.text, [tint(p, character["temperament"]) for p in answer.parts], answer.thought)
+        request = reply_request(character, chat, memories, summary, messages, room.utc_offset)
+        if character["agent"]:
+            answer, used = await self._look_up_and_answer(room, request, context, speech)
+        else:
+            answer, used = read_answer(await self.studio.chat(request, speech)), []
+        message_id = self.store.add_message(chat_id, "character", answer.text, [tint(p, character["temperament"]) for p in answer.parts], answer.thought, used)
         for replaced in replaces:
             with suppress(NotFound):  # you may have deleted it in the meantime
                 self.store.delete_message(chat_id, replaced, forget=True)
@@ -211,6 +218,29 @@ class Rooms:
                     self.store.delete_memory(character["id"], item.replaces)
             self.store.learn(character["id"], item.text, kept_by, chat_id, message_id)
         return message_id
+
+
+    async def _look_up_and_answer(self, room: Room, request: dict[str, Any], context: int, speech: Optional[str]) -> tuple[Answer, list[ToolUse]]:
+        """Lets the model use tools until it knows enough. Also returns those it used, with the start of what they found."""
+        tools = await self.studio.tools()
+        if not tools:
+            return read_answer(await self.studio.chat(request, speech)), []
+        rounds: list[list[ToolUse]] = []
+        answer = None
+        while answer is None and len(rounds) < MAX_ROUNDS:
+            said = await self.studio.ask(tool_request(request, tools, rounds, context), speech)
+            if not said.calls:
+                answer = finished(said.text)
+                break
+            room.using = said.calls[0]
+            try:
+                rounds.append(list(await asyncio.gather(*map(self.studio.use, said.calls))))
+            finally:
+                room.using = None
+        if answer is None:
+            answer = read_answer(await self.studio.chat(tool_request(request, tools, rounds, context, last=True), speech))
+        return answer, [call.model_copy(update={"result": call.result[:KEPT_RESULT] + ("…" if len(call.result) > KEPT_RESULT else "")})
+                        for calls in rounds for call in calls]
 
 
 def _parts(message: dict[str, Any]) -> list[Part]:

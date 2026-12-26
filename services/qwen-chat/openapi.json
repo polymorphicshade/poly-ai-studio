@@ -930,6 +930,84 @@
     }
    }
   },
+  "/api/tools": {
+   "get": {
+    "tags": [
+     "tools"
+    ],
+    "summary": "What the model can use in chats",
+    "description": "In OpenAI's format, to put into `tools` of `/v1/chat/completions`. `web_search` is only there when a SearXNG address is set.",
+    "operationId": "list_tools_api_tools_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "items": {
+          "additionalProperties": true,
+          "type": "object"
+         },
+         "type": "array",
+         "title": "Response List Tools Api Tools Get"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tools/{name}": {
+   "post": {
+    "tags": [
+     "tools"
+    ],
+    "summary": "Run a tool",
+    "description": "For programs that let the model use these tools through `/v1/chat/completions`, which leaves running them to the caller. Doesn't need the model. With `error`, `result` says what went wrong, in words that the model understands too.",
+    "operationId": "run_tool_api_tools__name__post",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ToolCall"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/v1/models": {
    "get": {
     "tags": [
@@ -1632,6 +1710,26 @@
     "type": "object",
     "title": "SettingsChanges",
     "description": "Only the fields that are given change."
+   },
+   "ToolCall": {
+    "properties": {
+     "arguments": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "string"
+       }
+      ],
+      "title": "Arguments",
+      "description": "As an object, or as the JSON text that a model wrote",
+      "default": {}
+     }
+    },
+    "type": "object",
+    "title": "ToolCall"
    },
    "ValidationError": {
     "properties": {
