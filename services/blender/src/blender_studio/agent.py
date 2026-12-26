@@ -16,7 +16,8 @@ from typing import Any
 import anthropic
 
 from .models import Settings
-from .worker import Gone, Scene, WorkerError
+from .desktop import LiveScene
+from .worker import Closed, Gone, Scene, WorkerError
 
 DEFAULT_MODEL = "claude-opus-5-6"
 VIEWS = ["camera", "perspective", "front", "back", "left", "right", "top", "bottom"]
@@ -24,7 +25,7 @@ EARLIER = 12            # requests to repeat
 MOST_SCENE = 24_000     # characters
 MOST_SHOWN = 20_000     # characters of code or output to keep for people
 
-SYSTEM = """You build and change 3D scenes in Blender 5.3 for someone who describes what they want. You work through tools; nobody else touches the scene meanwhile.
+SYSTEM = """You build and change 3D scenes in Blender 5.3 for someone who describes what they want. You work through tools. {who}
 
 How to work:
 - Build with run_python, in steps of one or a few related objects, so that a mistake costs little. If code fails, the scene is as it was before that call. Every call starts without the variables of the one before, so find objects by name.
@@ -39,13 +40,19 @@ What makes a good scene:
 - The scene is often exported to Unity or Godot, which only understand the Principled BSDF with plain values or image textures. Procedural textures get lost there. If the user wants to export those, bake them to images with Cycles (device CPU), and pack the images.
 
 Blender 5.3 differs from what you may remember:
-- It runs without a window. Prefer bpy.data and bmesh to operators that need a view, and render with Cycles only. The render settings are the user's; you need no renders of your own, except for baking.
+- {window}Prefer bpy.data and bmesh to operators that need a view, and render with Cycles only. The render settings are the user's; you need no renders of your own, except for baking.
 - Materials and worlds always have a node tree. Inputs of the Principled BSDF are called Base Color, Metallic, Roughness, IOR, Alpha, Specular IOR Level, Subsurface Weight, Transmission Weight, Coat Weight, Sheen Weight, Emission Color and Emission Strength.
 - mesh.use_auto_smooth is gone: use mesh.shade_smooth() or the operator object.shade_smooth_by_angle. The engine for real time is called BLENDER_EEVEE.
 - Actions have no fcurves any more. Use keyframe_insert, and to reach curves: action.layers[0].strips[0].channelbag(action.slots[0]).fcurves
 - There is no internet and there are no files. Images have to be made with code, and packed."""
 LOOK = "Look at the result with the look tool after every larger step, and correct what is wrong: things that float, overlap or face the wrong way, colours, proportions, the camera. Never finish without having looked at the last change."
 BLIND = "You can't see pictures. Check sizes and positions with scene_info and with code, and calculate where things have to be so that they touch and don't overlap."
+ALONE = "Nobody else touches the scene meanwhile."
+TOGETHER = """The user has the scene open in Blender, sees every change as you make it, and may work in it at the same time.
+- "This", "it" or "here" may mean what they have selected: <scene> and scene_info say so under "user". Look with view "user" at what they are looking at.
+- Things may have changed since you last looked, so read a value before you build on it. Leave what they are working on alone unless they ask for it, and don't change their selection, mode or view without a reason.
+- They can take back each of your steps with Ctrl+Z."""
+WINDOWS = {False: "It runs without a window. ", True: "Never open files, start a new scene, render in the window or quit Blender: that takes the user's work away. "}
 
 PYTHON = {
     "name": "run_python",
@@ -69,6 +76,10 @@ LOOK_TOOL = {
         "focus": {"type": "array", "items": {"type": "string"}, "description": "Names of objects to look at closely. Leave it out for everything"},
         "frame": {"type": "integer", "description": "For animations: the frame to show"}}, "required": ["view"]},
 }
+
+LOOK_LIVE = json.loads(json.dumps(LOOK_TOOL))  # with one more view
+LOOK_LIVE["input_schema"]["properties"]["view"]["enum"].append("user")
+LOOK_LIVE["input_schema"]["properties"]["view"]["description"] += ". user: exactly what the user has on the screen now; focus and frame don't matter then"
 
 
 class AgentError(Exception):
@@ -120,13 +131,13 @@ class Agent:
         for client in self.clients.values():
             await client.close()
 
-    def _request(self, settings: Settings) -> dict[str, Any]:
+    def _request(self, settings: Settings, live: bool = False) -> dict[str, Any]:
         """What is the same in every round."""
         model = settings.model or (DEFAULT_MODEL if settings.provider == "anthropic" else "qwen")
         out: dict[str, Any] = {
             "model": model, "max_tokens": 16_000,
-            "system": SYSTEM.replace("{look}", LOOK if settings.sees else BLIND),
-            "tools": [PYTHON, INFO, *([LOOK_TOOL] if settings.sees else [])],
+            "system": SYSTEM.replace("{look}", LOOK if settings.sees else BLIND).replace("{who}", TOGETHER if live else ALONE).replace("{window}", WINDOWS[live]),
+            "tools": [PYTHON, INFO, *([LOOK_LIVE if live else LOOK_TOOL] if settings.sees else [])],
         }
         if settings.provider == "local":
             out["output_config"] = {"effort": settings.effort}
@@ -138,9 +149,9 @@ class Agent:
                     out |= {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
         return out
 
-    async def work(self, settings: Settings, content: list[dict[str, Any]], scene: Scene, report: Callable[..., None], keep_image: Callable[[bytes], str]) -> str:
+    async def work(self, settings: Settings, content: list[dict[str, Any]], scene: Scene | LiveScene, report: Callable[..., None], keep_image: Callable[[bytes], str]) -> str:
         """Returns the model's last words. ``report(step=…)`` for each thing it did, ``report(text=…)`` while it writes."""
-        client, request = self.clients[settings.provider], self._request(settings)
+        client, request = self.clients[settings.provider], self._request(settings, scene.live)
         messages: list[dict[str, Any]] = [{"role": "user", "content": content}]
         for number in range(1, settings.steps + 1):
             report(text="", number=number)
@@ -180,7 +191,7 @@ class Agent:
         report(usage=answer.usage)
         return answer
 
-    async def _use(self, call: Any, settings: Settings, scene: Scene, report: Callable[..., None], keep_image: Callable[[bytes], str]) -> dict[str, Any]:
+    async def _use(self, call: Any, settings: Settings, scene: Scene | LiveScene, report: Callable[..., None], keep_image: Callable[[bytes], str]) -> dict[str, Any]:
         given = call.input if isinstance(call.input, dict) else {}
         result: dict[str, Any] = {"type": "tool_result", "tool_use_id": call.id}
         try:
@@ -189,7 +200,7 @@ class Agent:
                 if not isinstance(code, str) or not code.strip():
                     raise WorkerError("The code is missing")
                 report(doing=title)
-                answer = await scene.python(code)
+                answer = await scene.python(code, title)
                 shown = "\n".join(filter(None, (str(answer.get("output") or "").strip(), str(answer.get("error") or ""))))
                 report(step={"kind": "python", "text": title, "code": code[:MOST_SHOWN], "output": shown[:MOST_SHOWN], "ok": bool(answer.get("ok"))})
                 if not answer.get("ok"):
@@ -201,14 +212,17 @@ class Agent:
                 return result | {"content": _short(json.dumps((await scene.ask("info"))[0], ensure_ascii=False), MOST_SCENE)}
             if call.name == "look" and settings.sees:
                 view, focus, frame = given.get("view"), given.get("focus") or [], given.get("frame")
-                if view not in VIEWS or not isinstance(focus, list) or not (frame is None or isinstance(frame, int)):
-                    raise WorkerError(f"view has to be one of {', '.join(VIEWS)}, focus a list of names, and frame a number")
+                views = [*VIEWS, "user"] if scene.live else VIEWS
+                if view not in views or not isinstance(focus, list) or not (frame is None or isinstance(frame, int)):
+                    raise WorkerError(f"view has to be one of {', '.join(views)}, focus a list of names, and frame a number")
                 report(doing="Look at the scene")
                 about, picture = await scene.ask("look", view=view, focus=[str(f) for f in focus], frame=frame)
                 report(step={"kind": "look", "text": ", ".join([str(about.get("view")), *map(str, focus)]), "image": keep_image(picture), "ok": True})
                 note = "" if about.get("lit") else " (the scene has no light of its own yet, so some was added for this picture)"
                 return result | {"content": [_image(picture), _text(f"View: {about.get('view')}{note}")]}
             raise WorkerError(f"There is no tool called {call.name}")
+        except Closed as e:
+            raise AgentError(str(e)) from e
         except Gone as e:
             return result | {"is_error": True, "content": f"{e}. The scene is as it was after the last run_python that worked."}
         except WorkerError as e:

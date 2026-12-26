@@ -21,6 +21,10 @@ class Gone(WorkerError):
     """This Blender doesn't exist any more, and neither does what was in it."""
 
 
+class Closed(WorkerError):
+    """There is no Blender to ask any more, and nothing will change that by itself."""
+
+
 class Session:
     """One Blender. ``ask`` one thing after the other."""
 
@@ -45,6 +49,8 @@ class Session:
         if not isinstance(answer, dict):
             raise Gone("Blender gave an answer that makes no sense")
         if problem := answer.get("problem"):
+            if answer.get("closed"):
+                raise Closed(str(problem)[:2000])
             raise WorkerError(str(problem)[:2000])
         return answer, file
 
@@ -53,8 +59,9 @@ class Session:
 
 
 class Blender:
-    def __init__(self, url: str):
+    def __init__(self, url: str, container: str = "blender-worker"):
         self.kind, _, self.place = url.partition("://")
+        self.container = container
 
     async def connect(self) -> Session:
         try:
@@ -62,8 +69,8 @@ class Blender:
                 return Session(*await asyncio.open_unix_connection(self.place))
             host, _, port = self.place.rpartition(":")
             return Session(*await asyncio.open_connection(host, int(port)))
-        except (OSError, ValueError) as e:
-            raise WorkerError("Blender isn't running. To start it: docker compose up -d blender-worker") from e
+        except (OSError, ValueError, AttributeError) as e:  # the last one: Windows has no such sockets
+            raise Closed(f"Blender isn't running. To start it: docker compose up -d {self.container}") from e
 
     async def problem(self) -> str | None:
         """Why there is nothing to work with, if so."""
@@ -76,6 +83,8 @@ class Blender:
 
 class Scene:
     """A scene that survives its Blender: ``blend`` always is the file after the last thing that worked."""
+
+    live = False
 
     def __init__(self, blender: Blender, blend: bytes, timeout: float):
         self.blender, self.blend, self.timeout = blender, blend, timeout
@@ -105,7 +114,22 @@ class Scene:
         self.blend = (await self.ask("save"))[1]
         self.changed = True
 
-    async def python(self, code: str) -> dict[str, Any]:
+    async def current(self) -> bytes:
+        return self.blend
+
+    async def copied(self, op: str, timeout: float | None = None, **fields: Any) -> tuple[dict[str, Any], bytes]:
+        return await self.ask(op, timeout=timeout, **fields)
+
+    async def stored(self, version: str) -> None:
+        """``blend`` is a version now, which matters only to a LiveScene."""
+
+    async def replace(self, blend: bytes) -> None:
+        """Goes on with another scene."""
+        self.blend = blend
+        if self._session:
+            await self.ask("open", blend)
+
+    async def python(self, code: str, title: str = "") -> dict[str, Any]:
         """Failing is an answer, too: the scene then is what it was."""
         try:
             answer = (await self.ask("python", code=code))[0]

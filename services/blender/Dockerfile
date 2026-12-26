@@ -1,5 +1,5 @@
-# Blender: builds 3D scenes from descriptions, and keeps every version of them in Git. Blender itself runs in a container of its
-# own: worker/Dockerfile. docker-compose.yml in the repository's root starts both.
+# Blender: builds 3D scenes from descriptions, and keeps every version of them in Git. Blender itself runs in containers of its
+# own: worker/Dockerfile and worker/desktop.Dockerfile. docker-compose.yml in the repository's root starts them all.
 
 # ---------------------------------------------------------------------------- build
 FROM python:3.12-slim-bookworm AS build
@@ -15,6 +15,15 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 
+# The web page that shows the picture of Blender. The same version as in worker/desktop.Dockerfile, but served from here: no model's
+# code runs in this container.
+FROM debian:trixie-slim AS viewer
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl && rm -rf /var/lib/apt/lists/*
+RUN curl -fsSL --retry 5 -o /tmp/selkies.tar.gz https://github.com/selkies-project/selkies/releases/download/2.3.1/selkies-2.3.1.tar.gz \
+    && echo "b253093c104fa392b4370ae271e067bb574dc3479a60d3c72ca86168b7f52edb  /tmp/selkies.tar.gz" | sha256sum -c - \
+    && mkdir /opt/viewer && tar -xzf /tmp/selkies.tar.gz -C /opt/viewer --strip-components=3 --wildcards '*/dist/web/*' \
+    && test -s /opt/viewer/index.html && chmod -R a+rX /opt/viewer
+
 # ---------------------------------------------------------------------------- runtime
 FROM python:3.12-slim-bookworm
 
@@ -28,6 +37,7 @@ RUN useradd --create-home --uid 1000 app \
     && chown -R app:app /data /run/blender
 
 COPY --from=build /opt/venv /opt/venv
+COPY --from=viewer /opt/viewer /opt/viewer
 
 ENV PATH=/opt/venv/bin:$PATH \
     PYTHONUNBUFFERED=1 \

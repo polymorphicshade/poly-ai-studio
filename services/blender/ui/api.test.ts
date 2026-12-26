@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { type Settings, short, shownVersion, worker } from "./api"
+import { type Desktop, desktopView, secureUrl, type Settings, short, shownVersion, worker } from "./api"
 
 const settings: Settings = { provider: "local", model: "", effort: "medium", sees: true, steps: 40 }
 const version = (id: string) => ({ id, time: 0, title: id, text: "" })
@@ -11,6 +11,15 @@ describe("Blender", () => {
   })
   it("shortens numbers", () => {
     expect([999, 1000, 45_678, 1_234_567].map(short)).toEqual(["999", "1K", "46K", "1.2M"])
+  })
+  it("knows what to show of Blender", () => {
+    const desktop: Desktop = { problem: null, running: true, starting: false, busy: false, project: "a", changed: false, saving: false, https_port: 8443 }
+    expect(desktopView(desktop, "a", true)).toBe("open")
+    expect(desktopView(desktop, "b", true)).toBe("other")
+    expect(desktopView({ ...desktop, running: false }, "a", true)).toBe("closed")
+    expect(desktopView(desktop, "a", false)).toBe("insecure")
+    expect(secureUrl({ hostname: "192.168.1.5", hash: "#blender/a" }, 8443)).toBe("https://192.168.1.5:8443/#blender/a")
+    expect(secureUrl({ hostname: "studio.lan", hash: "" }, 443)).toBe("https://studio.lan/")
   })
   it("shows the newest version unless another one was picked", () => {
     const versions = [version("b"), version("a")]

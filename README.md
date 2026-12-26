@@ -16,7 +16,7 @@ One web UI and one REST API for text, audio, image and video models on your own 
 | Video | [Wan](services/wan/README.md) | A picture of a character moves like the person in a video, or takes that person's place |
 | Video | [Animation](services/animation/README.md) | The same in steps you can look at and correct: key poses from a video, drawn by Qwen Image and joined by Framepack |
 | Video | [Face](services/face/README.md) | Gives someone in a finished video the face of a picture, or keeps a face the same in every frame |
-| 3D | [Blender](services/blender/README.md) | 3D scenes and models from a description, with every version in Git, for Blender, Unity, Godot and others |
+| 3D | [Blender](services/blender/README.md) | 3D scenes and models, built by a model and by you in the same Blender, in the browser, with every version in Git, for Blender, Unity, Godot and others |
 | Code | [Code](services/code/README.md) | Claude Code and OpenCode in containers of their own, used in the browser |
 
 The tools share the GPU by themselves. When a request needs another tool's model, it waits until the running work is done, the other tools' models are unloaded, and then it starts. **Unload models** at the top right frees the GPU for other programs.
@@ -30,7 +30,7 @@ The file button lists everything the tools have made, to look at, download and d
 You need:
 
 - an NVIDIA GPU. The defaults suit 24 GB, such as an RTX 3090
-- the NVIDIA driver, 570 or newer
+- the NVIDIA driver, 570 or newer. To use Blender in the browser on the GPU, better 595 or newer: [what it needs](services/blender/README.md#what-the-computer-needs)
 - Docker with Compose, and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
 - an SSD with room for the images and the models you use. All of them together take well over 100 GB
 - for Stable Audio 3, a Hugging Face account: its models have [terms to accept](services/stable-audio-3/README.md#getting-the-models) before they can be downloaded
@@ -40,7 +40,7 @@ cp .env.example .env            # optional: ports, folders, models, password, ..
 docker compose up -d --build
 ```
 
-Open `http://<host>:8080`. The first build takes a while. Each model downloads the first time it is used, except for two that download when their service first starts: Framepack's text encoders and a Stable Diffusion checkpoint. Until then, their tabs say that the tool is not running. `docker compose logs -f framepack` shows the progress.
+Open `http://<host>:8080`, or `https://<host>:8443`, which Blender's picture and the microphone need. The first build takes a while. Each model downloads the first time it is used, except for two that download when their service first starts: Framepack's text encoders and a Stable Diffusion checkpoint. Until then, their tabs say that the tool is not running. `docker compose logs -f framepack` shows the progress.
 
 To run only some of the tools, name them. The others show how to start them on their tab:
 
@@ -48,7 +48,7 @@ To run only some of the tools, name them. The others show how to start them on t
 docker compose up -d --build gateway qwen-chat qwen-image
 ```
 
-Character needs `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`. Face needs `wan`, and `qwen-image` only to make or change pictures of faces. Blender and Code need `qwen-chat` unless they use another provider.
+Character needs `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`. Face needs `wan`, and `qwen-image` only to make or change pictures of faces. Blender and Code need `qwen-chat` unless they use another provider. Naming `blender` also starts the two containers in which Blender runs.
 
 The names are `gateway` (always needed), `qwen-chat`, `character`, `chatterbox`, `qwen-tts`, `stable-audio`, `ace-step`, `qwen-image`, `stable-diffusion`, `framepack`, `wan`, `animation`, `face`, `blender` and `code`.
 
@@ -74,7 +74,7 @@ Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusi
 
 **Docker's socket.** The `code` service has it, because it starts containers. That is as much power as an administrator has. If you don't use the Code tab, remove `code` and `code-agent` from `docker-compose.yml`; [what the agents themselves can reach](services/code/README.md#what-an-agent-can-and-cant-reach) is much less.
 
-**HTTPS.** Browsers only allow microphone recording over https or on `localhost`. Set `HTTPS=1` and list the addresses you use in `TLS_SAN`, then open `https://<host>:8443`. The certificate is self-signed, so the browser warns once for AI Studio and once for the Stable Diffusion tab (open it in a new tab to accept). To use your own certificate, put `server.crt` and `server.key` in `CONFIG_DIR/gateway/tls`.
+**HTTPS.** Browsers only allow microphone recording, and the picture of Blender, over https or on `localhost`. AI Studio is there at `https://<host>:8443`, too, unless you set `HTTPS=0`. List the addresses you use in `TLS_SAN`. The certificate is self-signed, so the browser warns once for AI Studio and once for the Stable Diffusion tab (open it in a new tab to accept). To use your own certificate, put `server.crt` and `server.key` in `CONFIG_DIR/gateway/tls`.
 
 **Without internet.** Once the images are built and the models you use are downloaded, nothing needs the internet. If the machine is never online, set `OFFLINE=1` so that the tools don't try. Only the chat's web tools, the models of other providers, and most of what coding agents download need a connection.
 
@@ -92,7 +92,7 @@ Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusi
 | `/api/qwen-image`, `/api/framepack`, `/api/wan` | Images and video. The answer is a job to poll, or add `wait=true` to get it when it is done |
 | `/api/animation` | Animation projects. `POST /api/animation/projects/{id}/run` does all the work, or goes up to one step |
 | `/api/face` | Projects that change a face in a video. `POST /api/face/projects/{id}/run` does it, `/try` only for a short part |
-| `/api/blender` | 3D projects. `POST /api/blender/projects/{id}/run` with a `prompt` builds or changes the scene, `GET …/versions/latest/files/fbx` downloads it |
+| `/api/blender` | 3D projects. `POST /api/blender/projects/{id}/run` with a `prompt` builds or changes the scene, `GET …/versions/latest/files/fbx` downloads it. `POST …/desktop` opens the project in the Blender that you can see and use |
 | `/api/code` | Coding agents: start and stop them, read their terminal and type into it, also over a WebSocket |
 | `/api/stable-diffusion` | The WebUI's API (its `/sdapi/v1`), and `/api/stable-diffusion/controlnet` |
 
@@ -190,7 +190,7 @@ browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, st
                     character, animation, face, blender, code    no models: they ask the others through the gateway,
                                               │       │          and the last two also Anthropic and OpenRouter
                                               │       └─► a container for each agent, in a network of its own
-                                              └─► blender-worker, without a network
+                                              └─► blender-worker and blender-desktop, without a network
 ```
 
 - Requests for the same tool run together. One for another tool waits for running work, also for image and video jobs that go on after their request has returned, then has the other tools unload. With **Auto Unload Models** off, it starts at once and unloads nothing. If the GPU's memory isn't enough for both, one of them fails: press **Unload models** and try again.
@@ -198,6 +198,7 @@ browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, st
 - Requests that don't need a model, such as reading a list or a finished picture, never wait and unload nothing.
 - Character has no models and never needs the GPU itself. It asks Qwen Chat for the words and a speech tool for the voice, and each of these requests gets its turn like any other. Only for Character, these two stay loaded side by side: the chat model [leaves room](services/character/README.md#speed) for the speech model. Animation asks Qwen Image and Framepack, and Face asks Wan and Qwen Image, one after the other.
 - The Stable Diffusion WebUI works over a connection the gateway can't look into, so it asks for its turn itself. The buttons that its extensions add, such as ControlNet's preprocessor preview, don't ask. If one runs out of memory, press **Unload models** first.
+- The Blender that you see in the browser draws on the GPU, whoever's turn it is, and models make do with the memory that is left. It closes by itself when nobody has looked at it for half an hour.
 - A tool that has used the GPU keeps a few hundred MB of it until its container stops. `docker compose stop <name>` frees that too.
 
 ## Coming from the separate apps

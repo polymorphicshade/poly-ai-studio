@@ -31,6 +31,22 @@ export type Project = { id: string; name: string; updated: number; settings: Set
 export type Row = { id: string; name: string; updated: number; state: Run["state"] }
 export type Options = { problem: string | null; formats: { id: string; name: string }[]; reads: string[] }
 
+/** The Blender that you can see and use */
+export type Desktop = {
+  /** Why there is none, if so */
+  problem: string | null
+  running: boolean
+  starting: boolean
+  busy: boolean
+  /** The project that is open in it */
+  project: string
+  /** There is something that isn't a version yet */
+  changed: boolean
+  saving: boolean
+  /** Where AI Studio is over https. 0: nowhere */
+  https_port: number
+}
+
 export const MAX_IMAGES = 4
 
 export const load = () => getJson<Row[]>(`${API}/projects`)
@@ -40,6 +56,12 @@ export const versionUrl = (project: string, version: string) => `${projectUrl(pr
 
 /** Who does the work, in a few words. */
 export const worker = ({ provider, model }: Settings) => model || { local: "Qwen Chat", anthropic: "Anthropic", openrouter: "OpenRouter" }[provider]
+
+/** What there is to see of Blender for a project: it, a way to open it, another project, or the reason why browsers don't show it. */
+export const desktopView = ({ running, project }: Desktop, id: string, secure: boolean) => (!secure ? "insecure" : running && project === id ? "open" : running && project ? "other" : "closed")
+
+/** The same page over https. */
+export const secureUrl = ({ hostname, hash }: { hostname: string; hash: string }, port: number) => `https://${hostname}${port === 443 ? "" : `:${port}`}/${hash}`
 
 /** 1234567 -> "1.2M" */
 export const short = (n: number) => (n < 1000 ? String(n) : n < 1e6 ? `${Math.round(n / 1000)}K` : `${(n / 1e6).toFixed(1)}M`)

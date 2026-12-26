@@ -77,7 +77,8 @@ def colour(data, x, y):
 
 def test_code(blender, house):
     async def work(scene):
-        assert not (await scene.python("print(len(bpy.data.objects))"))["changed"] and not scene.changed
+        for _ in range(5):  # the file is never quite the same
+            assert not (await scene.python("print(len(bpy.data.objects))"))["changed"] and not scene.changed
         failed = await scene.python("bpy.data.objects.remove(bpy.data.objects['Roof'])\nprint('gone')\nx = nothing")
         assert not failed["ok"] and failed["output"] == "gone\n" and 'File "<code>", line 3' in failed["error"] and "x = nothing" in failed["error"] and "session.py" not in failed["error"]
         assert not (await scene.python("import sys; sys.exit(1)"))["ok"]

@@ -99,6 +99,7 @@ async def serve(settings: Settings) -> None:
 
     # Browser tabs hold connections open, so don't wait for them on the way out. The size: Gradio sends images over a websocket.
     common = {"host": settings.host, "lifespan": "off", "timeout_graceful_shutdown": 3, "ws_max_size": 1024**3, "ws_ping_interval": None,
+              "ws_per_message_deflate": False,  # Blender's picture is compressed already
               "log_level": "info", "access_log": False, "server_header": False}
     configs = [uvicorn.Config(app, port=port, **common) for app, port, _ in apps]
     if settings.https:

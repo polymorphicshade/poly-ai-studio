@@ -43,7 +43,7 @@ services:
       - "${WEBUI_HTTPS_PORT:-8446}:8446"
     environment:
       AUTH: ${AUTH:-}
-      HTTPS: ${HTTPS:-0}
+      HTTPS: ${HTTPS:-1}
       TLS_SAN: ${TLS_SAN:-}
       FREE_GPU: ${FREE_GPU:-1}
       # Where browsers find the Stable Diffusion WebUI
@@ -246,11 +246,18 @@ services:
         condition: service_completed_successfully
       blender-worker:
         condition: service_started
+      blender-desktop:
+        condition: service_started
+        required: false   # without it, only the view in the web UI is missing
     build: ./services/blender
     image: ai-studio-blender
     environment:
       GATEWAY_URL: http://gateway:8090   # where the models are
       BLENDER_TIMEOUT: ${BLENDER_TIMEOUT:-300}
+      BLENDER_IDLE_MINUTES: ${BLENDER_IDLE_MINUTES:-30}
+      # Where browsers have to open AI Studio to see Blender: they only show video like this over https
+      HTTPS: ${HTTPS:-1}
+      HTTPS_PORT: ${HTTPS_PORT:-8443}
     volumes:
       - ${CONFIG_DIR:-./data/config}/blender:/data/projects
       - blender-socket:/run/blender
@@ -268,6 +275,37 @@ services:
     mem_limit: ${BLENDER_MEMORY:-16g}
     volumes:
       - blender-socket:/run/blender
+
+  # The Blender that you see and use in the web UI, on the GPU. Models work in it, too, so it has no network either.
+  blender-desktop:
+    <<: *container
+    build:
+      context: ./services/blender/worker
+      dockerfile: desktop.Dockerfile
+    image: ai-studio-blender-desktop
+    network_mode: none
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID]   # to become user 1000 with the group of the graphics devices
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 4096
+    mem_limit: ${BLENDER_MEMORY:-16g}
+    shm_size: 1gb
+    tmpfs: ["/tmp", "/run/user/1000:uid=1000,gid=1000,mode=700"]
+    stop_grace_period: 20s   # to store the open scene
+    environment:
+      SELKIES_WAYLAND: ${BLENDER_WAYLAND:-true}
+      SELKIES_FRAMERATE: ${BLENDER_FPS:-60},8-${BLENDER_FPS:-60}   # to begin with, and what browsers can ask for
+      SELKIES_VIDEO_BITRATE: ${BLENDER_BITRATE:-20000}
+    volumes:
+      - blender-socket:/run/blender
+      - ${CONFIG_DIR:-./data/config}/blender-desktop:/data   # the open scene until it is a version, and Blender's settings
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              device_ids: ["${GPU:-0}"]
+              capabilities: [gpu, compute, video, graphics, utility, display]   # to draw, not only to calculate
 
   # ------------------------------------------------------------------------------------------------------------ code
   # Starts a container for each coding agent. For that it needs Docker's socket, and whoever has that can do anything on this
@@ -330,7 +368,7 @@ services:
             config/gateway/tls config/qwen-chat config/character config/chatterbox/library config/chatterbox/prompts config/qwen-tts \
             config/stable-diffusion/models config/stable-diffusion/outputs config/stable-diffusion \
             config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack \
-            config/wan config/animation config/face config/blender config/code \
+            config/wan config/animation config/face config/blender config/blender-desktop config/code \
             code/homes code/work
         do
             mkdir -p "$$dir"

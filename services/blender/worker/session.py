@@ -18,6 +18,7 @@ import zipfile
 from pathlib import Path
 
 import bpy
+import numpy as np
 from mathutils import Vector
 
 TEMP = Path(tempfile.mkdtemp(prefix="blender-"))
@@ -38,19 +39,54 @@ def load(path) -> None:
     bpy.ops.wm.open_mainfile(filepath=str(path), load_ui=False, use_scripts=False)
 
 
-def keep(path=LAST) -> None:
-    """Writes the scene to a file that needs no others."""
+def pack() -> None:
+    """Puts the pictures into the scene, so that its file needs no others."""
     for image in bpy.data.images:  # pixels that code has set are lost otherwise
         if image.type in ("IMAGE", "UV_TEST", "MULTILAYER") and image.has_data and (image.is_dirty or not image.packed_file):
             with contextlib.suppress(RuntimeError):
                 image.pack()
+
+
+def keep(path=LAST) -> None:
+    pack()
     bpy.ops.wm.save_as_mainfile(filepath=str(path), check_existing=False, copy=True, compress=False)
 
 
 def back() -> None:
     """The scene as it was after the last thing that worked."""
     load(LAST)
-    keep()  # loading changes a few bytes, which would look like a change of the scene the next time
+    keep()  # loading sets a few things that weren't in the file, which would look like a change the next time
+
+
+def blocks(blend: bytes) -> list[tuple]:
+    """The parts of a .blend file: kind, structure, count, address and content."""
+    place, out = int(blend[7:9]), []
+    while not out or out[-1][0] != b"ENDB":
+        kind, structure, address, size, count = struct.unpack_from("<4siQqq", blend, place)
+        out.append((kind, structure, count, address, blend[place + 32:place + 32 + size]))
+        place += 32 + size
+    return out
+
+
+def without_addresses(content: bytes, named, numbers, near):
+    """What a part says, with the names of things it refers to by their number, and all other addresses gone."""
+    words = np.frombuffer(content, np.uint64, len(content) // 8)
+    at = np.minimum(np.searchsorted(named, words), len(named) - 1)
+    return np.where((named[at] == words) & (words != 0), numbers[at], np.where(np.isin(words >> 24, near), 1, words)).tobytes() + content[len(content) // 8 * 8:]
+
+
+def same(one: bytes, two: bytes) -> bool:
+    """Whether two files have the same scene. They also contain addresses in the memory, which are different every time."""
+    if one == two or len(one) != len(two):
+        return one == two
+    parts, known = (blocks(one), blocks(two)), []
+    if [p[:3] for p in parts[0]] != [p[:3] for p in parts[1]]:
+        return False
+    for file in parts:
+        named = sorted((p[3], i) for i, p in enumerate(file) if p[0] != b"DATA")
+        near = np.unique(np.array([p[3] for p in file], np.uint64) >> 24)
+        known.append((np.array([a for a, _ in named], np.uint64), np.array([i for _, i in named], np.uint64), near[near > 0]))
+    return all(a[4] == b[4] or without_addresses(a[4], *known[0]) == without_addresses(b[4], *known[1]) for a, b in zip(*parts))
 
 
 def as_object_mode() -> None:
@@ -114,6 +150,13 @@ def info(most=200) -> dict:
 # ---------------------------------------------------------------------------- requests
 
 
+def set_up() -> None:
+    """What an empty scene needs."""
+    scene = bpy.context.scene
+    scene.world = bpy.data.worlds.new("World")
+    scene.render.resolution_x, scene.render.resolution_y = 1280, 960
+
+
 def open_scene(request, data):
     if data:
         file = TEMP / "given.blend"
@@ -125,8 +168,7 @@ def open_scene(request, data):
         file.unlink()
     else:
         bpy.ops.wm.read_factory_settings(use_empty=True)
-        bpy.context.scene.world = bpy.data.worlds.new("World")
-        bpy.context.scene.render.resolution_x, bpy.context.scene.render.resolution_y = 1280, 960
+        set_up()
     as_object_mode()
     keep()
     back()
@@ -138,25 +180,43 @@ def short(text: str) -> str:
     return text if len(text) <= MOST_OUTPUT else f"{text[:half]}\n… {len(text) - 2 * half} characters left out …\n{text[-half:]}"
 
 
-def python(request, data):
-    """Runs code. If it fails, the scene is as it was before. ``changed``: whether it did anything to the scene."""
-    code, name, last = request["code"], "<code>", LAST.read_bytes()
-    before, output, failed = {o.name for o in bpy.context.scene.objects}, io.StringIO(), None
+def run(code: str, then=lambda: None) -> tuple[str, str | None]:
+    """What it printed, and the traceback if it failed. ``then`` is part of what can fail."""
+    name, output, failed = "<code>", io.StringIO(), None
     linecache.cache[name] = (len(code), None, code.splitlines(keepends=True), name)  # so that tracebacks show its lines
     try:
         with contextlib.redirect_stdout(output), contextlib.redirect_stderr(output):
             exec(compile(code, name, "exec"), {"__name__": "__main__", "bpy": bpy})
-        as_object_mode()
-        keep()
+        then()
     except BaseException as e:
         trace = traceback.TracebackException.from_exception(e)
         trace.stack = traceback.StackSummary.from_list([f for f in trace.stack if f.filename != __file__])
-        failed = "".join(trace.format()).strip()
+        failed = short("".join(trace.format()).strip())
+    return short(output.getvalue()), failed
+
+
+def names() -> set[str]:
+    return {o.name for o in bpy.context.scene.objects}
+
+
+def worked(output: str, changed: bool, before: set[str]) -> dict:
+    after = names()
+    return {"ok": True, "changed": changed, "output": output, "added": sorted(after - before)[:100], "removed": sorted(before - after)[:100], "object_count": len(after)}
+
+
+def python(request, data):
+    """Runs code. If it fails, the scene is as it was before. ``changed``: whether it did anything to the scene."""
+    before, last = names(), LAST.read_bytes()
+
+    def then():
+        as_object_mode()
+        keep()
+
+    output, failed = run(request["code"], then)
     if failed:
         back()
-        return {"ok": False, "output": short(output.getvalue()), "error": short(failed)}, b""
-    after = {o.name for o in bpy.context.scene.objects}
-    return {"ok": True, "changed": LAST.read_bytes() != last, "output": short(output.getvalue()), "added": sorted(after - before)[:100], "removed": sorted(before - after)[:100], "object_count": len(after)}, b""
+        return {"ok": False, "output": output, "error": failed}, b""
+    return worked(output, not same(last, LAST.read_bytes()), before), b""
 
 
 def look(request, data):
@@ -287,12 +347,11 @@ def export(request, data):
     return {"name": f"{name}-{kind}.zip"}, out.getvalue()
 
 
-def add_file(request, data):
-    """Puts a model of another program into the scene."""
-    kind = request["format"]
+def read_in(kind: str, data: bytes) -> list[str]:
+    """Puts a model of another program into the scene, and returns the names of its objects."""
     file = TEMP / f"given.{kind}"
     file.write_bytes(data)
-    before = {o.name for o in bpy.context.scene.objects}
+    before = names()
     read = {"glb": bpy.ops.import_scene.gltf, "fbx": bpy.ops.wm.fbx_import, "obj": bpy.ops.wm.obj_import, "stl": bpy.ops.wm.stl_import,
             "ply": bpy.ops.wm.ply_import, "usdz": bpy.ops.wm.usd_import}
     if kind not in read:
@@ -301,15 +360,24 @@ def add_file(request, data):
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             read[kind](filepath=str(file))
         as_object_mode()
-        added = sorted({o.name for o in bpy.context.scene.objects} - before)
+        added = sorted(names() - before)
         if not added:
             raise Problem("There is nothing in this file that Blender can use")
-        keep()
+        pack()
+        return added
     except Exception as e:
-        back()
         raise e if isinstance(e, Problem) else Problem(f"Blender can't read this file: {str(e).strip()}") from e
     finally:
         file.unlink()
+
+
+def add_file(request, data):
+    try:
+        added = read_in(request["format"], data)
+        keep()
+    except Problem:
+        back()
+        raise
     return {"added": added}, b""
 
 

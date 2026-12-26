@@ -19,4 +19,5 @@ def main(argv: list[str] | None = None) -> None:
 
     from .app import create_app
 
-    uvicorn.run(create_app(Settings.from_env()), host=args.host, port=args.port, timeout_graceful_shutdown=5)
+    uvicorn.run(create_app(Settings.from_env()), host=args.host, port=args.port, timeout_graceful_shutdown=5,
+                ws_max_size=2**30, ws_ping_interval=None, ws_per_message_deflate=False)  # the picture of Blender is compressed already

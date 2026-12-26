@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Blender",
-  "description": "Builds 3D scenes in Blender from descriptions.\n\nA language model writes the Python code that builds them, looks at pictures of the result, and corrects it: Qwen Chat, or one of Anthropic's or\nOpenRouter's with a key in the settings of AI Studio. Blender runs in a container of its own, without a network.\n\nEvery project is a Git repository, and every request that changes the scene is a commit in it, with the scene (`scene.blend`), a picture\n(`preview.png`), a list of its objects (`scene.json`) and the code that was used (`changes.py`).",
+  "description": "Builds 3D scenes in Blender from descriptions.\n\nA language model writes the Python code that builds them, looks at pictures of the result, and corrects it: Qwen Chat, or one of Anthropic's or\nOpenRouter's with a key in the settings of AI Studio. Blender runs in a container of its own, without a network. You can also open a project in\na Blender that you see and use in the browser: the model then works in the same scene, and you can change it by hand.\n\nEvery project is a Git repository, and every request that changes the scene is a commit in it, with the scene (`scene.blend`), a picture\n(`preview.png`), a list of its objects (`scene.json`) and the code that was used (`changes.py`).",
   "version": "0.1.0"
  },
  "paths": {
@@ -433,6 +433,116 @@
       }
      }
     },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/desktop": {
+   "get": {
+    "tags": [
+     "desktop"
+    ],
+    "summary": "The Blender that you can see and use",
+    "description": "``project`` is the one that is open in it, and ``changed`` says that there are changes which aren't a version yet. ``problem`` says why it can't be used,\nif so. Browsers only show it on a page they got over https: ``https_port`` is AI Studio's, 0 if there is none.",
+    "operationId": "desktop_state_api_desktop_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "desktop"
+    ],
+    "summary": "Close Blender",
+    "description": "This frees its GPU memory. Changes become a version first.",
+    "operationId": "close_desktop_api_desktop_delete",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/desktop": {
+   "post": {
+    "tags": [
+     "desktop"
+    ],
+    "summary": "Open a project in Blender",
+    "description": "If another one is open, its changes become a version first. To see it: ``/api/desktop/view/``. While it is open, models work in it, too.",
+    "operationId": "open_desktop_api_projects__project_id__desktop_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/save": {
+   "post": {
+    "tags": [
+     "desktop"
+    ],
+    "summary": "Make a version of what was changed in Blender by hand",
+    "description": "Ctrl+S in Blender does the same, and so does every request to a model before it begins.",
+    "operationId": "save_desktop_api_projects__project_id__save_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
     "responses": {
      "200": {
       "description": "Successful Response",

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Without the usual keys and clicks with Alt and Super, which move and close windows: they are Blender's, Alt+click selects a loop. -->
+<openbox_config xmlns="http://openbox.org/3.4/rc">
+  <keyboard>
+    <keybind key="W-Up"><action name="ToggleMaximize"/></keybind>
+  </keyboard>
+  <mouse>
+    <context name="Frame"><mousebind button="Left" action="Press"/></context>
+  </mouse>
+</openbox_config>

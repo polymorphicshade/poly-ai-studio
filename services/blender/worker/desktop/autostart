@@ -1,0 +1,1 @@
+exec python3 /app/desktop.py --listen unix:///run/blender/desktop.sock --scenes /data/scenes -- blender --window-maximized

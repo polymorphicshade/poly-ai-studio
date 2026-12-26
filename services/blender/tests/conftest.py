@@ -1,4 +1,4 @@
-"""A stand-in for Blender on a real port, and one for the models. With BLENDER_PYTHON, a Python that has bpy, the real Blender is tested too."""
+"""Stand-ins for both Blenders and the picture of one on real ports, and one for the models. With BLENDER_PYTHON, a Python that has bpy, the real Blender is tested too."""
 
 import asyncio
 import io
@@ -12,7 +12,9 @@ import httpx2 as httpx  # what the anthropic library uses
 import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
+from websockets.asyncio.server import serve as serve_websocket
 
+from blender_studio import runs
 from blender_studio.app import create_app
 from blender_studio.config import Settings
 
@@ -29,6 +31,9 @@ class FakeBlender:
     def __init__(self):
         self.asked, self.open = [], 0
 
+    async def window(self, request, data):
+        """What only the one with a window can do."""
+
     async def connection(self, reader, writer):
         objects = []
         self.open += 1
@@ -38,7 +43,9 @@ class FakeBlender:
                 request, data = json.loads(await reader.readexactly(lengths[0])), await reader.readexactly(lengths[1])
                 op, file, answer = request["op"], b"", {}
                 self.asked.append(request)
-                if op == "open":
+                if given := await self.window(request, data):
+                    answer, file, objects = given
+                elif op == "open":
                     if data and not data.startswith(b"BLEND"):
                         answer = {"problem": "Blender can't open this file"}
                     else:
@@ -73,6 +80,66 @@ class FakeBlender:
         finally:
             self.open -= 1
             writer.close()
+
+
+class FakeDesktop(FakeBlender):
+    """One scene for everybody, which stays."""
+
+    def __init__(self):
+        super().__init__()
+        self.objects, self.edits, self.state = [], 0, {}
+        self.seen, self.paths = [], []
+
+    def by_hand(self, *objects, asked=0):
+        self.objects = [*self.objects, *objects]
+        self.edits += 1
+        self.state |= {"touched": True, "asked": self.state["asked"] + asked}
+
+    def quit(self):
+        self.state["running"] = False
+
+    async def window(self, request, data):
+        op = request["op"]
+        if op == "status":
+            return self.state, b"", []
+        if op == "close":
+            self.state = {}
+            return {}, b"", []
+        if op == "open":
+            self.objects = json.loads(data[5:]) if data else []
+            self.state = {"running": True, "project": request["project"], "version": request["version"], "touched": False, "asked": 0}
+        elif not self.state.get("running") and op not in ("save", "versioned"):
+            return {"problem": "Blender isn't open", "closed": True}, b"", []
+        elif op == "save":
+            same = request["have"] == self.edits
+            return {"edits": self.edits, "same": same}, b"" if same else b"BLEND" + json.dumps(self.objects).encode(), []
+        elif op == "versioned":
+            self.state |= {"version": request["version"], "touched": request["edits"] != self.edits}
+        elif op == "view":
+            return {"view": "user"}, picture("green"), []
+        elif op == "info":
+            return {"objects": [{"name": o} for o in self.objects], "user": {"selected": self.objects[:1]}}, b"", []
+        elif op == "add":
+            self.by_hand("imported")
+        elif op == "python":
+            word, _, name = request["code"].partition(" ")
+            if word == "add":
+                self.by_hand(name)
+            if word == "quit":
+                self.quit()
+            if word == "hang":
+                await asyncio.sleep(60)
+            return {"ok": word != "fail", "changed": word == "add", "output": "", "error": "NameError: x"}, b"", []
+        return {"ok": True}, b"", []
+
+    async def stream(self, ws):
+        self.paths.append((ws.request.path, ws.request.headers.get("Origin"), ws.request.headers.get("Cookie")))
+        await ws.send("MODE websockets")
+        await ws.send(b"\x04" * 100_000)
+        async for message in ws:
+            self.seen.append(message)
+            if message == "bye":
+                await ws.close(4001)
 
 
 class FakeModel:
@@ -111,25 +178,32 @@ class FakeModel:
 
 
 @pytest.fixture()
-def blender():
-    fake, loop, ready = FakeBlender(), asyncio.new_event_loop(), threading.Event()
+def blenders():
+    fakes, ready = (FakeBlender(), FakeDesktop()), threading.Event()
+    end = []
 
     async def serve():
-        server = await asyncio.start_server(fake.connection, "127.0.0.1", 0)
-        fake.port = server.sockets[0].getsockname()[1]
+        for fake in fakes:
+            server = await asyncio.start_server(fake.connection, "127.0.0.1", 0)
+            fake.port = server.sockets[0].getsockname()[1]
+        fakes[1].stream_port = (await serve_websocket(fakes[1].stream, "127.0.0.1", 0)).sockets[0].getsockname()[1]
+        over = asyncio.Event()
+        end.append(lambda loop=asyncio.get_running_loop(): loop.call_soon_threadsafe(over.set))
         ready.set()
+        await over.wait()
+        await asyncio.sleep(0.05)  # until the last connections have noticed that nobody is there
 
-    thread = threading.Thread(target=lambda: (loop.run_until_complete(serve()), loop.run_forever()), daemon=True)
+    thread = threading.Thread(target=lambda: asyncio.run(serve()), daemon=True)
     thread.start()
     ready.wait(5)
-    yield fake
-    loop.call_soon_threadsafe(loop.stop)
+    yield fakes
+    end[0]()
     thread.join(5)
 
 
 class World:
-    def __init__(self, client, model, blender, folder):
-        self.client, self.model, self.blender, self.folder = client, model, blender, folder
+    def __init__(self, client, model, blender, desktop, folder):
+        self.client, self.model, self.blender, self.desktop, self.folder = client, model, blender, desktop, folder
 
     def project(self, **settings):
         response = self.client.post("/api/projects", json={"name": "My Castle", "settings": settings})
@@ -146,6 +220,16 @@ class World:
             time.sleep(0.02)
         return now
 
+    def until(self, true, seconds=10):
+        end = time.time() + seconds
+        while not (result := true()):
+            assert time.time() < end
+            time.sleep(0.02)
+        return result
+
+    def titles(self, project):
+        return [v["title"] for v in self.get(project)["versions"]]
+
     def ask(self, project, prompt, *answers, **options):
         self.model.answers = list(answers)
         response = self.client.post(f"/api/projects/{project['id']}/run", data={"prompt": prompt}, **options)
@@ -154,9 +238,15 @@ class World:
 
 
 @pytest.fixture()
-def world(blender, tmp_path):
-    model = FakeModel()
-    config = Settings("http://gateway:8090", f"tcp://127.0.0.1:{blender.port}", tmp_path / "projects", timeout=2)
+def world(blenders, tmp_path, monkeypatch):
+    monkeypatch.setattr(runs, "EVERY", 0.05)
+    model, (blender, desktop) = FakeModel(), blenders
+    viewer = tmp_path / "viewer"
+    (viewer / "assets").mkdir(parents=True)
+    (viewer / "index.html").write_text("<html><script>one()</script><script src=a.js></script></html>")
+    (viewer / "assets" / "a.js").write_text("two()")
+    config = Settings("http://gateway:8090", f"tcp://127.0.0.1:{blender.port}", tmp_path / "projects", 2, f"tcp://127.0.0.1:{desktop.port}",
+                      f"ws://127.0.0.1:{desktop.stream_port}/api/websockets", viewer, https_port=8443)
     app = create_app(config, http_client=httpx.AsyncClient(transport=httpx.MockTransport(model)))
     with TestClient(app) as client:
-        yield World(client, model, blender, tmp_path / "projects")
+        yield World(client, model, blender, desktop, tmp_path / "projects")

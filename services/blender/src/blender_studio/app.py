@@ -8,7 +8,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket
 from fastapi.responses import FileResponse, JSONResponse, Response
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import ValidationError
@@ -16,6 +16,7 @@ from pydantic import ValidationError
 from . import __version__
 from .agent import Agent
 from .config import Settings as Config
+from .desktop import NOTHING, Desktop, Viewer
 from .history import HistoryError
 from .models import ChangeProject, NewProject, Settings, slug
 from .runs import Busy, Runs
@@ -25,7 +26,8 @@ from .worker import Blender, WorkerError
 DESCRIPTION = """Builds 3D scenes in Blender from descriptions.
 
 A language model writes the Python code that builds them, looks at pictures of the result, and corrects it: Qwen Chat, or one of Anthropic's or
-OpenRouter's with a key in the settings of AI Studio. Blender runs in a container of its own, without a network.
+OpenRouter's with a key in the settings of AI Studio. Blender runs in a container of its own, without a network. You can also open a project in
+a Blender that you see and use in the browser: the model then works in the same scene, and you can change it by hand.
 
 Every project is a Git repository, and every request that changes the scene is a commit in it, with the scene (`scene.blend`), a picture
 (`preview.png`), a list of its objects (`scene.json`) and the code that was used (`changes.py`)."""
@@ -74,15 +76,18 @@ def create_app(config: Config, http_client: Any = None) -> FastAPI:
     """``http_client``: for tests, instead of the network."""
     store, blender = Store(config.data_dir), Blender(config.worker_url)
     agent = Agent(config.gateway_url, http_client)
-    runs = Runs(store, blender, agent, config.timeout)
+    desktop = Desktop(config.desktop_url, config.stream_url)
+    runs = Runs(store, blender, agent, config.timeout, desktop, config.idle)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        runs.start()
         yield
         await runs.close()
         await agent.close()
 
     app = FastAPI(title="Blender", version=__version__, description=DESCRIPTION, lifespan=lifespan)
+    app.state.runs = runs  # for tests
 
     def answers(error: type[Exception], status: int) -> None:
         @app.exception_handler(error)
@@ -91,6 +96,9 @@ def create_app(config: Config, http_client: Any = None) -> FastAPI:
 
     for error, status in ((NotFound, 404), (WorkerError, 502), (HistoryError, 500), (Busy, 409)):
         answers(error, status)
+
+    async def stream(ws: WebSocket) -> None:
+        await desktop.stream(ws)
 
     async def shown(project: dict[str, Any]) -> dict[str, Any]:
         versions = await store.history(project).versions()
@@ -190,6 +198,46 @@ def create_app(config: Config, http_client: Any = None) -> FastAPI:
         project = store.get(project_id)
         await runs.add_file(project, name, kind, data)
         return await shown(project)
+
+    # ------------------------------------------------------------------ Blender in the browser
+
+    @app.get("/api/desktop", tags=["desktop"], summary="The Blender that you can see and use")
+    async def desktop_state():
+        """``project`` is the one that is open in it, and ``changed`` says that there are changes which aren't a version yet. ``problem`` says why it can't be used,
+        if so. Browsers only show it on a page they got over https: ``https_port`` is AI Studio's, 0 if there is none."""
+        problem = None
+        try:
+            state = await desktop.state()
+        except WorkerError as e:
+            state, problem = NOTHING, str(e)
+        return {"problem": problem, "https_port": config.https_port, "saving": runs.saving, "changed": state["touched"], **{k: state[k] for k in ("running", "starting", "busy", "project")}}
+
+    @app.delete("/api/desktop", tags=["desktop"], status_code=204, summary="Close Blender")
+    async def close_desktop():
+        """This frees its GPU memory. Changes become a version first."""
+        await runs.close_desktop()
+
+    @app.post("/api/projects/{project_id}/desktop", tags=["desktop"], status_code=204, summary="Open a project in Blender")
+    async def open_desktop(project_id: str):
+        """If another one is open, its changes become a version first. To see it: ``/api/desktop/view/``. While it is open, models work in it, too."""
+        await runs.open_desktop(store.get(project_id))
+
+    @app.post("/api/projects/{project_id}/save", tags=["desktop"], summary="Make a version of what was changed in Blender by hand")
+    async def save_desktop(project_id: str):
+        """Ctrl+S in Blender does the same, and so does every request to a model before it begins."""
+        project = store.get(project_id)
+        await runs.save_desktop(project)
+        return await shown(project)
+
+    app.add_api_websocket_route("/api/desktop/view/api/websockets", stream)
+
+    @app.get("/api/desktop/view/api/status", include_in_schema=False)
+    async def stream_status():
+        """What Selkies' page wants to know first."""
+        return {"current_mode": "websockets", "available_modes": ["websockets"], "enable_dual_mode": False, "ui_layout": "default", "ui_layout_allowed": ["default"], "pelorus": False}
+
+    if config.viewer_dir.is_dir():  # it is part of the image
+        app.mount("/api/desktop/view", Viewer(config.viewer_dir))
 
     # ------------------------------------------------------------------ versions
 

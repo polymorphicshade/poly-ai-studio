@@ -1,13 +1,15 @@
+import { cn } from "cn"
 import { Bot, Box, Loader2, Pencil, Plus, Trash2 } from "lucide-react"
 import { useState } from "react"
 import { ask, confirm } from "@/components/dialogs"
-import { Notice, Picker } from "@/components/fields"
+import { Notice, Picker, Segmented } from "@/components/fields"
 import { ServiceGate } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { attempt, getJson, request, send } from "@/lib/api"
 import { readStored, writeStored } from "@/lib/hooks"
 import { API, load, type Options, type Project, projectUrl, type Row, type Settings, worker } from "./api"
 import { Chat, Composer } from "./chat"
+import { DesktopView, useDesktop } from "./desktop"
 import { useProject, useProjects } from "./project"
 import { SettingsDialog } from "./settings"
 import { Versions } from "./versions"
@@ -77,9 +79,13 @@ function Studio({ id, options, picker }: { id: string; options: Options; picker:
   const { project, act, busy } = useProject(id)
   const [picked, setPicked] = useState<string | null>(null) // null: the newest, whichever that is
   const [choosing, setChoosing] = useState(false)
+  const [view, setView] = useState<"blender" | "versions" | null>(null)
+  const shown = view ?? (matchMedia("(min-width: 1024px)").matches ? "blender" : "versions")
+  const { desktop, refresh } = useDesktop(shown === "blender")
   if (!project) return <Loader2 className="text-muted-foreground m-auto mt-20 size-6 animate-spin" />
+  const tabs = <Segmented aria-label="View" className="w-fit" value={shown} onChange={setView} options={[{ value: "blender", label: "Blender" }, { value: "versions", label: "Versions" }]} />
   return (
-    <div className="grid h-full grid-cols-1 overflow-y-auto lg:grid-cols-[minmax(22rem,28rem)_1fr] lg:overflow-hidden">
+    <div className={cn("grid h-full grid-cols-1 overflow-y-auto lg:overflow-hidden", shown === "blender" ? "lg:grid-cols-[22rem_1fr]" : "lg:grid-cols-[minmax(22rem,28rem)_1fr]")}>
       <div className="flex min-h-0 min-w-0 flex-col max-lg:h-[85dvh] lg:border-r">
         <div className="space-y-2 border-b p-3">
           {picker}
@@ -88,11 +94,18 @@ function Studio({ id, options, picker }: { id: string; options: Options; picker:
           </Button>
           <Notice tone="warning">{options.problem}</Notice>
         </div>
-        <Chat project={project} onVersion={setPicked} />
+        <Chat project={project} onVersion={(version) => {
+          setPicked(version)
+          setView("versions")
+        }} />
         <Composer project={project} act={act} busy={busy} />
       </div>
-      <div className="min-h-0 min-w-0 max-lg:border-t">
-        <Versions project={project} options={options} act={act} busy={busy} picked={picked} onPick={setPicked} />
+      <div className={cn("min-h-0 min-w-0 max-lg:border-t", shown === "blender" && "max-lg:h-[85dvh]")}>
+        {shown === "blender" ? (
+          <DesktopView project={project} desktop={desktop} refresh={refresh} act={act} busy={busy} tabs={tabs} />
+        ) : (
+          <Versions project={project} options={options} act={act} busy={busy} picked={picked} onPick={setPicked} tabs={tabs} />
+        )}
       </div>
       {choosing && (
         <SettingsDialog settings={project.settings} onClose={() => setChoosing(false)} onSave={async (settings) => {
@@ -107,7 +120,7 @@ function Studio({ id, options, picker }: { id: string; options: Options; picker:
 const STEPS = [
   ["Describe it", "A scene, a room, or a model for a game. Pictures to go by help."],
   ["It is built", "The model writes code for Blender, looks at the result and corrects it."],
-  ["Change it", "Each request makes a new version. You can go back to any of them."],
+  ["Change it", "With more requests, or by hand in Blender, right here. You can go back to every version."],
   ["Take it with you", "As a Blender file, or for Unity, Godot, 3D printers and others."],
 ]
 

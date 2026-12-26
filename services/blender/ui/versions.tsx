@@ -16,7 +16,7 @@ import type { Act } from "./project"
 const when = (time: number) => new Date(time * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
 
 /** A version in full, and all of them below it. */
-export function Versions({ project, options, act, busy, picked, onPick }: { project: Project; options: Options; act: Act; busy: boolean; picked: string | null; onPick: (id: string | null) => void }) {
+export function Versions({ project, options, act, busy, picked, onPick, tabs }: { project: Project; options: Options; act: Act; busy: boolean; picked: string | null; onPick: (id: string | null) => void; tabs: React.ReactNode }) {
   const { versions } = project
   const version = shownVersion(versions, picked)
   const [reading, setReading] = useState("")
@@ -35,15 +35,19 @@ export function Versions({ project, options, act, busy, picked, onPick }: { proj
 
   if (!version) {
     return (
-      <Empty icon={Box}>
-        <p className="mb-4">Describe what you want to see. A model builds it in Blender, looks at the result and corrects it. You can then change it with more requests, go back to any version, and download it for Blender, Unity, Godot and others.</p>
-        {upload}
-      </Empty>
+      <div className="flex h-full min-h-0 flex-col">
+        <div className="bg-card border-b px-4 py-2">{tabs}</div>
+        <Empty icon={Box}>
+          <p className="mb-4">Describe what you want to see. A model builds it in Blender, looks at the result and corrects it. You can then change it with more requests, go back to any version, and download it for Blender, Unity, Godot and others.</p>
+          {upload}
+        </Empty>
+      </div>
     )
   }
   return (
     <div className="flex h-full min-h-0 flex-col max-lg:h-auto">
       <div className="bg-card flex flex-wrap items-center gap-2 border-b px-4 py-2">
+        {tabs}
         <div className="mr-auto min-w-40 flex-1">
           <p className="truncate font-medium" title={version.title}>
             {version.title}

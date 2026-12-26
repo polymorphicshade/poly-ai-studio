@@ -8,7 +8,8 @@ RUN apt-get update \
         libegl1 libgl1 libglx0 libgomp1 libice6 libopengl0 libsm6 libx11-6 libxext6 libxfixes3 libxi6 libxkbcommon0 libxrender1 libxt6 \
     && rm -rf /var/lib/apt/lists/*
 
-# Blender as a Python module. Its version belongs to the Python version above, and to what agent.py tells the models.
+# Blender as a Python module. Its version belongs to the Python version above, to what agent.py tells the models, and to the Blender in
+# desktop.Dockerfile.
 RUN pip install --no-cache-dir bpy==5.3.1
 
 RUN useradd --create-home --uid 1000 app \

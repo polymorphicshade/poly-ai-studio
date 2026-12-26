@@ -11,7 +11,7 @@ from gateway.services import load_services
 ROOT = SERVICES.parent
 TEXT = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
 COMPOSE = yaml.safe_load(TEXT)["services"]
-HELPERS = {"code-agent", "blender-worker"}  # containers that only their own service knows
+HELPERS = {"code-agent", "blender-worker", "blender-desktop"}  # containers that only their own service knows
 CODE = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("#"))
 MANIFESTS = {s.id: s for s in load_services(SERVICES, {}).values()}
 FOLDERS = {"MODELS_DIR": "models", "OUTPUTS_DIR": "outputs", "CONFIG_DIR": "config"}
@@ -75,7 +75,7 @@ def test_settings_reach_their_service():
         code = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in [*folder.rglob("*.py")] if ".venv" not in p.parts) + dockerfile(name)
         for variable in service.get("environment", {}):
             short = re.sub(r"^(CHATTERBOX|TTS)_", "", variable)  # these read theirs with a prefix
-            assert short in code or variable in {"HF_TOKEN", "HF_HUB_OFFLINE"}, f"{name}: {variable}"
+            assert short in code or variable in {"HF_TOKEN", "HF_HUB_OFFLINE", "SELKIES_VIDEO_BITRATE", "SELKIES_FRAMERATE"}, f"{name}: {variable}"
 
 
 def test_init_makes_every_folder():
@@ -90,7 +90,9 @@ def test_init_makes_every_folder():
 
 def test_what_models_write_is_locked_in():
     """The worker has no way out, and only the Code service has Docker's socket."""
-    worker = COMPOSE["blender-worker"]
+    worker, desktop = COMPOSE["blender-worker"], COMPOSE["blender-desktop"]
+    assert desktop["network_mode"] == "none" and desktop["cap_drop"] == ["ALL"] and desktop["security_opt"] == worker["security_opt"] == ["no-new-privileges:true"]
+    assert desktop["volumes"] == ["blender-socket:/run/blender", "${CONFIG_DIR:-./data/config}/blender-desktop:/data"] and "ports" not in desktop
     assert worker["network_mode"] == "none" and worker["cap_drop"] == ["ALL"] and worker["volumes"] == ["blender-socket:/run/blender"] and "environment" not in worker
     assert [name for name, service in COMPOSE.items() if "docker.sock" in str(service)] == ["code"]
     assert [name for name, service in COMPOSE.items() if "agents" in service.get("networks", [])] == ["code"]
@@ -98,19 +100,33 @@ def test_what_models_write_is_locked_in():
     settings = (SERVICES / "code" / "src" / "code_studio" / "config.py").read_text(encoding="utf-8")
     assert COMPOSE["code-agent"]["image"] in settings and yaml.safe_load(TEXT)["networks"]["agents"]["name"] in settings
     worker_text, prompt = dockerfile("blender-worker"), (SERVICES / "blender" / "src" / "blender_studio" / "agent.py").read_text(encoding="utf-8")
-    assert f"Blender {re.search(r'bpy==(\d+\.\d+)', worker_text)[1]}" in prompt
+    version = re.search(r"bpy==(\d+\.\d+\.\d+)", worker_text)[1]
+    assert f"Blender {version.rpartition('.')[0]}" in prompt and f"/blender-{version}-linux-x64.tar.xz" in dockerfile("blender-desktop")
+
+
+def test_the_picture_of_blender():
+    """The page and the program that sends the picture are made for each other, and nothing connects the session with the user's computer."""
+    desktop, version = dockerfile("blender-desktop"), re.compile(r"selkies/releases/download/([\d.]+)/")
+    assert version.findall(desktop) == version.findall(dockerfile("blender")) and len(re.findall(r"sha256sum -c", desktop)) == 2
+    for name, value in {"ENABLE_CLIPBOARD": "false", "FILE_TRANSFERS": "none", "COMMAND_ENABLED": "false", "AUDIO_ENABLED": "false", "MICROPHONE_ENABLED": "false",
+                        "WEBCAM_ENABLED": "false", "PRINTING_ENABLED": "false", "ENABLE_SHARING": "false"}.items():
+        assert re.search(rf"SELKIES_{name}={value}\b", desktop), name
+    start = (SERVICES / "blender" / "worker" / "desktop" / "entrypoint.sh").read_text(encoding="utf-8")
+    assert "setpriv --reuid=1000 --regid=1000" in start and "--unix-socket=/run/blender/stream.sock" in start and "--port" not in start
+    assert COMPOSE["blender-desktop"]["cap_add"] == ["SETUID", "SETGID"] and "display" in str(COMPOSE["blender-desktop"]["deploy"])
 
 
 @pytest.mark.parametrize("name", [n for n in COMPOSE if n not in ("init", "code-agent")])
 def test_containers(name):
     service, text = COMPOSE[name], dockerfile(name)
     assert service["image"].startswith("ai-studio-") and service["restart"] == "unless-stopped"
-    if name == "gateway" or name in MANIFESTS and MANIFESTS[name].uses_gpu:
+    if name in ("gateway", "blender-desktop") or name in MANIFESTS and MANIFESTS[name].uses_gpu:
         assert service["deploy"]["resources"]["reservations"]["devices"][0]["driver"] == "nvidia"
     else:
         assert "deploy" not in service
     assert service["depends_on"]["init"]["condition"] == "service_completed_successfully"
-    assert "HEALTHCHECK" in text and "--uid 1000 app" in text and "\nUSER app\n" in text
+    assert "HEALTHCHECK" in text and "--uid 1000 app" in text
+    assert "\nUSER app\n" in text or name == "blender-desktop"  # that one finds out its groups first: test_the_picture_of_blender
     for sources in re.findall(r"^COPY (?!--from)(?:--\S+ )*(.+) \S+$", text, re.M):
         for source in sources.split():
             assert (context(name) / source).exists(), source
