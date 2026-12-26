@@ -7,14 +7,14 @@ import { ToolLayout } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import type { WorkspaceProps } from "@/components/workspaces"
-import { form, message, request } from "@/lib/api"
+import { form, message } from "@/lib/api"
 import { useSettings } from "@/lib/hooks"
 import { useQueue } from "@/lib/queue"
-import { type Job, runJob, useModels } from "./api"
+import { API, useModels } from "./api"
 import { type Control, controlFields, ControlStage, NO_CONTROL, withSource } from "./control-stage"
 import { ASPECTS, CONTROL_TYPES, MAX_IMAGES, MODES, UPSCALERS, upscaleTarget } from "./modes"
 import { ModelsDialog } from "./models-dialog"
-import { type Made, Results } from "./results"
+import { madeBy, Results } from "./results"
 import { Selection } from "./selection"
 import { SelectionEditor } from "./selection-editor"
 
@@ -76,7 +76,7 @@ export function Workspace({ storageKey, report, openWith, initial }: WorkspacePr
   const [control, setControl] = useState<Control>(NO_CONTROL)
   const [error, setError] = useState("")
   const [managing, setManaging] = useState(false)
-  const queue = useQueue<Made, Job>()
+  const queue = useQueue(storageKey, madeBy)
   const { busy, entries } = queue
   useEffect(() => report({ busy, unsaved: entries.length > 0 }), [report, busy, entries.length])
 
@@ -207,11 +207,8 @@ export function Workspace({ storageKey, report, openWith, initial }: WorkspacePr
       queue.add([{
         label,
         text: s.prompt.trim(),
-        run: async (signal, progress) => {
-          const job = await runJob(path, body, progress, signal)
-          const images = await Promise.all(job.images.map(async (url, i) => new File([await (await request(url)).blob()], `${job.kind}-${job.id}-${i + 1}.png`, { type: "image/png" })))
-          return { job, images }
-        },
+        path: `${API}/${path}`,
+        body,
       }])
     } catch (e) {
       setError(message(e))

@@ -5,9 +5,10 @@ import { AudioInput } from "@/components/audio-input"
 import { CopyButton, Facts, SubmitBar } from "@/components/common"
 import { Field, Hint, NumberField, Picker, Row, Segmented, SelectField, SliderField } from "@/components/fields"
 import { ToolLayout } from "@/components/service"
-import { type GenValues, GenerationOptions, setOptions, speak, type Speech, SpeechResults, timing } from "@/components/speech"
+import { type GenValues, GenerationOptions, setOptions, type Speech, speechOf, SpeechResults, timing } from "@/components/speech"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
+import { fetchFile } from "@/components/video"
 import { SaveVoice, type Voice, VoicePicker } from "@/components/voice-picker"
 import type { WorkspaceProps } from "@/components/workspaces"
 import { attempt, form, message, request, send } from "@/lib/api"
@@ -41,7 +42,7 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
   const [recording, setRecording] = useState<Clip | null>(null)
   const [error, setError] = useState("")
   const [working, setWorking] = useState("")
-  const queue = useQueue<Speech>()
+  const queue = useQueue(storageKey, speechOf)
   const { busy, entries } = queue
   useEffect(() => report({ busy, unsaved: entries.length > 0 }), [report, busy, entries.length])
 
@@ -83,7 +84,7 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
     return [{}, `${languageName(s.language)} sample`]
   }
 
-  const makeJob = (take: number): Job<Speech> => {
+  const makeJob = (take: number): Job => {
     if (model) {
       if (!s.text.trim()) throw new Error("Write what should be said")
       const [voice, voiceName] = voiceFields("ref_audio", "voice_id")
@@ -99,14 +100,11 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
         ...(model === "multilingual" && { language: s.language, version: s.version }),
       })
       const label = [mode.label, model === "multilingual" && languageName(s.language), translates && `from ${languageName(s.translateFrom)}`, passes > 1 && `${passes} passes`, voiceName]
-      return { label: label.filter(Boolean).join(" · "), text: s.text, run: (signal) => speak(`${API}/tts/${model}`, body, signal) }
+      return { label: label.filter(Boolean).join(" · "), text: s.text, path: `${API}/tts/${model}`, body }
     }
     if (!recording) throw new Error("Add a recording first: choose a file, drop one or record it")
     const { file } = recording
-    const job = (path: string, label: string, fields: Record<string, unknown>): Job<Speech> => {
-      const body = form(fields)
-      return { label, run: (signal) => speak(`${API}/${path}`, body, signal) }
-    }
+    const job = (path: string, label: string, fields: Record<string, unknown>): Job => ({ label, path: `${API}/${path}`, body: form(fields) })
     if (mode.id === "vc") {
       const [voice, voiceName] = voiceFields("target_audio", "target_voice_id")
       return job("vc", `${file.name} → ${voiceName}`, { source_audio: file, ...voice })
@@ -282,12 +280,12 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
     </>
   )
 
-  const useAsReference = async (entry: Entry<Speech>) => {
-    if (!entry.result?.audio) return
-    const { audio, meta } = entry.result
-    setReference({ file: new File([audio], `${meta.mode ?? "result"}.wav`, { type: "audio/wav" }), seconds: meta.duration ?? null })
-    set({ voiceSource: "upload", ...(!model && { mode: "turbo" }) })
-  }
+  const useAsReference = ({ result }: Entry<Speech>) =>
+    attempt(async () => {
+      if (!result?.audio) return
+      setReference({ file: await fetchFile(result.audio, `${result.meta.mode ?? "result"}.wav`), seconds: result.meta.duration ?? null })
+      set({ voiceSource: "upload", ...(!model && { mode: "turbo" }) })
+    })
 
   return (
     <ToolLayout

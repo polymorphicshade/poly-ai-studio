@@ -18,6 +18,7 @@ import numpy as np
 from .audio import Audio
 from .backends import BackendError
 from .config import Settings
+from .progress import watching
 
 log = logging.getLogger(__name__.removeprefix("poly_"))
 
@@ -96,8 +97,9 @@ class WhisperTranscriber(Transcriber):
         with self._lock:
             pipe = self._pipeline()
             # chunk_length_s lets clips longer than Whisper's 30 s window be transcribed.
-            out = pipe({"raw": np.asarray(wav, dtype=np.float32), "sampling_rate": sr},
-                       chunk_length_s=30, generate_kwargs=generate_kwargs)
+            with watching(pipe, "model"):
+                out = pipe({"raw": np.asarray(wav, dtype=np.float32), "sampling_rate": sr},
+                           chunk_length_s=30, generate_kwargs=generate_kwargs)
         return Transcript(text=" ".join(out["text"].split()), language=language, model=self.model_id)
 
 

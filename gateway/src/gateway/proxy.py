@@ -6,7 +6,7 @@ import asyncio
 import contextlib
 import tempfile
 from http.cookies import CookieError, SimpleCookie
-from typing import Any, AsyncIterator, Awaitable, Optional
+from typing import TYPE_CHECKING, Any, AsyncIterator, Awaitable, BinaryIO, Callable, Optional
 
 import httpx
 import websockets
@@ -22,12 +22,15 @@ from .hub import Hub
 from .preferences import Preferences
 from .services import Service
 
+if TYPE_CHECKING:
+    from .jobs import Jobs
+
 # Uploads are held until it's the service's turn: in memory up to this size, then in a temporary file.
 SPOOL_BYTES = 16 * 1024 * 1024
 HOP_BY_HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "te",
               "trailer", "transfer-encoding", "upgrade"}
 # Cookies and Origin belong to the gateway's address, not the service's; content-length is set from the spooled body.
-NOT_FORWARDED = HOP_BY_HOP | {"host", "cookie", "origin", "referer", "content-length", "expect", "x-free-gpu", "x-share-gpu"}
+NOT_FORWARDED = HOP_BY_HOP | {"host", "cookie", "origin", "referer", "content-length", "expect", "x-free-gpu", "x-share-gpu", "x-job-id"}
 # A web UI needs to know the address it is seen at.
 NOT_FORWARDED_TO_UI = HOP_BY_HOP | {"cookie", "content-length", "expect", "x-free-gpu", "x-share-gpu", "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"}
 OFF = {"0", "false", "no", "off"}
@@ -72,7 +75,7 @@ def _header_text(text: str) -> str:
     return " ".join(text.split()).encode("ascii", "replace").decode()[:500]
 
 
-def _free_results(services: dict[str, Service], results: Optional[list[dict[str, Any]]]) -> dict[str, str]:
+def free_results(services: dict[str, Service], results: Optional[list[dict[str, Any]]]) -> dict[str, str]:
     """Tells the caller what was freed, and warns about services that kept their memory."""
     headers = {}
     freed = [services[r["id"]].name for r in results or [] if r["unloaded"]]
@@ -84,13 +87,13 @@ def _free_results(services: dict[str, Service], results: Optional[list[dict[str,
     return headers
 
 
-def _raw_path(scope) -> str:
+def raw_path(scope) -> str:
     """The path as it was sent, with its escaped characters."""
     raw = scope.get("raw_path")
     return raw.decode("latin-1").split("?")[0] if raw else scope["path"]
 
 
-def _query(scope) -> str:
+def query_of(scope) -> str:
     query = scope.get("query_string", b"").decode("latin-1")
     return f"?{query}" if query else ""
 
@@ -115,60 +118,72 @@ def _ui_headers(connection) -> list[tuple[str, str]]:
 class Proxy:
     def __init__(self, hub: Hub, preferences: Preferences, keeper: Optional[Keeper] = None):
         self.hub, self.preferences, self.keeper = hub, preferences, keeper
+        self.jobs: Optional["Jobs"] = None  # which lists the work that is started here
+
+    async def send(self, service: Service, method: str, path: str, query: str, headers: list[tuple[str, str]], body: BinaryIO,
+                   want: Optional[str] = None, share: Optional[str] = None,
+                   begin: Callable[[], None] = lambda: None) -> tuple[httpx.Response, Any]:
+        """Sends a request to a service when it is its turn, and returns the answer and what was freed for it.
+
+        ``want`` and ``share`` are the headers X-Free-GPU and X-Share-GPU. ``begin`` is called when the turn has come."""
+        exclusive = self.preferences.auto_unload if want is None else want.strip().lower() not in OFF
+        body.seek(0, 2)
+        size = body.tell()
+
+        async def content() -> AsyncIterator[bytes]:
+            body.seek(0)
+            while chunk := body.read(1024 * 1024):
+                yield chunk
+
+        if size or method in ("POST", "PUT", "PATCH"):
+            headers = [*headers, ("content-length", str(size))]
+        upstream = self.hub.client.build_request(method, f"{service.url}{path}{query}", headers=headers, content=content() if size else None)
+        try:
+            if not service.needs_gpu(method, path):
+                begin()
+                return await self.hub.client.send(upstream, stream=True), None
+            if not exclusive:
+                self.hub.sharing = None  # nobody knows how much room there is after this
+            free = (lambda: self.hub.free_others(service, share)) if exclusive else None
+            # The answer starts once the work is done, or queued in the service, which then counts as busy.
+            async with self.hub.gate.use(service.id, free) as freed:
+                begin()
+                return await self.hub.client.send(upstream, stream=True), freed
+        except httpx.ConnectError as e:
+            raise HTTPException(503, f"{service.name} is not running") from e
+        except httpx.HTTPError as e:
+            raise HTTPException(502, f"{service.name} stopped answering: {e or type(e).__name__}") from e
 
     async def http(self, request: Request, service: Service, path: str, ui: bool = False) -> Response:
         """Pass a request on to ``path`` of the service. ``ui``: it comes from the service's own web UI."""
         headers = _ui_headers(request) if ui else [(k, v) for k, v in request.headers.items() if k not in NOT_FORWARDED]
         if self.preferences.password:  # it is the gateway's password
             headers = [(k, v) for k, v in headers if k not in ("authorization", "x-api-key")]
-        want = request.headers.get("x-free-gpu")
-        exclusive = self.preferences.auto_unload if want is None else want.strip().lower() not in OFF
-        share = request.headers.get("x-share-gpu")
 
         with tempfile.SpooledTemporaryFile(max_size=SPOOL_BYTES) as body:
             async for chunk in request.stream():
                 body.write(chunk)
-            size = body.tell()
-
-            async def content() -> AsyncIterator[bytes]:
-                body.seek(0)
-                while chunk := body.read(1024 * 1024):
-                    yield chunk
-
-            if size or request.method in ("POST", "PUT", "PATCH"):
-                headers.append(("content-length", str(size)))
-            upstream = self.hub.client.build_request(request.method, f"{service.url}{path}{_query(request.scope)}",
-                                                     headers=headers, content=content() if size else None)
-
-            async def send() -> tuple[httpx.Response, Any]:
-                if not service.needs_gpu(request.method, path):
-                    return await self.hub.client.send(upstream, stream=True), None
-                if not exclusive:
-                    self.hub.sharing = None  # nobody knows how much room there is after this
-                free = (lambda: self.hub.free_others(service, share)) if exclusive else None
-                # The answer starts once the work is done, or queued in the service, which then counts as busy.
-                async with self.hub.gate.use(service.id, free) as freed:
-                    return await self.hub.client.send(upstream, stream=True), freed
-
+            work = self.send(service, request.method, path, query_of(request.scope), headers, body,
+                             request.headers.get("x-free-gpu"), request.headers.get("x-share-gpu"))
             try:
-                response, freed = await while_connected(request, send())
+                response, freed = await while_connected(request, work)
             except ClientGone:
                 return Response(status_code=499)
-            except httpx.ConnectError as e:
-                raise HTTPException(503, f"{service.name} is not running") from e
-            except httpx.HTTPError as e:
-                raise HTTPException(502, f"{service.name} stopped answering: {e or type(e).__name__}") from e
 
+        if self.jobs and request.method == "POST" and self.jobs.adopts(service, path, response):
+            content = await response.aread()
+            self.jobs.adopt(service, path, content)
+            response = httpx.Response(response.status_code, headers=response.headers, stream=httpx.ByteStream(content))
         keep = self.keeper and self.keeper.wants(service, request.method, path, response.status_code, response.headers)
         out = Relay(response, self.keeper.copy(response.aiter_raw(), service, path, response.headers) if keep else None)
-        for name, value in _free_results(self.hub.services, freed).items():
+        for name, value in free_results(self.hub.services, freed).items():
             out.headers[name] = value
         return out
 
     async def websocket(self, ws: WebSocket, service: Service) -> None:
         """Join a client's websocket with one to the same path of the service."""
         skip = {"sec-websocket-key", "sec-websocket-version", "sec-websocket-extensions", "sec-websocket-protocol", "host", "origin"}
-        url = "ws" + service.url.removeprefix("http") + _raw_path(ws.scope) + _query(ws.scope)
+        url = "ws" + service.url.removeprefix("http") + raw_path(ws.scope) + query_of(ws.scope)
         try:
             upstream = await connect(url, additional_headers=[(k, v) for k, v in _ui_headers(ws) if k not in skip],
                                      subprotocols=ws.scope.get("subprotocols") or None, origin=ws.headers.get("origin"),

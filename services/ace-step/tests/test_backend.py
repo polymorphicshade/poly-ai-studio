@@ -12,6 +12,7 @@ import soundfile as sf
 from poly_ace_step.backends import BackendError, OutOfMemoryError, Request, Song, create_backend
 from poly_ace_step.backends import ace_step as module
 from poly_ace_step.config import Settings
+from poly_ace_step.progress import Cancelled, Progress, _current
 
 CLIP = (np.full((4 * 8000, 2), 0.25, dtype=np.float32), 8000)
 
@@ -179,3 +180,37 @@ def test_without_the_real_thing(monkeypatch, tmp_path):
     monkeypatch.setenv("ACESTEP_PROJECT_ROOT", "")
     with pytest.raises(BackendError, match="mock"):
         create_backend(Settings(backend="ace-step", data_dir=tmp_path))
+
+
+def test_steps_and_cancelling(backend, library, monkeypatch):
+    """ACE-Step works in a thread of its own, and answers with a failure when something is raised there."""
+    progress, seen = Progress(), []
+
+    class Decoder:
+        def register_forward_pre_hook(self, hook):
+            self.hook = hook
+            return types.SimpleNamespace(remove=lambda: None)
+
+    decoder = Decoder()
+    Handler.model = types.SimpleNamespace(decoder=decoder)
+
+    def generate_music(*args, **kwargs):
+        for step in range(8):
+            if progress.cancelled:
+                with pytest.raises(Cancelled):
+                    decoder.hook()
+                return Result(success=False, error="This was cancelled.")
+            decoder.hook()
+            seen.append(progress.about())
+            progress.cancelled = step == 5
+        return Result()
+
+    monkeypatch.setattr(library, "generate_music", generate_music, raising=False)
+    token = _current.set(progress)
+    try:
+        with pytest.raises(Cancelled):
+            ask(backend)
+    finally:
+        _current.reset(token)
+        del Handler.model
+    assert len(seen) == 6 and seen[-1] == {"step": 5, "total": 8, "message": "Making the music"}

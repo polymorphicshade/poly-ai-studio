@@ -4,10 +4,11 @@ import { AudioInput } from "@/components/audio-input"
 import { Facts, SubmitBar } from "@/components/common"
 import { Field, Hint, NumberInput, Notice, Segmented, SelectField, SliderField, TextArea } from "@/components/fields"
 import { ToolLayout } from "@/components/service"
-import { GenerationOptions, speak, type Speech, SpeechResults, timing } from "@/components/speech"
+import { GenerationOptions, type Speech, speechOf, SpeechResults, timing } from "@/components/speech"
 import { Button } from "@/components/ui/button"
+import { fetchFile } from "@/components/video"
 import type { WorkspaceProps } from "@/components/workspaces"
-import { form, message } from "@/lib/api"
+import { attempt, form, message } from "@/lib/api"
 import type { Clip } from "@/lib/audio"
 import { useSettings } from "@/lib/hooks"
 import { type Entry, type Job, useQueue } from "@/lib/queue"
@@ -19,24 +20,23 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
   const [clip, setClip] = useState<Clip | null>(null)
   const [error, setError] = useState("")
   const [takes, setTakes] = useState<number | null>(1)
-  const queue = useQueue<Speech>()
+  const queue = useQueue(storageKey, speechOf, () => {
+    if (info.models.some((m) => !m.downloaded)) reload().catch(() => {}) // it may be now
+  })
   const { busy, entries } = queue
   useEffect(() => report({ busy, unsaved: entries.length > 0 }), [report, busy, entries.length])
 
   const mode = MODES.find((m) => m.id === s.mode) ?? MODES[0]
   const model = info.models.find((m) => m.id === s.model) ?? info.models.find((m) => m.id === info.default_model) ?? info.models[0]
 
-  const makeJob = (take: number, count: number): Job<Speech> => {
+  const makeJob = (take: number, count: number): Job => {
     const body = form({ audio: mode.id === "generate" ? undefined : clip?.file, ...fields(s, model, clip, take) })
     const label = [mode.label, mode.id !== "generate" && clip?.file.name, model.label, count > 1 && `take ${take + 1} of ${count}`]
     return {
       label: label.filter(Boolean).join(" · "),
       text: s.prompt.trim(),
-      run: async (signal) => {
-        const result = await speak(`${API}/audio/${mode.id}`, body, signal)
-        if (!model.downloaded) reload().catch(() => {}) // it is now
-        return result
-      },
+      path: `${API}/audio/${mode.id}`,
+      body,
     }
   }
   const submit = () => {
@@ -48,11 +48,12 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
       setError(message(e))
     }
   }
-  const useAsSource = ({ result }: Entry<Speech>) => {
-    if (!result?.audio) return
-    setClip({ file: new File([result.audio], `${result.meta.mode ?? "sound"}.wav`, { type: "audio/wav" }), seconds: result.meta.duration ?? null })
-    if (mode.id === "generate") set({ mode: "transform" })
-  }
+  const useAsSource = ({ result }: Entry<Speech>) =>
+    attempt(async () => {
+      if (!result?.audio) return
+      setClip({ file: await fetchFile(result.audio, `${result.meta.mode ?? "sound"}.wav`), seconds: result.meta.duration ?? null })
+      if (mode.id === "generate") set({ mode: "transform" })
+    })
 
   const settings = (
     <>

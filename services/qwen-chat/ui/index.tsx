@@ -4,10 +4,11 @@ import { useState } from "react"
 import { ServiceGate } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
-import { attempt, request, send } from "@/lib/api"
+import { attempt, send } from "@/lib/api"
 import { useSettings } from "@/lib/hooks"
+import { answerOf, startJob } from "@/lib/jobs"
 import { API, type Chat, type Loaded, load, type Message } from "./api"
-import { useChats } from "./chats"
+import { tagOf, useChats } from "./chats"
 import { Composer, useAttachments } from "./composer"
 import { Messages } from "./messages"
 import { SettingsDialog } from "./settings"
@@ -41,8 +42,12 @@ function ChatPage({ health, presets, settings, reload }: Loaded & { reload: () =
     })
   }
 
-  const ask = (path: string, body: object) => (signal: AbortSignal) =>
-    request(`${API}/chats/${path}`, { signal, method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...body, ...options, utc_offset: -new Date().getTimezoneOffset() }) })
+  /** As a job, so that a message that waits for the GPU is still answered when the page is closed. */
+  const ask = (id: string, what: "messages" | "regenerate", body: { text?: string; attachments?: string[]; edit_of?: number }) => async (signal: AbortSignal) => {
+    const about = { label: what === "messages" ? "Reply" : "New reply", text: body.text, tag: tagOf(id) }
+    const { id: job } = await startJob(`${API}/chats/${id}/${what}`, { ...body, ...options, utc_offset: -new Date().getTimezoneOffset() }, about)
+    return answerOf(job, signal)
+  }
 
   const onSend = async (text: string, attachments: string[], accepted: () => void) => {
     let id = openId
@@ -51,10 +56,10 @@ function ChatPage({ health, presets, settings, reload }: Loaded & { reload: () =
       setNewPreset(undefined)
       go(id, true)
     }
-    await receive(id, ask(`${id}/messages`, { text, attachments }), accepted)
+    await receive(id, ask(id, "messages", { text, attachments }), accepted)
   }
-  const edit = (message: Message, text: string) => attempt(() => receive(openId!, ask(`${openId}/messages`, { text, attachments: message.attachments.map((a) => a.id), edit_of: message.id })))
-  const regenerate = () => attempt(() => receive(openId!, ask(`${openId}/regenerate`, {})))
+  const edit = (message: Message, text: string) => attempt(() => receive(openId!, ask(openId!, "messages", { text, attachments: message.attachments.map((a) => a.id), edit_of: message.id })))
+  const regenerate = () => attempt(() => receive(openId!, ask(openId!, "regenerate", {})))
 
   const sidebar = (onOpen?: () => void) => <Sidebar chats={chats} onOpen={onOpen} onSettings={() => {
     onOpen?.()

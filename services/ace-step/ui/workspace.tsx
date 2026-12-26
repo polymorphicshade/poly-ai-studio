@@ -4,8 +4,9 @@ import { AudioInput } from "@/components/audio-input"
 import { Facts, SubmitBar } from "@/components/common"
 import { Field, Hint, NumberField, Row, Section, Segmented, SelectField, SliderField, SwitchField, TextArea } from "@/components/fields"
 import { ToolLayout } from "@/components/service"
-import { GenerationOptions, speak, type Speech, SpeechResults, timing } from "@/components/speech"
+import { GenerationOptions, type Speech, speechOf, SpeechResults, timing } from "@/components/speech"
 import { Button } from "@/components/ui/button"
+import { fetchFile } from "@/components/video"
 import type { WorkspaceProps } from "@/components/workspaces"
 import { attempt, form, message, send } from "@/lib/api"
 import type { Clip } from "@/lib/audio"
@@ -21,7 +22,10 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
   const [error, setError] = useState("")
   const [writing, setWriting] = useState("")
   const [takes, setTakes] = useState<number | null>(1)
-  const queue = useQueue<Speech>()
+  const reloadModels = () => {
+    if (info.models.some((m) => !m.downloaded)) reload().catch(() => {}) // something may be now
+  }
+  const queue = useQueue(storageKey, speechOf, reloadModels)
   const { entries } = queue
   const busy = queue.busy || !!writing
   useEffect(() => report({ busy, unsaved: entries.length > 0 }), [report, busy, entries.length])
@@ -31,20 +35,16 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
   const { limits } = info
   const hasSong = mode.id !== "extract"
   const hasReference = mode.id === "generate" || mode.id === "cover"
-  const usesModel = async <T,>(work: Promise<T>) => {
-    const result = await work
-    if (!model.downloaded) reload().catch(() => {}) // something is now
-    return result
-  }
 
-  const makeJob = (take: number, count: number): Job<Speech> => {
+  const makeJob = (take: number, count: number): Job => {
     const body = form({ ...fields(s, info, clip, take), audio: mode.id === "generate" ? undefined : clip?.file, reference: hasReference ? reference?.file : undefined })
     const tracks = mode.id === "complete" ? s.tracks : mode.id === "extract" || mode.id === "add" ? [s.track] : []
     const label = [mode.label, mode.id !== "generate" && clip?.file.name, tracks.map((t) => info.tracks[t]).join(", "), model.label, count > 1 && `take ${take + 1} of ${count}`]
     return {
       label: label.filter(Boolean).join(" · "),
       text: hasSong ? [s.caption.trim(), !s.instrumental && s.lyrics.trim()].filter(Boolean).join("\n") : undefined,
-      run: (signal) => usesModel(speak(`${API}/music/${mode.id}`, body, signal)),
+      path: `${API}/music/${mode.id}`,
+      body,
     }
   }
   const submit = () => {
@@ -58,7 +58,8 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
   }
   const words = async (what: "write" | "improve", body: object) => {
     setWriting(what)
-    await attempt(async () => set(fromSong(await usesModel(send<Song>("POST", `${API}/${what}`, body)))))
+    await attempt(async () => set(fromSong(await send<Song>("POST", `${API}/${what}`, body))))
+    reloadModels()
     setWriting("")
   }
   const write = () => words("write", { idea: s.idea, instrumental: s.instrumental, language: s.language || null })
@@ -67,11 +68,12 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
       caption: s.caption, lyrics: s.instrumental ? "[Instrumental]" : s.lyrics, language: (!s.instrumental && s.language) || null,
       bpm: s.bpm, key: s.key, time_signature: s.timeSignature, duration: s.duration,
     })
-  const useAsSource = ({ result }: Entry<Speech>) => {
-    if (!result?.audio) return
-    setClip({ file: new File([result.audio], `${result.meta.mode ?? "song"}.wav`, { type: "audio/wav" }), seconds: result.meta.duration ?? null })
-    if (mode.id === "generate") set({ mode: "extend" })
-  }
+  const useAsSource = ({ result }: Entry<Speech>) =>
+    attempt(async () => {
+      if (!result?.audio) return
+      setClip({ file: await fetchFile(result.audio, `${result.meta.mode ?? "song"}.wav`), seconds: result.meta.duration ?? null })
+      if (mode.id === "generate") set({ mode: "extend" })
+    })
 
   const languages = Object.entries(info.languages).map(([value, label]) => ({ value, label }))
   const tracks = Object.entries(info.tracks).map(([value, label]) => ({ value, label }))

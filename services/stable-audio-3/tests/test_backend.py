@@ -10,6 +10,7 @@ from poly_stable_audio.audio import keep_original
 from poly_stable_audio.backends import BackendError, Request, create_backend
 from poly_stable_audio.config import Settings
 from poly_stable_audio.models import get_model
+from poly_stable_audio.progress import Progress, _current
 
 
 class Tensor(np.ndarray):
@@ -112,3 +113,23 @@ def test_keeping_the_original_at_the_edges():
     out = keep_original(original, made, [(0, 0.01), (0.98, 1.2)], rate=1000)[:, 0]
     assert (out[:10] == 1).all() and (out[50:940] == 0).all() and (out[980:] == 1).all()
     assert np.abs(np.diff(out)).max() < 0.05  # no clicks
+
+
+def test_steps_are_counted(backend, monkeypatch):
+    progress, seen, hooks = Progress(), [], []
+
+    def generate(self, **args):
+        for _ in range(args["steps"]):
+            hooks[0]()
+            seen.append((progress.step, progress.total))
+        return np.zeros((1, 2, args["duration"] * 44100), dtype=np.float32).view(Tensor)
+
+    monkeypatch.setattr(FakeModel, "generate", generate)
+    monkeypatch.setattr(FakeModel, "dit", types.SimpleNamespace(
+        register_forward_pre_hook=lambda hook: hooks.append(hook) or types.SimpleNamespace(remove=hooks.clear)), raising=False)
+    token = _current.set(progress)
+    try:
+        backend.generate(Request(model="small-sfx", prompt="rain", seconds=1, seed=5, steps=3))
+    finally:
+        _current.reset(token)
+    assert seen == [(0, 3), (1, 3), (2, 3)] and not hooks

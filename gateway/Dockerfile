@@ -50,6 +50,7 @@ ENV PATH=/opt/venv/bin:$PATH \
     WEB_DIR=/app/dist \
     TLS_DIR=/data/config/tls \
     SETTINGS_FILE=/data/config/settings.json \
+    JOBS_DIR=/data/config/jobs \
     OUTPUTS_DIR=/data/outputs
 
 USER app

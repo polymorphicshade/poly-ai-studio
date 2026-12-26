@@ -15,5 +15,8 @@
   "routes": {
     "/api/animation": "/api"
   },
-  "gpu": "(?!)"
+  "gpu": "(?!)",
+  "jobs": [
+    {"path": "/api/projects/([^/]+)/(run|frames/[^/]+/picture)", "follow": "/api/projects/{1}", "at": "run", "cancel": "POST /api/projects/{1}/stop", "adopt": true}
+  ]
 }

@@ -21,6 +21,7 @@ from ..audio import Audio, load_audio
 from ..backends import BackendError, Song
 from ..engine import Engine, Options, Result, get_engine
 from ..models import GENERATION_OPTIONS, INSTRUMENTAL, MAX_BPM, MAX_CAPTION, MAX_LYRICS, MAX_SECONDS, MIN_BPM, MIN_SECONDS, MODELS, TRACKS
+from ..progress import add_progress
 
 MAX_UPLOAD_MB = 250  # ten minutes of WAV
 METADATA_HEADER = "X-TTS-Metadata"
@@ -121,6 +122,7 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
     def eng() -> Engine:
         return engine or get_engine()
 
+    add_progress(app)
     for error, status in ((ValueError, 400), (BackendError, 503), (BusyError, 409)):
         def handler(_: Request, exc: Exception, status: int = status):
             return JSONResponse({"detail": str(exc)}, status_code=status)

@@ -20,6 +20,7 @@ from .engine import Cancelled, Engine, Hooks, Result
 log = logging.getLogger(__name__)
 
 TERMINAL = ("done", "error", "cancelled")
+KEPT = ("id", "kind", "params", "created", "started", "seed", "prompt", "variant", "info")  # of a job, over a restart
 # Where clients reach this API: the links in the answers start with it. AI Studio's gateway serves it at /api/qwen-image.
 API_BASE_URL = os.environ.get("API_BASE_URL", "/api").rstrip("/")
 
@@ -82,8 +83,27 @@ class JobManager:
         self.jobs: dict[str, Job] = {}
         self._queue: queue.Queue[Job] = queue.Queue()
         self._lock = threading.Lock()
+        self._restore()
         self._worker = threading.Thread(target=self._loop, name="qwen-image-worker", daemon=True)
         self._worker.start()
+
+    def _restore(self) -> None:
+        """The pictures made before the last restart, so that their addresses still work."""
+        files = sorted(self.output_dir.glob("*/job.json"), key=lambda p: p.stat().st_mtime, reverse=True)[: self.max_history // 2]
+        for file in files:
+            try:
+                data = json.loads(file.read_text(encoding="utf-8"))
+                images = [file.parent / Path(name).name for name in data["files"]]
+                if data["id"] != file.parent.name or not images or not all(p.is_file() for p in images):
+                    continue
+                job = Job(run=None, status="done", message="Done", finished=file.stat().st_mtime, **{k: data[k] for k in KEPT})
+                job.step = job.total = data.get("progress", {}).get("total", 0)
+                job.images = [str(p) for p in images]
+                job.extras = {p.stem: str(p) for p in sorted(file.parent.glob("*.png")) if p not in images}
+                job.done_event.set()
+                self.jobs[job.id] = job
+            except (ValueError, KeyError, TypeError, AttributeError, OSError) as e:
+                log.warning("%s can't be read: %s", file, e)
 
     def submit(self, kind: str, params: dict, run: Callable[[Hooks], Result | None]) -> Job:
         job = Job(id=uuid.uuid4().hex[:12], kind=kind, params=params, run=run)

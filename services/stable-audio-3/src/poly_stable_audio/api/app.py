@@ -21,6 +21,7 @@ from ..audio import Audio, load_audio
 from ..backends import BackendError
 from ..engine import Engine, Options, Result, get_engine
 from ..models import GENERATION_OPTIONS, MODELS
+from ..progress import add_progress
 
 MAX_UPLOAD_MB = 100
 MAX_PROMPT = 2000
@@ -70,6 +71,7 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
     def eng() -> Engine:
         return engine or get_engine()
 
+    add_progress(app)
     for error, status in ((ValueError, 400), (BackendError, 503), (BusyError, 409)):
         def handler(_: Request, exc: Exception, status: int = status):
             return JSONResponse({"detail": str(exc)}, status_code=status)

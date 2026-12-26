@@ -8,14 +8,16 @@ import os
 import tempfile
 import threading
 import time
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Iterator, Optional
 
 import numpy as np
 
 from .. import audio
 from ..config import Settings
 from ..models import INSTRUMENTAL, MAIN_REPO, MODELS, PLANNERS, get_model
+from ..progress import Progress, current, report, watching
 from .base import SAMPLE_RATE, Backend, BackendError, OutOfMemoryError, Request, Song
 
 log = logging.getLogger(__name__.removeprefix("poly_"))
@@ -67,6 +69,7 @@ class AceStepBackend(Backend):
         target = root if repo == MAIN_REPO else root / folders[0]
         target.mkdir(parents=True, exist_ok=True)
         log.info("Downloading %s", repo)
+        report(message=f"Downloading {repo.rpartition('/')[2]}")
         try:
             snapshot_download(repo, local_dir=str(target))
         except Exception as e:
@@ -88,6 +91,7 @@ class AceStepBackend(Backend):
         self._music, self._music_id = None, ""
         self.free_memory()
         log.info("Loading %s", model_id)
+        report(message="Loading the model")
         started = time.perf_counter()
         handler = AceStepHandler()
         offload = self.settings.offload
@@ -108,6 +112,7 @@ class AceStepBackend(Backend):
         folder, repo = PLANNERS[self.settings.planner]
         self._download(repo, [folder])
         log.info("Loading the planner (%s)", folder)
+        report(message="Loading the planner")
         planner = LLMHandler()
         # "pt" is plain transformers. vLLM, ACE-Step's other choice, would claim a fixed share of the GPU for itself.
         message, ok = planner.initialize(str(self.settings.checkpoints), folder, backend="pt", device=self.settings.device,
@@ -173,7 +178,17 @@ class AceStepBackend(Backend):
             args["instruction"] = music.generate_instruction(args["task_type"], *(
                 (None, request.tracks) if request.task == "complete" else (request.tracks[0],) if request.tracks else ()))
             config = GenerationConfig(batch_size=1, use_random_seed=False, seeds=[request.seed], audio_format="wav")
-            result = generate_music(music, planner, GenerationParams(**args), config, save_dir=None)
+            report(message="Planning the song" if planner else "Making the music")
+            done = 0
+
+            def step(progress: Progress) -> None:
+                nonlocal done
+                progress.report(done, request.steps, "Making the music")
+                done += 1
+
+            with watching(music, "model.decoder", step), watching(planner, "llm"):
+                result = generate_music(music, planner, GenerationParams(**args), config, save_dir=None)
+            current().check()  # it answers with a failure when it was stopped
             if not result.success or not result.audios:
                 raise failure("ACE-Step could not make this", result.error or result.status_message)
             made = result.audios[0]
@@ -184,20 +199,30 @@ class AceStepBackend(Backend):
 
     # ------------------------------------------------------------------ words
 
+    @contextmanager
+    def _thinking(self) -> Iterator[Any]:
+        """The planner, which can be stopped while it writes."""
+        planner = self._load_planner()
+        report(message="Writing")
+        with watching(planner, "llm"):
+            yield planner
+        current().check()
+
     def write(self, idea: str, instrumental: bool, language: Optional[str]) -> Song:
         from acestep.inference import create_sample
 
-        with self._lock:
-            return song_from(create_sample(self._load_planner(), query=idea, instrumental=instrumental, vocal_language=language))
+        with self._lock, self._thinking() as planner:
+            result = create_sample(planner, query=idea, instrumental=instrumental, vocal_language=language)
+        return song_from(result)
 
     def improve(self, song: Song) -> Song:
         from acestep.inference import format_sample
 
         fixed = {"bpm": song.bpm, "keyscale": song.key, "timesignature": song.time_signature, "language": song.language,
                  "duration": int(song.seconds) if song.seconds else None}
-        with self._lock:
-            return song_from(format_sample(self._load_planner(), caption=song.caption, lyrics=song.lyrics,
-                                           user_metadata={k: v for k, v in fixed.items() if v} or None))
+        with self._lock, self._thinking() as planner:
+            result = format_sample(planner, caption=song.caption, lyrics=song.lyrics, user_metadata={k: v for k, v in fixed.items() if v} or None)
+        return song_from(result)
 
 
 def complete(folder: Path) -> bool:

@@ -8,6 +8,7 @@
 from __future__ import annotations
 
 import asyncio
+import tempfile
 from pathlib import Path
 from typing import Any, AsyncIterator, Optional
 
@@ -24,13 +25,18 @@ from .docs import SWAGGER, merged_openapi
 from .files import Keeper
 from .files_api import add_file_routes
 from .hub import Hub, ServiceError
+from .jobs import Jobs
+from .jobs_api import add_job_routes
 from .preferences import Preferences, add_settings_routes
-from .proxy import Proxy, _raw_path
+from .proxy import Proxy, raw_path
 from .services import Service
 
 METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 HEARTBEAT = 15  # seconds
 DESCRIPTION = """Every service of AI Studio behind one address: `/api/<service>/...`, for example `POST /api/chatterbox/tts/turbo`.
+
+Work that takes a while is best sent as a job: `POST /api/jobs/chatterbox/tts/turbo` instead of `POST /api/chatterbox/tts/turbo`, with the same
+body. It goes on when you disconnect, and `/api/jobs` lists the jobs, says how they are going, cancels them and keeps their results.
 
 A request that needs the GPU waits for the other services to finish and unloads their models first, unless
 *Auto Unload Models* is off in the settings: then it starts at once and leaves them loaded. The header `X-Free-GPU: 0` or
@@ -58,7 +64,7 @@ def _forward(hub: Hub, proxy: Proxy):
     """Passes /api/<service>/... on to that service."""
 
     async def forward(request: Request):
-        path = _raw_path(request.scope)
+        path = raw_path(request.scope)
         for service in hub.services.values():
             if (own := service.to_internal(path)) is not None:
                 return await proxy.http(request, service, own)
@@ -68,16 +74,22 @@ def _forward(hub: Hub, proxy: Proxy):
 
 
 def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[Preferences] = None,
-               embed: Optional[dict[str, Any]] = None, outputs_dir: Optional[Path] = None, keep_audio: bool = True) -> FastAPI:
+               embed: Optional[dict[str, Any]] = None, outputs_dir: Optional[Path] = None, keep_audio: bool = True, jobs_dir: Optional[Path] = None) -> FastAPI:
     """``embed``: where browsers find the services' own web UIs
     ({"port": ..., "https_port": ..., "url": ...}). ``outputs_dir``: the folder with the services' results.
-    ``keep_audio``: store the audio there too, which its services only send."""
+    ``keep_audio``: store the audio there too, which its services only send. ``jobs_dir``: where jobs are kept; None: only until
+    this process ends. ``app.state.jobs.start()`` goes on with those that were there."""
     app = FastAPI(title="AI Studio", version=__version__, description=DESCRIPTION, docs_url=None, redoc_url=None, openapi_url=None,
                   openapi_tags=[{"name": "AI Studio", "description": "The services, their status and the GPU's memory"},
+                                {"name": "Jobs", "description": "Work that goes on by itself: start it, see how it is going, cancel it, get its results"},
                                 {"name": "Files", "description": "The files the services made"}])
     preferences = preferences or Preferences()
     app.add_middleware(GuardMiddleware, preferences=preferences)
     proxy = Proxy(hub, preferences, Keeper(outputs_dir) if outputs_dir and keep_audio else None)
+    if jobs_dir is None:
+        app.state.jobs_folder = tempfile.TemporaryDirectory(prefix="jobs-", ignore_cleanup_errors=True)
+        jobs_dir = Path(app.state.jobs_folder.name)
+    app.state.jobs = jobs = Jobs(proxy, jobs_dir)
 
     def find(service_id: str) -> Service:
         if service_id not in hub.services:
@@ -95,9 +107,9 @@ def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[P
         return {"services": [{"id": s.id, "name": s.name, "group": s.group, "description": s.description,
                               "routes": list(s.routes), "embed": embed if s.embed else None} for s in hub.services.values()]}
 
-    @app.get("/api/status", tags=["AI Studio"], summary="The GPU's memory, and what each service has loaded")
+    @app.get("/api/status", tags=["AI Studio"], summary="The GPU's memory, what each service has loaded, and how many jobs wait or run")
     async def status():
-        return await hub.status()
+        return await hub.status() | {"jobs": {"active": len(jobs.find(status="active"))}}
 
     @app.post("/api/unload", tags=["AI Studio"], summary="Unload the models of every service from the GPU")
     async def unload_all(keep: Optional[str] = Query(None, description="A service to leave alone"),
@@ -116,6 +128,7 @@ def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[P
             raise HTTPException(e.status, str(e)) from e
 
     add_settings_routes(app, preferences)
+    add_job_routes(app, jobs)
     if outputs_dir is not None:
         add_file_routes(app, outputs_dir, hub.services)
 
@@ -153,7 +166,7 @@ def create_embed_app(hub: Hub, service: Service, preferences: Optional[Preferenc
     proxy = Proxy(hub, preferences)
 
     async def http(request: Request):
-        return await proxy.http(request, service, _raw_path(request.scope), ui=True)
+        return await proxy.http(request, service, raw_path(request.scope), ui=True)
 
     async def websocket(ws):
         await proxy.websocket(ws, service)

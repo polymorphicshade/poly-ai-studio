@@ -619,7 +619,7 @@ def test_what_needs_no_model_has_its_own_address(client):
         client.post(path, files={"image": image}, data={"selection": box, "wait": "true", **more}).json()
         for path, more in (("/api/isolate", {"method": "mask"}), ("/api/isolate/mask", {}))
     ]
-    pictures = [client.get(job["images"][0].replace("/api/qwen-image", "/api")).content for job in both]
+    pictures = [client.get(job["images"][0]).content for job in both]
     assert [job["status"] for job in both] == ["done", "done"] and pictures[0] == pictures[1]
     points = json.dumps({"points": [[300, 250]]})
     assert client.post("/api/isolate/mask", files={"image": image}, data={"selection": points}).status_code == 400
@@ -631,3 +631,13 @@ def test_what_needs_no_model_has_its_own_address(client):
     two = client.post("/api/segment/color", data={**data, "image_id": one.headers["X-Image-Id"]})
     assert two.status_code == 200 and one.content == two.content
     assert client.app.state.engine.loaded == []
+
+
+def test_pictures_survive_a_restart(client, tmp_path):
+    job = _done(client, client.post("/api/generate", data={"prompt": "a fox", "width": "256", "height": "256", "seed": "3", "variant": "mock", "wait": "true"}))
+    (tmp_path / "outputs" / "broken").mkdir()
+    (tmp_path / "outputs" / "broken" / "job.json").write_text("[]")
+    again = TestClient(create_app(Engine("mock"), tmp_path / "outputs"))
+    found = again.get(f"/api/jobs/{job['id']}").json()
+    assert found["status"] == "done" and found["seed"] == 3 and found["images"] == job["images"] and found["params"] == job["params"]
+    assert again.get(job["images"][0]).status_code == 200

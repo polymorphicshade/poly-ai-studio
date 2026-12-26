@@ -3,6 +3,7 @@ import { useCallback, useState } from "react"
 import { Elapsed } from "@/components/audio-input"
 import { Facts } from "@/components/common"
 import { Notice } from "@/components/fields"
+import { WaitingJobs } from "@/components/jobs"
 import { Empty, useGpuWait } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -10,6 +11,7 @@ import { Progress } from "@/components/ui/progress"
 import { attempt, getJson, request } from "@/lib/api"
 import { plural, seconds } from "@/lib/format"
 import { usePolling, useVisible } from "@/lib/hooks"
+import { isActive, type ServerJob, waitingJobs } from "@/lib/jobs"
 import { API, isOver, type Job } from "./api"
 
 const KINDS: Record<string, string> = { animate: "Video", motion: "Motion preview", face: "Face", face_check: "Face check", faces: "Looking for faces", download: "Download", load: "Loading a model" }
@@ -17,23 +19,29 @@ const KINDS: Record<string, string> = { animate: "Video", motion: "Motion previe
 /** All jobs of the server, newest first: they go on, and stay in the list, when the page is closed. */
 export function useJobs() {
   const [jobs, setJobs] = useState<Job[] | null>(null)
-  const refresh = useCallback(async () => setJobs(await getJson<Job[]>(`${API}/jobs?limit=200`)), [])
-  const busy = !!jobs?.some((j) => !isOver(j))
+  const [waiting, setWaiting] = useState<ServerJob[]>([]) // for the GPU; the service doesn't know them yet
+  const refresh = useCallback(async () => {
+    const waiting = await waitingJobs("wan") // first, so that none is missing in between
+    setJobs(await getJson<Job[]>(`${API}/jobs?limit=200`))
+    setWaiting(waiting)
+  }, [])
+  const busy = waiting.some(isActive) || !!jobs?.some((j) => !isOver(j))
   usePolling(refresh, busy ? 1000 : 5000, useVisible())
-  return { jobs, refresh }
+  return { jobs, waiting, refresh }
 }
 
 export type Use = Record<"settings" | "source" | "motion", (job: Job) => void> & { seed: (seed: number) => void }
 
-export function JobList({ jobs, refresh, use }: { jobs: Job[] | null; refresh: () => Promise<void>; use: Use }) {
-  const shown = (jobs ?? []).filter((j) => j.kind === "animate" || j.kind === "motion" || !isOver(j))
+export function JobList({ jobs, waiting, refresh, use }: { jobs: Job[] | null; waiting: ServerJob[]; refresh: () => Promise<void>; use: Use }) {
+  // Another tool that waits for the GPU has "unload" put into this queue. It isn't work of anybody here.
+  const shown = (jobs ?? []).filter((j) => j.kind === "animate" || j.kind === "motion" || (!isOver(j) && j.kind !== "unload"))
   const finished = shown.filter(isOver)
   const queued = shown.filter((j) => j.status === "queued")
   const all = (list: Job[], query = "") => attempt(async () => {
     await Promise.all(list.map((j) => request(`${API}/jobs/${j.id}${query}`, { method: "DELETE" })))
     await refresh()
   })
-  if (!shown.length) return <Empty icon={Clapperboard}>Your videos appear here. New work can be added at any time: it waits in line, also when you close this page.</Empty>
+  if (!shown.length && !waiting.length) return <Empty icon={Clapperboard}>Your videos appear here. New work can be added at any time: it waits in line, also when you close this page.</Empty>
   return (
     <div className="space-y-3">
       <div className="flex min-h-8 flex-wrap items-center justify-end gap-2">
@@ -48,6 +56,7 @@ export function JobList({ jobs, refresh, use }: { jobs: Job[] | null; refresh: (
           </Button>
         )}
       </div>
+      <WaitingJobs jobs={waiting} refresh={refresh} />
       <ul className="space-y-3">
         {shown.map((job) => (
           <JobCard key={job.id} job={job} refresh={refresh} use={use} />

@@ -1,6 +1,7 @@
-import { createContext, useCallback, useContext, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useState } from "react"
 import { getJson } from "./api"
 import { usePolling } from "./hooks"
+import { JOBS_CHANGED } from "./jobs"
 
 export type ServiceStatus = {
   id: string
@@ -12,7 +13,7 @@ export type ServiceStatus = {
   waiting: number
 }
 export type Gpu = { index: number; name: string; used_gb: number; total_gb: number; load_percent: number | null; temperature_c?: number | null }
-type Status = { gpus: Gpu[]; ram?: { used_gb: number; total_gb: number } | null; services: ServiceStatus[] }
+type Status = { gpus: Gpu[]; ram?: { used_gb: number; total_gb: number } | null; services: ServiceStatus[]; jobs?: { active: number } }
 
 const Context = createContext<{ status: Status | null; reachable: boolean; refresh: () => Promise<void> }>({ status: null, reachable: true, refresh: async () => {} })
 
@@ -28,6 +29,10 @@ export function StatusProvider({ children }: { children: React.ReactNode }) {
     }
   }, [])
   usePolling(refresh, 4000)
+  useEffect(() => {
+    addEventListener(JOBS_CHANGED, refresh)
+    return () => removeEventListener(JOBS_CHANGED, refresh)
+  }, [refresh])
   return <Context value={{ status, reachable, refresh }}>{children}</Context>
 }
 

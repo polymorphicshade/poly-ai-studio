@@ -5,11 +5,12 @@ import { AudioInput } from "@/components/audio-input"
 import { Facts, SubmitBar } from "@/components/common"
 import { Field, Hint, Notice, Picker, Row, Section, Segmented, SelectField, SliderField, SwitchField, TextArea, TextField } from "@/components/fields"
 import { ToolLayout } from "@/components/service"
-import { type GenValues, GenerationOptions, setOptions, speak, type Speech, SpeechResults, timing } from "@/components/speech"
+import { type GenValues, GenerationOptions, setOptions, type Speech, speechOf, SpeechResults, timing } from "@/components/speech"
+import { fetchFile } from "@/components/video"
 import { Button } from "@/components/ui/button"
 import { SaveVoice, type Voice, VoicePicker } from "@/components/voice-picker"
 import type { WorkspaceProps } from "@/components/workspaces"
-import { form, message, send } from "@/lib/api"
+import { attempt, form, message, send } from "@/lib/api"
 import type { Clip } from "@/lib/audio"
 import { title } from "@/lib/format"
 import { useLatest, useSettings } from "@/lib/hooks"
@@ -55,7 +56,7 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
   const [recording, setRecording] = useState<Clip | null>(null)
   const [error, setError] = useState("")
   const [transcribing, setTranscribing] = useState(false)
-  const queue = useQueue<Speech>()
+  const queue = useQueue(storageKey, speechOf)
   const { busy, entries } = queue
   useEffect(() => report({ busy, unsaved: entries.length > 0 }), [report, busy, entries.length])
 
@@ -97,13 +98,13 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
   }
   const transcriptShown = usesTranscript && !s.embeddingOnly
 
-  const makeJob = (take: number): Job<Speech> => {
+  const makeJob = (take: number): Job => {
     if (mode !== "convert" && !s.text.trim()) throw new Error("Write what should be said")
     const options = setOptions(s.gen)
     if (typeof options?.seed === "number") options.seed += take
     const base = { text: s.text, language: s.language, generation: options }
     const controls = filled(s.controls)
-    const job = (path: string, label: string, body: FormData | object): Job<Speech> => ({ label, text: s.text, run: (signal) => speak(`${API}/tts/${path}`, body, signal) })
+    const job = (path: string, label: string, body: FormData | object): Job => ({ label, text: s.text, path: `${API}/tts/${path}`, body })
     const needClip = () => {
       if (!clip) throw new Error("Add a clip of the voice to clone: choose a file, drop one or record it")
       return clip.file
@@ -153,7 +154,7 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
         if (!recording) throw new Error("Add the speech to convert: record it, choose a file or drop one")
         const { file } = recording
         const body = form({ source_audio: file, ...(library ? { voice_id: s.cloneVoiceId } : { ref_audio: needClip() }), ...converting })
-        return { label: `${file.name} → ${library ? voiceName(s.cloneVoiceId) : needClip().name}`, run: (signal) => speak(`${API}/tts/convert`, body, signal) }
+        return { label: `${file.name} → ${library ? voiceName(s.cloneVoiceId) : needClip().name}`, path: `${API}/tts/convert`, body }
       }
     }
   }
@@ -291,12 +292,14 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
     </>
   )
 
-  const useAsReference = ({ result }: Entry<Speech>) => {
-    if (!result?.audio) return
-    set({ mode: picksSource ? mode : "clone", cloneSource: "upload", transcript: "", heard: false })
-    setTranscribing(false)
-    setClip({ file: new File([result.audio], `${result.meta.mode ?? "result"}.wav`, { type: "audio/wav" }), seconds: result.meta.duration ?? null })
-  }
+  const useAsReference = ({ result }: Entry<Speech>) =>
+    attempt(async () => {
+      if (!result?.audio) return
+      const file = await fetchFile(result.audio, `${result.meta.mode ?? "result"}.wav`)
+      set({ mode: picksSource ? mode : "clone", cloneSource: "upload", transcript: "", heard: false })
+      setTranscribing(false)
+      setClip({ file, seconds: result.meta.duration ?? null })
+    })
 
   return (
     <ToolLayout

@@ -1,8 +1,11 @@
 import { cn } from "cn"
 import { Loader2, Plus, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { attempt } from "../lib/api"
 import { uid } from "../lib/format"
 import { useStored, useVisible, Visible, writeStored } from "../lib/hooks"
+import { jobsChanged, removeJobs } from "../lib/jobs"
+import { tagOf } from "../lib/queue"
 import { confirm } from "./dialogs"
 import { Button } from "./ui/button"
 
@@ -46,8 +49,12 @@ export function Workspaces({ storageKey, render: Render }: { storageKey: string;
       const tab = tabs.find((t) => t.id === id)
       if (!tab) return
       const { busy, unsaved } = reports[id] ?? {}
-      if ((busy || unsaved) && !(await confirm({ title: `Close ${tab.name}?`, description: busy ? "Its work isn't finished yet. The results shown in it are discarded." : "The results shown in it are discarded.", action: "Close", destructive: true }))) return
+      if ((busy || unsaved) && !(await confirm({ title: `Close ${tab.name}?`, description: busy ? "Its work isn't finished yet and is cancelled. The results shown in it are discarded." : "The results shown in it are discarded.", action: "Close", destructive: true }))) return
       writeStored(settingsKey(id), undefined)
+      attempt(async () => {
+        await removeJobs(tagOf(settingsKey(id)), "all")
+        jobsChanged()
+      })
       setState(({ tabs, active }) => {
         const index = tabs.findIndex((t) => t.id === id)
         const left = tabs.filter((t) => t.id !== id)

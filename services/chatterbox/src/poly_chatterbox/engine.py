@@ -21,6 +21,7 @@ from .config import Settings, get_settings
 from .languages import LANGUAGES, SAMPLES, normalize_language
 from .library import DEFAULT_VOICE, Voice, VoiceLibrary
 from .presets import apply_preset
+from .progress import part
 from .prompts import Prompt, PromptStore
 from .text import parse_markup, translate_markup
 
@@ -134,7 +135,8 @@ class Engine:
         results = []
         for i in range(count):
             p = params if params.seed is None else replace(params, seed=params.seed + i)
-            result = synthesize(p)
+            with part(i, count, f"Take {i + 1} of {count}" if count > 1 else ""):
+                result = synthesize(p)
             if count > 1:
                 result.details["take"] = i + 1
                 if p.seed is not None:
@@ -313,7 +315,8 @@ class Engine:
                              "leak into the reference that is fed back.")
 
         t0 = time.perf_counter()
-        result = self._synthesize(model, text, ref_audio, voice_id, params, language, version)
+        with part(0, iterations, f"Pass 1 of {iterations}" if iterations > 1 else ""):
+            result = self._synthesize(model, text, ref_audio, voice_id, params, language, version)
         passes = [round(result.duration, 3)]
         for n in range(2, iterations + 1):
             # Re-clone: the previous take becomes the reference clip of the next one.
@@ -322,7 +325,8 @@ class Engine:
                 raise ValueError(
                     f"Pass {n - 1} produced only {spoken:.1f}s of speech, but feeding it back as the reference needs at "
                     f"least {self.settings.min_ref_seconds:g}s: use a longer text.")
-            again = self._synthesize(model, text, (result.audio, result.sample_rate), None, params, language, version)
+            with part(n - 1, iterations, f"Pass {n} of {iterations}"):
+                again = self._synthesize(model, text, (result.audio, result.sample_rate), None, params, language, version)
             again.voice = result.voice  # still the voice the request started from
             again.warnings = list(dict.fromkeys(result.warnings + again.warnings))
             result = again
@@ -368,9 +372,10 @@ class Engine:
         t0 = time.perf_counter()
         wavs: dict[int, np.ndarray] = {}
         sr = 0
-        for key, indices in runs.items():
-            out, sr = self.backend.synthesize(model, [segments[i].text for i in indices], voices[key[0]][0],
-                                              run_params[key], language, version)
+        for n, (key, indices) in enumerate(runs.items()):
+            with part(n, len(runs)):
+                out, sr = self.backend.synthesize(model, [segments[i].text for i in indices], voices[key[0]][0],
+                                                  run_params[key], language, version)
             wavs.update(zip(indices, out))
         pieces = [A.silence(s.pause, sr) if s.is_pause else wavs[i] for i, s in enumerate(segments)]
         details: dict[str, Any] = {"model": MODEL_LABELS[model] + (f" {version}" if version else "")}

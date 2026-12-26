@@ -19,7 +19,9 @@ One web UI and one REST API for text, audio, image and video models on your own 
 
 The tools share the GPU by themselves. When a request needs another tool's model, it waits until the running work is done, the other tools' models are unloaded, and then it starts. **Unload models** at the top right frees the GPU for other programs.
 
-The file button next to it lists everything the tools have made, to look at, download and delete. The settings button has a password for the web UI and the API, and **Auto Unload Models**: turn it off to leave models loaded when you go back and forth between tools whose models fit on the GPU together.
+Work goes on when you close the page, and is there when you come back. The jobs button at the top right shows what waits, runs and was made, whichever tool, browser or program started it, and cancels it.
+
+The file button lists everything the tools have made, to look at, download and delete. The settings button has a password for the web UI and the API, and **Auto Unload Models**: turn it off to leave models loaded when you go back and forth between tools whose models fit on the GPU together.
 
 ## Quick start
 
@@ -56,7 +58,7 @@ The password and **Auto Unload Models** are in the web UI, behind the settings b
 |---|---|---|
 | `MODELS_DIR` | `./data/models` | Downloaded models, one folder per tool |
 | `OUTPUTS_DIR` | `./data/outputs` | Generated images, videos and audio, one folder per tool. `KEEP_AUDIO=0` leaves the audio out, except for your characters' voice messages |
-| `CONFIG_DIR` | `./data/config` | Chats, characters, voices, motions, animations, faces, prompts, presets, settings, WebUI extensions, the certificate |
+| `CONFIG_DIR` | `./data/config` | Chats, characters, voices, motions, animations, faces, prompts, presets, settings, WebUI extensions, the certificate, and the last jobs with their results |
 | `LORAS_DIR` | `./data/models/framepack-loras` | Your LoRAs for Framepack |
 | `WAN_LORAS_DIR` | `./data/models/wan-loras` | Your LoRAs for Wan |
 | `CHAT_MODELS_DIR` | `./data/models/my-chat-models` | Your own chat models |
@@ -106,11 +108,49 @@ curl $S/api/wan/animate -F image=@knight.png -F video=@sword-swing.mp4
 curl $S/api/stable-diffusion/txt2img -H 'Content-Type: application/json' -d '{"prompt": "a red fox"}'
 ```
 
-The gateway adds:
+### Jobs
+
+A request like the ones above is lost when its client disconnects before the answer has begun. As a job, it isn't: put `jobs/` into the address of any `POST` and leave the rest as it is. The answer comes at once, and the job goes on by itself, in turn with all others. Jobs that wait also survive a restart of AI Studio.
+
+```bash
+curl $S/api/jobs/chatterbox/tts/turbo -F text="Hello there"     # {"id": "5f0c…", "status": "queued", …}
+curl $S/api/jobs/5f0c…                                          # how it is going
+curl "$S/api/jobs/5f0c…/result?wait=true" -o speech.wav         # what /api/chatterbox/tts/turbo would have answered
+curl -X POST $S/api/jobs/5f0c…/cancel
+```
 
 | Endpoint | |
 |---|---|
-| `GET /api/status` | The GPU's memory, and for each tool whether it runs, works, waits or has models loaded |
+| `POST /api/jobs/{tool}/…` | Start a job: any `POST` of a tool, also `/api/jobs/v1/…`. The headers `X-Job-Label`, `X-Job-Text` and `X-Job-Tag` give it a name, a description, and a mark to find it by (percent-encoded if it isn't plain ASCII) |
+| `GET /api/jobs` | The jobs, newest first. Filters: `service`, `tag`, `status` (`active`, `finished`, or one of a job); also `limit` and `offset` |
+| `GET /api/jobs/{id}` | One job. `?wait=true` answers when it is finished |
+| `GET /api/jobs/{id}/result` | The tool's own answer. `?wait=true` waits for it, and passes on one that comes bit by bit, such as a chat reply, as it comes |
+| `POST /api/jobs/{id}/cancel` | Cancel it: take it out of the line, or stop it at its next step |
+| `DELETE /api/jobs/{id}` · `DELETE /api/jobs` | Take one out of the list, and cancel it if it isn't finished · all finished ones, or those that match `service`, `tag` and `status` |
+
+A job looks like this:
+
+```json
+{"id": "5f0c…", "service": "chatterbox", "path": "/api/chatterbox/tts/turbo", "label": "", "text": "", "tag": "",
+ "status": "running", "progress": {"step": 2, "total": 5}, "message": "Speaking", "position": 0, "error": null,
+ "created": 1798265078.6, "started": 1798265081.9, "finished": null, "freed": "Qwen Image", "warning": null,
+ "jobs": [], "result": null, "outputs": []}
+```
+
+- `status` is `queued`, `running`, `done`, `error` (with the reason in `error`) or `cancelled`. While it is queued, `message` says what it waits for, and `position` is its place in the line.
+- `progress` counts what the tool counts: steps of a picture, parts of a text, videos. `total` is 0 while nobody knows how much there will be, as for a single sentence.
+- `result` has the `url`, `type` and `size` of the answer, and in `meta` what is otherwise in `X-TTS-Metadata`. `outputs` has the addresses of the sounds, pictures and videos.
+- `jobs` is what tools with a queue of their own say about the work: Qwen Image, Framepack and Wan their jobs, with previews and seeds, and Animation, Face and Character the state of the project or chat. Work that was started there without `/api/jobs` is listed too, except Character's.
+
+The last 200 finished jobs are kept, with at most 2 GB of answers. Removing one, or a job that is pushed out by newer ones, doesn't delete files in the outputs.
+
+**Your own client** can do all that the web UI does: it has no other way in than this API (only the Stable Diffusion tab shows a web UI of its own). A tool's page is made of its own endpoints under its prefix, for what there is to choose from and to manage, `/api/jobs` for the work, `/api/status`, `/api/files` and `/api/settings`. `/openapi.json` describes all of them for code generators. Programs, scripts and apps can connect from anywhere the port can be reached. A web page can only if it is served from AI Studio's own address, for example through the same reverse proxy: requests that change something and come from another website are refused, so that no page you visit can use your AI Studio.
+
+### The gateway's own endpoints
+
+| Endpoint | |
+|---|---|
+| `GET /api/status` | The GPU's memory, and for each tool whether it runs, works, waits or has models loaded; and how many jobs wait or run |
 | `POST /api/unload` | Unload every tool. `?wait=true` lets running work finish first; otherwise busy tools are skipped. `?keep=qwen-chat` leaves one alone |
 | `POST /api/services/{id}/unload` | Unload one tool |
 | `GET /api/settings` · `PATCH /api/settings` | The settings · change them: `{"auto_unload": false}`, `{"password": "..."}` (empty for none) |
@@ -141,6 +181,7 @@ browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, st
 ```
 
 - Requests for the same tool run together. One for another tool waits for running work, also for image and video jobs that go on after their request has returned, then has the other tools unload. With **Auto Unload Models** off, it starts at once and unloads nothing. If the GPU's memory isn't enough for both, one of them fails: press **Unload models** and try again.
+- The gateway keeps the jobs. It sends each request when it is its turn and stores the answer, so no client has to stay connected. The web UI's queues are only a view of that list. Audio tools make one job after the other; the others have queues of their own, which the gateway follows.
 - Requests that don't need a model, such as reading a list or a finished picture, never wait and unload nothing.
 - Character has no models and never needs the GPU itself. It asks Qwen Chat for the words and a speech tool for the voice, and each of these requests gets its turn like any other. Only for Character, these two stay loaded side by side: the chat model [leaves room](services/character/README.md#speed) for the speech model. Animation asks Qwen Image and Framepack, and Face asks Wan and Qwen Image, one after the other.
 - The Stable Diffusion WebUI works over a connection the gateway can't look into, so it asks for its turn itself. The buttons that its extensions add, such as ControlNet's preprocessor preview, don't ask. If one runs out of memory, press **Unload models** first.
@@ -189,8 +230,8 @@ The WebUI's Python packages are in a volume, so that those of extensions you ins
 services/<name>/         everything of one tool: its server, tests, Dockerfile,
     ui/                    its part of the web UI,
     service.json           and how the gateway reaches it
-gateway/                 the front door: proxy, turns on the GPU, status, API documentation, password, https
-web/                     what the tools' web UIs share: the frame, components, queue, API client
+gateway/                 the front door: proxy, turns on the GPU, jobs, status, API documentation, password, https
+web/                     what the tools' web UIs share: the frame, components, jobs, API client
 ```
 
 The web UI is React with Vite, Tailwind and shadcn/ui. The gateway and the services are Python with FastAPI. To work on them without Docker or a GPU:
@@ -218,4 +259,4 @@ cd services/chatterbox && uv run pytest          # the same for qwen-tts, stable
 
 **When a service's API changes**, save its new description over `openapi.json`: that copy documents the service in `/docs` while it isn't running. New endpoints that don't use the GPU belong in `light` in `service.json`; every other `POST` waits for its turn and unloads the other tools.
 
-**To add a service**, give it a folder in `services/` with a Dockerfile, a `service.json` and a `ui/`, add it to `web/src/tools.ts` and `docker-compose.yml`, and let it answer `POST /api/unload`. If it has no models of its own, set `"gpu": "(?!)"` in `service.json`; it reaches the other services at `http://gateway:8090`, under the same paths as outside. The file manager shows what it writes to `OUTPUTS_DIR/<id>`. If it only sends its results, name their paths in `saves` in `service.json`, and the gateway stores them.
+**To add a service**, give it a folder in `services/` with a Dockerfile, a `service.json` and a `ui/`, add it to `web/src/tools.ts` and `docker-compose.yml`, and let it answer `POST /api/unload`. If it has no models of its own, set `"gpu": "(?!)"` in `service.json`; it reaches the other services at `http://gateway:8090`, under the same paths as outside. The file manager shows what it writes to `OUTPUTS_DIR/<id>`. If it only sends its results, name their paths in `saves` in `service.json`, and the gateway stores them. `jobs` in `service.json` says how the gateway asks for the progress of a request and cancels it: see `Rule` in [services.py](gateway/src/gateway/services.py). Without it, the service's requests can be jobs as well, but nobody sees how far they are, and cancelling only hangs up.

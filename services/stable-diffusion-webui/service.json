@@ -18,5 +18,8 @@
   },
   "gpu": "/(sdapi/v1|controlnet)/.+",
   "light": "/sdapi/v1/(unload-.+|interrupt|skip|png-info|refresh-.+|server-.+)",
-  "embed": true
+  "embed": true,
+  "jobs": [
+    {"path": "/sdapi/v1/(txt2img|img2img)", "progress": "/sdapi/v1/progress?skip_current_image=true", "step": "state.sampling_step", "total": "state.sampling_steps", "cancel": "POST /sdapi/v1/interrupt"}
+  ]
 }

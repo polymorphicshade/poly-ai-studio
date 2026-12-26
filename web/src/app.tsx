@@ -5,6 +5,7 @@ import { Component, Suspense, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { confirm } from "./components/dialogs"
 import { FilesDialog } from "./components/files"
+import { JobsButton } from "./components/jobs"
 import { SettingsDialog } from "./components/settings"
 import { Button } from "./components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover"
@@ -83,6 +84,7 @@ function Shell() {
         </nav>
         <div className="ml-auto flex items-center gap-1">
           <GpuMeter />
+          <JobsButton />
           <UnloadButton />
           <Tooltip>
             <TooltipTrigger asChild>

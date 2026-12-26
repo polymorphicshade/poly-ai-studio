@@ -18,5 +18,8 @@
     "/api/framepack": "/api"
   },
   "light": "/api/(unload|analyze|filters|loop|export|join|cleanup|metadata|frames(/.*)?|jobs/[^/]+/save)",
-  "bundles": "postprocessed_output/frames/extracted_frames/*"
+  "bundles": "postprocessed_output/frames/extracted_frames/*",
+  "jobs": [
+    {"path": ".*", "follow": "/api/jobs/{id}", "cancel": "DELETE /api/jobs/{id}", "adopt": true}
+  ]
 }

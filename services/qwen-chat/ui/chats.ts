@@ -2,11 +2,15 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { getJson, message as reason, request, send } from "@/lib/api"
 import { useLatest, useVisible } from "@/lib/hooks"
+import { answerOf, type JobList } from "@/lib/jobs"
 import { API, advance, type Chat, type ChatRow, events, type Message } from "./api"
 
 const HASH = "#qwen-chat"
 const NEW = "new"
 const idInHash = () => (location.hash.startsWith(`${HASH}/`) ? decodeURIComponent(location.hash.slice(HASH.length + 1)) : null)
+
+/** Marks the jobs that are about a chat. */
+export const tagOf = (chat: string) => `chat/${chat}`
 
 /** A reply that is being received. ``message`` is null until the server starts on it, e.g. while the GPU is busy. */
 export type Live = { message: Message | null; status: string }
@@ -131,10 +135,16 @@ export function useChats() {
     if (!openId) return setChat(null)
     let left = false
     getJson<Chat>(`${API}/chats/${encodeURIComponent(openId)}`).then(
-      (opened) => {
+      async (opened) => {
         if (left) return
         setChat(opened)
-        if (opened.running && !latest.current.live[openId]) receive(openId, (signal) => request(`${API}/chats/${openId}/stream`, { signal })).catch((e) => toast.error(reason(e)))
+        const pickUp = (ask: (signal: AbortSignal) => Promise<Response>) => {
+          if (!left && !latest.current.live[openId]) receive(openId, ask).catch((e) => toast.error(reason(e)))
+        }
+        if (opened.running) return pickUp((signal) => request(`${API}/chats/${openId}/stream`, { signal }))
+        // A message from before the page was closed may still wait for its turn on the GPU.
+        const { jobs } = await getJson<JobList>(`/api/jobs?${new URLSearchParams({ tag: tagOf(openId), status: "active" })}`).catch(() => ({ jobs: [] }))
+        if (jobs.length) pickUp((signal) => answerOf(jobs.at(-1)!.id, signal))
       },
       (e) => {
         if (left) return

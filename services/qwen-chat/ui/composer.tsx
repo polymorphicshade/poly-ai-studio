@@ -144,11 +144,11 @@ export function Composer({ chats, files, presets, settings, preset, onPreset, op
             <Switch checked={options.tools} onCheckedChange={(tools) => setOptions({ tools })} /> Tools
           </Label>
           {running ? (
-            <Button type="button" size="icon" className="ml-auto size-8 rounded-full" aria-label="Stop" title="Stop" disabled={stopping} onClick={stop}>
+            <Button key="stop" type="button" size="icon" className="ml-auto size-8 rounded-full" aria-label="Stop" title="Stop" disabled={stopping} onClick={stop}>
               <Square className="size-3.5 fill-current" />
             </Button>
           ) : (
-            <Button type="submit" size="icon" className="ml-auto size-8 rounded-full" aria-label="Send" title="Send (Enter)" disabled={!text.trim() && !files.items.length}>
+            <Button key="send" type="submit" size="icon" className="ml-auto size-8 rounded-full" aria-label="Send" title="Send (Enter)" disabled={!text.trim() && !files.items.length}>
               <ArrowUp />
             </Button>
           )}

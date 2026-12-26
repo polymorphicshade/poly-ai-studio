@@ -22,6 +22,7 @@ from ..audio import Audio, load_audio
 from ..backends import GENERATION_OPTIONS, BackendError
 from ..controls import Controls, control_options
 from ..engine import Engine, SynthesisResult, get_engine
+from ..progress import add_progress
 from ..voices import LANGUAGES
 from .schemas import (MAX_TEXT, TEXT_ABOUT, ControlRequest, ConversionOptions, DesignRequest, GenerationOptions, StyleRequest,
                       VoiceRequest, params)
@@ -73,6 +74,8 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
         if app.state.engine is None:
             app.state.engine = get_engine()
         return app.state.engine
+
+    add_progress(app)
 
     @app.exception_handler(ValueError)
     async def _value_error(_: Request, exc: ValueError):

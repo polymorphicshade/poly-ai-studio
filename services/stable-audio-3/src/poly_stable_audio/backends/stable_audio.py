@@ -14,6 +14,7 @@ import numpy as np
 
 from ..config import Settings
 from ..models import MODELS, Model, get_model
+from ..progress import Progress, report, watching
 from .base import SAMPLE_RATE, Backend, BackendError, Request
 
 log = logging.getLogger(__name__.removeprefix("poly_"))
@@ -56,6 +57,7 @@ class StableAudioBackend(Backend):
             log.info("Unloading %s", evicted)
             self.free_memory()
         log.info("Loading %s", model_id)
+        report(message="Loading the model")
         started = time.perf_counter()
         device = None if self.settings.device == "auto" else self.settings.device
         try:
@@ -110,7 +112,15 @@ class StableAudioBackend(Backend):
     def generate(self, request: Request) -> np.ndarray:
         with self._lock:
             model = self._model(request.model)
-            out = model.generate(**arguments(request), sample_size=model.model_config["sample_size"], disable_tqdm=True)
+            done = 0
+
+            def step(progress: Progress) -> None:
+                nonlocal done
+                progress.report(done, request.steps, "Making the sound")
+                done += 1
+
+            with watching(model, "dit", step):  # it runs once per step
+                out = model.generate(**arguments(request), sample_size=model.model_config["sample_size"], disable_tqdm=True)
             sound = out[0].float().cpu().numpy().T
         return sound[:round(request.seconds * SAMPLE_RATE)]
 

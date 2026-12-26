@@ -24,6 +24,7 @@ from ..backends import GENERATION_OPTIONS, MULTILINGUAL_VERSIONS, BackendError
 from ..engine import MAX_ITERATIONS, MAX_TAKES, MODEL_LABELS, Engine, SynthesisResult, get_engine
 from ..languages import LANGUAGES, SAMPLES
 from ..presets import describe_presets
+from ..progress import add_progress
 from ..text import EVENT_TAGS
 from .schemas import GenerationOptions, PromptRequest, params
 
@@ -127,6 +128,8 @@ def create_app(engine: Optional[Engine] = None) -> FastAPI:
         if count == 1:
             return _audio_response(await run_in_threadpool(synthesize, params(gen)))
         return _zip_response(await run_in_threadpool(eng().takes, count, synthesize, params(gen)))
+
+    add_progress(app)
 
     @app.exception_handler(ValueError)
     async def _value_error(_: Request, exc: ValueError):

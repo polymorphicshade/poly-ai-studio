@@ -15,5 +15,8 @@
   "routes": {
     "/api/qwen-image": "/api"
   },
-  "light": "/api/(unload|(.+/)?download|controlnet/pose/render|isolate/mask|segment/color)"
+  "light": "/api/(unload|(.+/)?download|controlnet/pose/render|isolate/mask|segment/color)",
+  "jobs": [
+    {"path": ".*", "follow": "/api/jobs/{id}", "cancel": "DELETE /api/jobs/{id}", "adopt": true}
+  ]
 }

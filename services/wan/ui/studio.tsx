@@ -10,6 +10,7 @@ import { ClipInput, type Part, partFields, WHOLE } from "@/components/video"
 import type { WorkspaceProps } from "@/components/workspaces"
 import { attempt, form, message, send } from "@/lib/api"
 import { useObjectUrl, useSettings } from "@/lib/hooks"
+import { submitJob } from "@/lib/jobs"
 import { API, type Job, type Motion, motionUrl, useData, type Value } from "./api"
 import { JobList, type Use, useJobs } from "./jobs"
 import { ModelsDialog } from "./models-dialog"
@@ -62,7 +63,8 @@ export function Studio({ storageKey }: WorkspaceProps) {
       if (!source) throw new Error("Add the video with the motion, or choose one from the motions")
       if (!character && path === "animate") throw new Error("Add a picture of the character")
       const { prompt, negative_prompt, ...rest } = fields(s, options, !!face && path === "animate")
-      await send("POST", `${API}/${path}`, form({ image: character, ...sourceFields(source), ...partFields(part), ...rest, ...(path === "animate" && { prompt, negative_prompt, face }) }))
+      const body = form({ image: character, ...sourceFields(source), ...partFields(part), ...rest, ...(path === "animate" && { prompt, negative_prompt, face }) })
+      await submitJob(`${API}/${path}`, body, { label: path === "animate" ? "Video" : "Motion preview", text: path === "animate" ? String(prompt ?? "") : undefined })
       setView("jobs")
       await jobs.refresh()
     } catch (e) {

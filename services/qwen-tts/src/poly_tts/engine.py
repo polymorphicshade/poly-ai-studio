@@ -21,6 +21,7 @@ from .backends import Backend, BackendError, GenerationParams, create_backend
 from .config import Settings, get_settings
 from .controls import Controls, Segment, has_styles, join_instructions, parse_markup
 from .library import VoiceLibrary
+from .progress import current, report
 from .vc import CONVERTERS, ConversionParams, VoiceConverter, create_converters
 from .voices import ANCHOR_TEXT, NATIVE_SPEAKER_IDS, Voice, normalize_language
 
@@ -289,6 +290,7 @@ class Engine:
         with self._prompt_lock:
             if key in self._transcripts:
                 return self._transcripts[key]
+        report(message="Listening")
         transcript = self.transcriber.transcribe((wav, sr), hint)
         if not transcript.text.strip():
             raise ValueError("No speech was recognised in the audio.")
@@ -366,9 +368,11 @@ class Engine:
         wavs: list[np.ndarray] = []
         sr = 24000
         for i in range(0, len(speech), MAX_BATCH):
+            report(i, len(speech) if len(speech) > MAX_BATCH else 0, "Speaking")
             chunk = speech[i:i + MAX_BATCH]
             out, sr = call([s.text for s in chunk], [instruct_for(s) for s in chunk])
             wavs.extend(out)
+            current().check()
         it = iter(wavs)
         pieces = [A.silence(s.pause, sr) if s.is_pause else next(it) for s in segments]
         return A.concat(pieces, sr), sr
@@ -414,6 +418,7 @@ class Engine:
 
     @staticmethod
     def _convert(vc: VoiceConverter, source: Audio, reference: Audio, conversion: Optional[ConversionParams]) -> Audio:
+        report(message="Changing the voice")
         wav, sr = vc.convert(source, reference, conversion or ConversionParams())
         # Converters can overshoot full scale on loud (e.g. shouted) speech; avoid hard clipping.
         return (A.peak_normalize(wav) if wav.size and np.max(np.abs(wav)) > 0.99 else wav), sr

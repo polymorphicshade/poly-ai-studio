@@ -9,6 +9,7 @@ import numpy as np
 
 from ..audio import seconds
 from ..models import INSTRUMENTAL
+from ..progress import report
 from .base import SAMPLE_RATE, Backend, Request, Song
 
 
@@ -22,6 +23,8 @@ class MockBackend(Backend):
     def make(self, request: Request):
         self.loaded[request.model] = None
         self.calls.append(request)
+        for step in range(request.steps):
+            report(step, request.steps, "Making the music")
         song = request.song
         if request.plan:
             self.loaded["planner"] = None

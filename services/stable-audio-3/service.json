@@ -16,5 +16,8 @@
     "/api/stable-audio": "/api"
   },
   "light": "/api/unload",
-  "saves": "/api/audio/[^/]+"
+  "saves": "/api/audio/[^/]+",
+  "jobs": [
+    {"path": ".*", "progress": "/api/progress/{job}", "cancel": "DELETE /api/progress/{job}"}
+  ]
 }

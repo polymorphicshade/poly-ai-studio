@@ -18,6 +18,7 @@ from .. import audio as A
 from ..audio import Audio
 from ..config import Settings
 from ..languages import normalize_language
+from ..progress import report, watching
 from .base import MULTILINGUAL, NANO, ORIGINAL, TURBO, Backend, BackendError, GenerationParams
 
 log = logging.getLogger(__name__.removeprefix("poly_"))
@@ -125,6 +126,7 @@ class ChatterboxBackend(Backend):
                 log.info("Unloading %s model", evicted)
                 self._free_memory()
             log.info("Loading %s on %s", key, self.device)
+            report(message="Loading the model")
             t0 = time.perf_counter()
             try:
                 model = self._load(key)
@@ -142,6 +144,7 @@ class ChatterboxBackend(Backend):
         with self._lock:
             if key not in self._aux:
                 log.info("Loading %s on %s", key, self.device)
+                report(message=f"Loading the {key} model")
                 t0 = time.perf_counter()
                 try:
                     self._aux[key] = load()
@@ -244,7 +247,11 @@ class ChatterboxBackend(Backend):
             m = self.model(key)
             self._use_voice(key, m, voice, params)
             self._seed(params)
-            wavs = [m.generate(text, **kwargs).squeeze(0).cpu().numpy().astype(np.float32) for text in texts]
+            wavs = []
+            with watching(m, "t3.tfmr"):
+                for i, text in enumerate(texts):
+                    report(i, len(texts), "Speaking")
+                    wavs.append(m.generate(text, **kwargs).squeeze(0).cpu().numpy().astype(np.float32))
         return wavs, int(m.sr)
 
     def convert(self, source, target):
@@ -260,6 +267,7 @@ class ChatterboxBackend(Backend):
                         m.set_target_voice(path)
                     return m.ref_dict
                 m.ref_dict = self._cached_voice((VC, A.fingerprint(target)), build)
+            report(message="Changing the voice")
             with _wav_file(source) as path:
                 wav = m.generate(path)
         return wav.squeeze(0).cpu().numpy().astype(np.float32), int(m.sr)
@@ -283,9 +291,11 @@ class ChatterboxBackend(Backend):
             generate_kwargs["language"] = language
         with self._lock:
             pipe = self.aux_model(WHISPER, load)
-            out = pipe({"raw": np.ascontiguousarray(wav, dtype=np.float32), "sampling_rate": 16000},
-                       chunk_length_s=30, return_timestamps=True, return_language=True,
-                       generate_kwargs=generate_kwargs)
+            report(message="Listening")
+            with watching(pipe, "model"):
+                out = pipe({"raw": np.ascontiguousarray(wav, dtype=np.float32), "sampling_rate": 16000},
+                           chunk_length_s=30, return_timestamps=True, return_language=True,
+                           generate_kwargs=generate_kwargs)
         total = len(audio[0]) / audio[1]
         segments = []
         detected = None  # Whisper's guess for the first chunk, if it is one of our languages
@@ -318,8 +328,9 @@ class ChatterboxBackend(Backend):
             tokenizer.src_lang = NLLB_CODES[source]
             target_id = tokenizer.convert_tokens_to_ids(NLLB_CODES[target])
             for i in range(0, len(texts), 8):
+                report(i, len(texts), "Translating")
                 batch = tokenizer(texts[i:i + 8], return_tensors="pt", padding=True, truncation=True, max_length=512)
-                with torch.inference_mode():
+                with torch.inference_mode(), watching(model):
                     ids = model.generate(**batch.to(self.device), forced_bos_token_id=target_id, num_beams=4,
                                          max_new_tokens=512)
                 out.extend(s.strip() for s in tokenizer.batch_decode(ids, skip_special_tokens=True))
@@ -349,7 +360,7 @@ class ChatterboxBackend(Backend):
                 clean = est[0, :, 0].cpu().numpy()
                 return np.pad(clean, (0, max(0, len(chunk) - len(clean))))[:len(chunk)]
 
-            out = A.process_windows(np.ascontiguousarray(wav, dtype=np.float32), DENOISE_RATE, run)
+            out = A.process_windows(np.ascontiguousarray(wav, dtype=np.float32), DENOISE_RATE, run, message="Removing the noise")
         return out.astype(np.float32), DENOISE_RATE
 
     def isolate_vocals(self, audio):
@@ -377,7 +388,7 @@ class ChatterboxBackend(Backend):
                     out = model(x.expand(1, 2, -1))  # mono in, as both channels
                 return out[0, vocals].mean(dim=0).cpu().numpy() * std + mean
 
-            out = A.process_windows(wav, rate, run, window_s=10.0, overlap_s=1.0)
+            out = A.process_windows(wav, rate, run, window_s=10.0, overlap_s=1.0, message="Separating the voice")
         return out.astype(np.float32), int(rate)
 
     def detect_watermark(self, audio):

@@ -16,5 +16,9 @@
     "/api/qwen-chat": "/api",
     "/v1": "/v1"
   },
-  "light": "/api/(unload|files|presets|settings/test-search|tools/[^/]+|chats|chats/[^/]+/(stop|version))"
+  "light": "/api/(unload|files|presets|settings/test-search|tools/[^/]+|chats|chats/[^/]+/(stop|version))",
+  "jobs": [
+    {"path": "/api/chats/([^/]+)/(messages|regenerate)", "cancel": "POST /api/chats/{1}/stop", "together": true},
+    {"path": "/v1/.*", "together": true}
+  ]
 }

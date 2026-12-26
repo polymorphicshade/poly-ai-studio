@@ -5,6 +5,7 @@ import { Elapsed } from "@/components/audio-input"
 import { Facts } from "@/components/common"
 import { confirm } from "@/components/dialogs"
 import { Notice, Section } from "@/components/fields"
+import { WaitingJobs } from "@/components/jobs"
 import { Empty, useGpuWait } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -13,6 +14,7 @@ import { fetchFile } from "@/components/video"
 import { attempt, form, getJson, request, send } from "@/lib/api"
 import { plural, seconds, title } from "@/lib/format"
 import { usePolling, useVisible } from "@/lib/hooks"
+import { isActive, type ServerJob, waitingJobs } from "@/lib/jobs"
 import { API, isGeneration, isOver, type Job, type ServerVideo, type State } from "./api"
 import { type Use, UseMenu } from "./use"
 
@@ -22,10 +24,15 @@ const kindOf = (job: Job) => KINDS[job.kind] ?? title(job.kind)
 /** All jobs of the server, newest first: they go on, and stay in the list, when the page is closed. */
 export function useJobs() {
   const [jobs, setJobs] = useState<Job[] | null>(null)
-  const refresh = useCallback(async () => setJobs(await getJson<Job[]>(`${API}/jobs?limit=500`)), [])
-  const busy = !!jobs?.some((j) => !isOver(j))
+  const [waiting, setWaiting] = useState<ServerJob[]>([]) // for the GPU; the service doesn't know them yet
+  const refresh = useCallback(async () => {
+    const waiting = await waitingJobs("framepack") // first, so that none is missing in between
+    setJobs(await getJson<Job[]>(`${API}/jobs?limit=500`))
+    setWaiting(waiting)
+  }, [])
+  const busy = waiting.some(isActive) || !!jobs?.some((j) => !isOver(j))
   usePolling(refresh, busy ? 1000 : 5000, useVisible())
-  return { jobs, refresh }
+  return { jobs, waiting, refresh }
 }
 
 const videoOf = (job: Job, index: number): ServerVideo => {
@@ -48,7 +55,7 @@ const say = ({ loaded, problems }: { loaded: number; problems: string[] }) => {
 
 type Actions = { refresh: () => Promise<void>; use: Use; onFrames: (set: string) => void }
 
-export function JobList({ jobs, ...actions }: { jobs: Job[] | null } & Actions) {
+export function JobList({ jobs, waiting: coming, ...actions }: { jobs: Job[] | null; waiting: ServerJob[] } & Actions) {
   const { refresh } = actions
   const [saved, setSaved] = useState(0) // videos that were waiting when the app stopped
   const input = useRef<HTMLInputElement>(null)
@@ -121,13 +128,14 @@ export function JobList({ jobs, ...actions }: { jobs: Job[] | null } & Actions) 
           </span>
         </Notice>
       )}
+      <WaitingJobs jobs={coming} refresh={refresh} />
       {top.length ? (
         <ul className="space-y-3">
           {top.map((job) => (
             <JobCard key={job.id} job={job} parts={parts(job)} {...actions} />
           ))}
         </ul>
-      ) : (
+      ) : !coming.length && (
         <Empty icon={Clapperboard}>Your videos appear here. New work can be added at any time: it waits in line, also when you close this page.</Empty>
       )}
     </div>

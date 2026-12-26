@@ -13,11 +13,13 @@ import numpy as np
 
 from ..audio import Audio
 from ..config import Settings
+from ..progress import report, watching
 from .base import Backend, BackendError, GenerationParams
 
 log = logging.getLogger(__name__.removeprefix("poly_"))
 
 CUSTOM_VOICE, VOICE_DESIGN, BASE = "custom_voice", "voice_design", "base"
+TALKER = "model.talker"  # the part of a model that runs once for each step of the sound
 
 
 class QwenBackend(Backend):
@@ -72,6 +74,7 @@ class QwenBackend(Backend):
                 self._free_memory()
             model_id = self._model_ids[kind]
             log.info("Loading %s (%s)", kind, model_id)
+            report(message="Loading the model")
             t0 = time.perf_counter()
             try:
                 model = Qwen3TTSModel.from_pretrained(model_id, **self._load_kwargs())
@@ -140,19 +143,21 @@ class QwenBackend(Backend):
         with self._lock:
             model = self._model(CUSTOM_VOICE)
             self._seed(params)
-            wavs, sr = model.generate_custom_voice(
-                text=texts, language=language, speaker=speaker,
-                instruct=[i or "" for i in instructs], **params.model_kwargs(),
-            )
+            with watching(model, TALKER):
+                wavs, sr = model.generate_custom_voice(
+                    text=texts, language=language, speaker=speaker,
+                    instruct=[i or "" for i in instructs], **params.model_kwargs(),
+                )
         return self._to_float(wavs), int(sr)
 
     def voice_design(self, texts, language, instructs, params):
         with self._lock:
             model = self._model(VOICE_DESIGN)
             self._seed(params)
-            wavs, sr = model.generate_voice_design(
-                text=texts, language=language, instruct=list(instructs), **params.model_kwargs(),
-            )
+            with watching(model, TALKER):
+                wavs, sr = model.generate_voice_design(
+                    text=texts, language=language, instruct=list(instructs), **params.model_kwargs(),
+                )
         return self._to_float(wavs), int(sr)
 
     def create_clone_prompt(self, ref_audio: Audio, ref_text: Optional[str], x_vector_only: bool):
@@ -166,9 +171,10 @@ class QwenBackend(Backend):
         with self._lock:
             model = self._model(BASE)
             self._seed(params)
-            wavs, sr = model.generate_voice_clone(
-                text=texts, language=language, voice_clone_prompt=prompt, **params.model_kwargs(),
-            )
+            with watching(model, TALKER):
+                wavs, sr = model.generate_voice_clone(
+                    text=texts, language=language, voice_clone_prompt=prompt, **params.model_kwargs(),
+                )
         return self._to_float(wavs), int(sr)
 
     def status(self) -> dict[str, Any]:

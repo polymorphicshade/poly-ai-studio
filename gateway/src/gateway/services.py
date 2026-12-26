@@ -12,17 +12,37 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
-KNOWN = {"id", "name", "group", "order", "description", "url", "status", "openapi", "routes", "gpu", "light", "embed", "saves", "bundles"}
-
+KNOWN = {"id", "name", "group", "order", "description", "url", "status", "openapi", "routes", "gpu", "light", "embed", "saves", "bundles", "jobs"}
 
 NEVER = "(?!)"                      # a pattern that nothing matches
 
 
-def _dig(body: Any, path: str) -> Any:
-    """``_dig({"a": {"b": 1}}, "a.b")`` is 1; None where the path ends early."""
+def dig(body: Any, path: str) -> Any:
+    """``dig({"a": {"b": 1}}, "a.b")`` is 1; None where the path ends early."""
     for key in path.split("."):
         body = body.get(key) if isinstance(body, dict) else None
     return body
+
+
+@dataclass(frozen=True)
+class Rule:
+    """How the gateway follows and stops the work that a POST starts: one of ``jobs`` in a service.json.
+
+    In the paths, ``{1}`` is the first group of ``path``, ``{job}`` the id of the gateway's job, which the service gets in the
+    header X-Job-Id, and ``{id}`` that of the service's own job, from its answer."""
+    path: str
+    follow: str = ""                    # the answer comes at once and the work goes on: where to ask how it is going
+    at: str = ""                        # where in those answers it says so; empty: they are about nothing else
+    progress: str = ""                  # the answer comes when the work is done: where to ask in the meantime
+    step: str = "step"                  # where that has the numbers
+    total: str = "total"
+    cancel: str = ""                    # what stops it, e.g. "DELETE /api/jobs/{id}"
+    together: bool = False              # several can run at once; otherwise they go one after the other, unless the service has a queue
+    adopt: bool = False                 # work that was started without /api/jobs is listed there too
+
+    def fill(self, template: str, path: str, **names: str) -> str:
+        names |= {str(i): value or "" for i, value in enumerate(re.fullmatch(self.path, path).groups(), 1)}
+        return re.sub(r"\{(\w+)\}", lambda m: names[m[1]], template)
 
 
 @dataclass(frozen=True)
@@ -40,6 +60,7 @@ class Service:
     light: str = NEVER                  # ... except these
     saves: str = NEVER                  # POST paths whose answers are results the service doesn't store: the gateway does
     bundles: str = ""                   # folders in its outputs that are one thing, e.g. frames/*
+    jobs: tuple[Rule, ...] = ()         # the first whose path fits counts
     embed: bool = False                 # it has a web UI of its own, shown inside AI Studio's
     folder: Optional[Path] = None
 
@@ -50,6 +71,10 @@ class Service:
 
     def needs_gpu(self, method: str, path: str) -> bool:
         return method == "POST" and bool(re.fullmatch(self.gpu, path)) and not re.fullmatch(self.light, path)
+
+    def rule(self, path: str) -> Rule:
+        """How work that is started with a POST to ``path`` is followed. Without any rule, it can only be waited for."""
+        return next((r for r in self.jobs if re.fullmatch(r.path, path)), Rule(".*"))
 
     def to_internal(self, public: str) -> Optional[str]:
         return _swap(public, self.routes.items())
@@ -63,12 +88,12 @@ class Service:
             raise ValueError("not a JSON object")
         loaded, vram = None, None
         if path := self.status.get("loaded"):
-            value = _dig(body, path)
+            value = dig(body, path)
             loaded = [str(v) for v in value] if isinstance(value, list) else [str(value)] if value else []
         if path := self.status.get("vram_gb"):
-            vram = _dig(body, path)
+            vram = dig(body, path)
         elif path := self.status.get("vram_bytes"):
-            value = _dig(body, path)
+            value = dig(body, path)
             vram = None if value is None else round(value / 1024**3, 2)
         return {"loaded": loaded, "vram_gb": vram}
 
@@ -94,7 +119,11 @@ def load_services(folder: Path, env: Mapping[str, str] = os.environ) -> dict[str
         if unknown := data.keys() - KNOWN:
             raise ValueError(f"{file}: unknown key(s) {', '.join(sorted(unknown))}")
         url = (env.get(data["id"].upper().replace("-", "_") + "_URL") or "").strip() or data["url"]
-        services.append(Service(**{**data, "url": url.rstrip("/"), "folder": file.parent}))
+        try:
+            jobs = tuple(Rule(**rule) for rule in data.get("jobs", []))
+        except TypeError as e:
+            raise ValueError(f"{file}: jobs: {e}") from e
+        services.append(Service(**{**data, "url": url.rstrip("/"), "folder": file.parent, "jobs": jobs}))
     if not services:
         raise ValueError(f"No service.json files under {folder}")
     return {s.id: s for s in sorted(services, key=lambda s: s.order)}

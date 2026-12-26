@@ -15,5 +15,8 @@
   "routes": {
     "/api/character": "/api"
   },
-  "gpu": "(?!)"
+  "gpu": "(?!)",
+  "jobs": [
+    {"path": "/api/chats/([^/]+)/(messages|reply)", "follow": "/api/chats/{1}/messages?limit=1", "cancel": "POST /api/chats/{1}/stop"}
+  ]
 }

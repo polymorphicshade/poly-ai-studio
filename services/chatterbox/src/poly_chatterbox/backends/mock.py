@@ -13,6 +13,7 @@ import numpy as np
 
 from .. import audio as A
 from ..audio import Audio
+from ..progress import report
 from .base import Backend, GenerationParams
 
 SAMPLE_RATE = 24000
@@ -48,7 +49,11 @@ class MockBackend(Backend):
                                               language=language, version=version)))
         self.loaded[model] = None
         key = f"{model}|{version}|{language}|{_voice_key(voice)}"
-        return [_tone(min(30.0, max(0.5, 0.065 * len(t))), key, params.seed) for t in texts], SAMPLE_RATE
+        wavs = []
+        for i, text in enumerate(texts):
+            report(i, len(texts), "Speaking")
+            wavs.append(_tone(min(30.0, max(0.5, 0.065 * len(text))), key, params.seed))
+        return wavs, SAMPLE_RATE
 
     def convert(self, source, target):
         self.calls.append(("convert", dict(target=target is not None)))

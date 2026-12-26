@@ -62,7 +62,7 @@ export async function runJob(path: string, body: FormData, update: (job: Job) =>
 
 /** What a job is doing, in words. */
 export function progressOf(job: Job | undefined): string {
-  if (!job) return "Sending…"
+  if (!job) return "Working…"
   if (job.status === "queued") return job.queue_position ? `Queued (position ${job.queue_position})` : "Queued"
   const { step, total } = job.progress
   return total ? `${job.message || "Sampling"}: step ${step} of ${total}` : job.message || "Working…"

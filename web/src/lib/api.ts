@@ -79,7 +79,7 @@ export async function send<T = unknown>(method: string, path: string, body?: unk
   const response = await request(path, {
     ...init,
     method,
-    ...(body instanceof FormData ? { body } : body === undefined ? {} : { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }),
+    ...(body instanceof FormData ? { body } : body === undefined ? {} : { headers: { "Content-Type": "application/json", ...init?.headers }, body: JSON.stringify(body) }),
   })
   return (response.status === 204 ? undefined : await response.json()) as T
 }

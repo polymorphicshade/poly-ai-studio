@@ -1,25 +1,26 @@
 /** What the speech tools share: generation options, the submit bar, and the list of results. */
 import { AudioLines, Download, Loader2, Trash2, X } from "lucide-react"
 import { useEffect, useRef } from "react"
-import { request } from "../lib/api"
+import { getJson } from "../lib/api"
 import { seconds } from "../lib/format"
-import { useObjectUrl, useVisible } from "../lib/hooks"
+import { useVisible } from "../lib/hooks"
+import { doing, type ServerJob } from "../lib/jobs"
 import type { Entry, useQueue } from "../lib/queue"
 import { Elapsed } from "./audio-input"
 import { Field, Hint, Notice, Picker, Section, SeedField, SliderField } from "./fields"
-import { Empty, useGpuWait } from "./service"
+import { Empty } from "./service"
 import { Button } from "./ui/button"
+import { Progress } from "./ui/progress"
 
 export type SpeechMeta = Record<string, unknown> & { mode?: string; duration?: number; elapsed?: number; seed?: number | null; warnings?: string[] }
-export type Speech = { audio?: Blob; meta: SpeechMeta; json?: Record<string, unknown> }
+/** ``audio`` is its address. */
+export type Speech = { audio?: string; meta: SpeechMeta; json?: Record<string, unknown> }
 
-/** Sends a speech request. The answer is audio, with its details in a header, or JSON. */
-export async function speak(path: string, body: FormData | object, signal: AbortSignal): Promise<Speech> {
-  const init: RequestInit = body instanceof FormData ? { body } : { body: JSON.stringify(body), headers: { "Content-Type": "application/json" } }
-  const response = await request(path, { method: "POST", signal, ...init })
-  if (response.headers.get("content-type")?.includes("json")) return { meta: {}, json: await response.json() }
-  const meta = JSON.parse(decodeURIComponent(response.headers.get("x-tts-metadata") ?? "%7B%7D"))
-  return { audio: await response.blob(), meta }
+/** What a finished job made: audio with its details, or JSON. */
+export async function speechOf({ result }: ServerJob): Promise<Speech> {
+  if (!result) throw new Error("It has no result")
+  if (result.type === "application/json") return { meta: {}, json: await getJson(result.url) }
+  return { audio: result.url, meta: result.meta ?? {} }
 }
 
 export type GenOption = { label: string; description: string; type?: string; min: number | null; max: number | null; step: number | null; primary?: boolean; default: number | boolean | null }
@@ -83,35 +84,37 @@ export function SpeechResults({ queue, name, details, actions, empty }: { queue:
 }
 
 function SpeechResult({ entry, queue, fileName, details, actions, isPlaying }: { entry: Entry<Speech>; queue: ReturnType<typeof useQueue<Speech>>; fileName: string; details: Actions; actions?: Actions; isPlaying: () => boolean }) {
-  const { state, result } = entry
-  const url = useObjectUrl(result?.audio)
+  const { state, result, progress } = entry
+  const url = result?.audio
   const audio = useRef<HTMLAudioElement>(null)
   const visible = useVisible()
-  const wait = useGpuWait()
   const played = useRef(false)
   useEffect(() => {
     // A new take plays by itself, unless something else is playing or the tab isn't shown.
-    if (!url || played.current) return
+    if (!url || !entry.fresh || played.current) return
     played.current = true
     if (visible && !isPlaying()) audio.current?.play().catch(() => {})
-  }, [url, visible, isPlaying])
+  }, [url, entry.fresh, visible, isPlaying])
   const pending = state === "queued" || state === "running"
   return (
     <li className="bg-card space-y-2.5 rounded-lg border p-3">
       <div className="flex items-start gap-2">
         <p className="min-w-0 flex-1 pt-1 font-medium break-words">{entry.label}</p>
-        <Button variant="ghost" size="icon" className="size-7" aria-label={pending ? "Cancel" : "Remove"} title={pending ? "Cancel" : "Remove"} onClick={() => (pending ? queue.cancel(entry.id) : queue.remove(entry.id))}>
+        <Button variant="ghost" size="icon" className="size-7" aria-label={pending ? "Cancel" : "Remove"} title={pending ? "Cancel" : "Remove"} onClick={() => queue.remove(entry.id)}>
           <X />
         </Button>
       </div>
       {entry.text && <p className="text-muted-foreground line-clamp-3 whitespace-pre-line">{entry.text}</p>}
-      {state === "queued" && <p className="text-muted-foreground text-xs">Queued: starts when the jobs before it are done</p>}
+      {state === "queued" && <p className="text-muted-foreground text-xs">{entry.message ?? "Queued"}</p>}
       {state === "running" && (
-        <p className="text-muted-foreground flex items-center gap-2 text-xs">
-          <Loader2 className="text-primary size-3.5 animate-spin" />
-          {wait ?? "Working… The first request downloads and loads the model, which can take a while"}
-          {entry.started && <Elapsed since={entry.started} />}
-        </p>
+        <>
+          {progress.total > 1 && <Progress value={(100 * progress.step) / progress.total} />}
+          <p className="text-muted-foreground flex items-center gap-2 text-xs">
+            <Loader2 className="text-primary size-3.5 animate-spin" />
+            {doing({ status: "running", message: entry.message ?? "", progress }) || "Working… The first request downloads and loads the model, which can take a while"}
+            {entry.started && <Elapsed since={entry.started} />}
+          </p>
+        </>
       )}
       {state === "error" && <Notice>{entry.error}</Notice>}
       {result && (

@@ -15,5 +15,8 @@
   "routes": {
     "/api/wan": "/api"
   },
-  "light": "/api/(unload|models/download|motions)"
+  "light": "/api/(unload|models/download|motions)",
+  "jobs": [
+    {"path": ".*", "follow": "/api/jobs/{id}", "cancel": "DELETE /api/jobs/{id}", "adopt": true}
+  ]
 }

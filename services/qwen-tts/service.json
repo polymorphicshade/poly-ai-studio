@@ -16,5 +16,8 @@
     "/api/qwen-tts": "/api"
   },
   "light": "/api/unload",
-  "saves": "/api/tts/[^/]+"
+  "saves": "/api/tts/[^/]+",
+  "jobs": [
+    {"path": ".*", "progress": "/api/progress/{job}", "cancel": "DELETE /api/progress/{job}"}
+  ]
 }

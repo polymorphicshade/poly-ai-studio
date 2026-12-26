@@ -16,5 +16,8 @@
     "/api/ace-step": "/api"
   },
   "light": "/api/unload",
-  "saves": "/api/music/[^/]+"
+  "saves": "/api/music/[^/]+",
+  "jobs": [
+    {"path": ".*", "progress": "/api/progress/{job}", "cancel": "DELETE /api/progress/{job}"}
+  ]
 }

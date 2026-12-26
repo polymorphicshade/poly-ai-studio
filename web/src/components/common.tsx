@@ -8,7 +8,7 @@ import { Button } from "./ui/button"
 export const MAX_TAKES = 20
 
 /** Starts the job, or puts it in line behind the ones before it. */
-export function SubmitBar<R, P>({ label, queue, error, takes, onTakes }: { label: string; queue: ReturnType<typeof useQueue<R, P>>; error?: string; takes?: number | null; onTakes?: (takes: number | null) => void }) {
+export function SubmitBar<R>({ label, queue, error, takes, onTakes }: { label: string; queue: ReturnType<typeof useQueue<R>>; error?: string; takes?: number | null; onTakes?: (takes: number | null) => void }) {
   return (
     <>
       <Notice>{error}</Notice>

@@ -11,6 +11,7 @@ import type { WorkspaceProps } from "@/components/workspaces"
 import { attempt, form, getJson, message, send } from "@/lib/api"
 import { title } from "@/lib/format"
 import { readStored, useSettings } from "@/lib/hooks"
+import { submitJob } from "@/lib/jobs"
 import { API, isOver, type LastState, type State, useData, type Video } from "./api"
 import { Frames } from "./frames"
 import { JobList, useJobs } from "./jobs"
@@ -167,7 +168,7 @@ export function Studio({ storageKey }: WorkspaceProps) {
     try {
       setWorking("send")
       const [path, fields] = await makeRequest()
-      await send("POST", `${API}/${path}`, form(fields))
+      await submitJob(`${API}/${path}`, form(fields), { label: title(path), text: s.prompt })
       setView("jobs")
       await jobs.refresh()
     } catch (e) {

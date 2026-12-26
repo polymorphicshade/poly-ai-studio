@@ -15,5 +15,8 @@
   "routes": {
     "/api/face": "/api"
   },
-  "gpu": "(?!)"
+  "gpu": "(?!)",
+  "jobs": [
+    {"path": "/api/projects/([^/]+)/(run|try|check|people|faces/make)", "follow": "/api/projects/{1}", "at": "run", "cancel": "POST /api/projects/{1}/stop", "adopt": true}
+  ]
 }
