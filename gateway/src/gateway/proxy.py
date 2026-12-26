@@ -180,13 +180,15 @@ class Proxy:
             out.headers[name] = value
         return out
 
-    async def websocket(self, ws: WebSocket, service: Service) -> None:
-        """Join a client's websocket with one to the same path of the service."""
+    async def websocket(self, ws: WebSocket, service: Service, path: Optional[str] = None) -> None:
+        """Join a client's websocket with one to ``path`` of the service. Without one, it comes from the service's own web UI,
+        and goes to the same path."""
         skip = {"sec-websocket-key", "sec-websocket-version", "sec-websocket-extensions", "sec-websocket-protocol", "host", "origin"}
-        url = "ws" + service.url.removeprefix("http") + raw_path(ws.scope) + query_of(ws.scope)
+        url = "ws" + service.url.removeprefix("http") + (path or raw_path(ws.scope)) + query_of(ws.scope)
+        headers = [(k, v) for k, v in _ui_headers(ws) if k not in skip] if path is None else []
         try:
-            upstream = await connect(url, additional_headers=[(k, v) for k, v in _ui_headers(ws) if k not in skip],
-                                     subprotocols=ws.scope.get("subprotocols") or None, origin=ws.headers.get("origin"),
+            upstream = await connect(url, additional_headers=headers,
+                                     subprotocols=ws.scope.get("subprotocols") or None, origin=ws.headers.get("origin") if path is None else None,
                                      compression=None, max_size=None, ping_interval=None, proxy=None)
         except (OSError, websockets.WebSocketException):
             await ws.close(1013)

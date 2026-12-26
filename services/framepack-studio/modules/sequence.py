@@ -6,12 +6,16 @@ end to end. With chaining on (the default), a segment starts from the frame the 
 actually ended on rather than from its keyframe, so the joins have no jump; either way the first
 frame of every later segment repeats the last frame of the one before and is dropped.
 
+A randomized sequence is the same thing with its keyframes drawn from a set of poses (``draw``). In
+one, a segment may also have no keyframe to go to, and moves on freely from where the last one ended.
+
 Kept free of torch so the tests can run the whole sequence with a fake worker: worker.py passes
 in the pieces that need it.
 """
 
 import datetime
 import os
+import random
 import re
 import traceback
 
@@ -23,10 +27,11 @@ from diffusers_helper.gradio.progress_bar import make_progress_bar_html
 from modules.last_frame import extract_last_frame
 
 MAX_SEQUENCE_IMAGES = 10
+MAX_POSES = 30  # of a randomized sequence, which uses each of them any number of times
 FPS = 30
 
 # The job parameters only a Sequence job has; its segments are ordinary endframe jobs without them.
-SEQUENCE_PARAMS = ("sequence_image_paths", "sequence_prompts", "sequence_seconds", "chain_segments")
+SEQUENCE_PARAMS = ("sequence_image_paths", "sequence_prompts", "sequence_seconds", "chain_segments", "randomize")
 
 _SPAN = re.compile(r"<span>(.*?)</span>", re.S)
 _VALUE = re.compile(r'value="(\d+)"')
@@ -42,6 +47,51 @@ def plan_segments(count, prompts=None, seconds=None, default_seconds=6.0):
     lengths = [float(s) for s in (seconds or []) if s is not None][:count]
     lengths += [float(default_seconds)] * (count - len(lengths))
     return prompts, lengths
+
+
+def draw(poses, total, shortest, longest, seed, stay=0.0, free=0.0, loop=False):
+    """A random way through ``poses`` poses: (order, seconds).
+
+    ``order`` has the pose at the start and at the end of every segment, so one more than there are
+    lengths. None is a segment without a target. ``stay`` and ``free`` are the shares of the segments that
+    move within a pose, and of those without a target. The same seed gives the same way.
+    """
+    rng = random.Random(seed)
+    seconds, left = [], total
+    while not seconds or left >= shortest:
+        if left <= longest:
+            length = max(left, shortest)
+        else:  # leaves enough for one more
+            length = rng.uniform(shortest, max(shortest, min(longest, left - shortest)))
+        seconds.append(round(length, 1))
+        left = round(left - seconds[-1], 1)
+
+    bag = []
+
+    def another(now):
+        """Any pose but this one. All of them get their turn before one comes back."""
+        nonlocal bag
+        if all(pose == now for pose in bag):
+            again = list(range(poses))
+            rng.shuffle(again)
+            bag = again + bag
+        return bag.pop(max(i for i, pose in enumerate(bag) if pose != now))
+
+    now = another(None)
+    order = [now]
+    for i in range(len(seconds)):
+        kind = rng.random()
+        if loop and i == len(seconds) - 1:
+            now = order[0]
+        elif order[-1] is None:  # two of them in a row would drift away from the poses
+            now = another(now)
+        elif kind < free:
+            order.append(None)
+            continue
+        elif kind >= free + stay:
+            now = another(now)
+        order.append(now)
+    return order, seconds
 
 
 def segment_sections(seconds, latent_window_size):
@@ -193,16 +243,18 @@ def run_sequence(params, segment_worker, job_id, settings, stream, save_start_im
     segments_done = []  # (video, output_id) of each finished segment
     joined = None
     try:
-        keyframes = [load_image(p) for p in params.get("sequence_image_paths") or []]
-        if len(keyframes) < 2:
+        paths = params.get("sequence_image_paths") or []
+        images = {p: load_image(p) for p in paths if p}  # a randomized sequence uses the same ones again and again
+        if len(paths) < 2 or not paths[0]:
             raise ValueError("A sequence needs at least two keyframes")
-        prompts, seconds = plan_segments(len(keyframes) - 1, params.get("sequence_prompts"),
+        prompts, seconds = plan_segments(len(paths) - 1, params.get("sequence_prompts"),
                                          params.get("sequence_seconds"), params.get("total_second_length") or 6)
         prompts = [p or params.get("prompt_text") or "" for p in prompts]
 
         # Every segment must come out the same size, so all keyframes take the first one's bucket.
-        height, width = find_nearest_bucket(*keyframes[0].shape[:2], resolution=params.get("resolutionW", 640))
-        keyframes = [resize(k, width, height) for k in keyframes]
+        height, width = find_nearest_bucket(*images[paths[0]].shape[:2], resolution=params.get("resolutionW", 640))
+        images = {p: resize(image, width, height) for p, image in images.items()}
+        keyframes = [images.get(p) for p in paths]  # None: the segment before it has no target
         steps = [segment_sections(s, params["latent_window_size"]) * params["steps"] for s in seconds]
         chain = params.get("chain_segments", True)
 
@@ -228,7 +280,7 @@ def run_sequence(params, segment_worker, job_id, settings, stream, save_start_im
             if not proxy.video or not os.path.isfile(proxy.video):
                 raise RuntimeError(f"Segment {i + 1} produced no video")
             segments_done.append((proxy.video, proxy.output_id))
-            start = resize(extract_last_frame(proxy.video), width, height) if chain else keyframes[i + 1]
+            start = resize(extract_last_frame(proxy.video), width, height) if chain or keyframes[i + 1] is None else keyframes[i + 1]
 
         out.push(("progress", (None, "", make_progress_bar_html(100, "Joining segments..."))))
         output_dir = params["output_dir"]

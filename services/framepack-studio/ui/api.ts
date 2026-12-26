@@ -9,6 +9,7 @@ export type Options = {
   latent_types: string[]
   caches: string[]
   sequence: { min_images: number; max_images: number }
+  randomize: { min_images: number; max_images: number } & Record<"total_seconds" | "min_seconds" | "max_seconds" | "stay" | "free", Limits>
   plot: { axes: Record<string, { label: string; kind: AxisKind; example: string | string[] }>; max_videos: number }
   options: Record<string, Limits>
   postprocess: {

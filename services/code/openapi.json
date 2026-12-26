@@ -1,0 +1,771 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Code",
+  "description": "Runs coding agents, Claude Code and OpenCode, each in a container of its own.\n\nAn instance has two folders of the host: one for its work, and one for its home, with sign-ins, settings, skills and conversations.\nThey stay when the instance is stopped or deleted. Its terminal goes on when nobody looks at it.\n\n`GET /api/instances/{id}/terminal` is a websocket: binary messages are what the terminal shows and what is typed, and a text message\n`{\"cols\": 120, \"rows\": 32}` says how large it is. Programs can use `/output` and `/input` instead.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Unload",
+    "description": "There is nothing to unload: the models belong to other services.",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Wait"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/options": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "The folders there are, and what is in the way of starting an instance",
+    "operationId": "options_api_options_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/instances": {
+   "get": {
+    "tags": [
+     "instances"
+    ],
+    "summary": "All instances, the newest first",
+    "operationId": "list_instances_api_instances_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "instances"
+    ],
+    "summary": "Create an instance, and start it",
+    "description": "If it can't be started, it is there anyway, and the answer has the reason in ``error``.",
+    "operationId": "create_api_instances_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewInstance"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/instances/{instance_id}": {
+   "get": {
+    "tags": [
+     "instances"
+    ],
+    "summary": "An instance",
+    "operationId": "get_api_instances__instance_id__get",
+    "parameters": [
+     {
+      "name": "instance_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Instance Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "instances"
+    ],
+    "summary": "Change the name or the setup. The setup counts from the next start",
+    "operationId": "change_api_instances__instance_id__patch",
+    "parameters": [
+     {
+      "name": "instance_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Instance Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeInstance"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "instances"
+    ],
+    "summary": "Stop and delete an instance. Its folders stay",
+    "operationId": "delete_api_instances__instance_id__delete",
+    "parameters": [
+     {
+      "name": "instance_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Instance Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/instances/{instance_id}/start": {
+   "post": {
+    "tags": [
+     "instances"
+    ],
+    "summary": "Start an instance, or start it again",
+    "description": "In a new container. The agent goes on with its last conversation in that folder.",
+    "operationId": "start_api_instances__instance_id__start_post",
+    "parameters": [
+     {
+      "name": "instance_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Instance Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/instances/{instance_id}/stop": {
+   "post": {
+    "tags": [
+     "instances"
+    ],
+    "summary": "Stop an instance",
+    "operationId": "stop_api_instances__instance_id__stop_post",
+    "parameters": [
+     {
+      "name": "instance_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Instance Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/instances/{instance_id}/output": {
+   "get": {
+    "tags": [
+     "terminal"
+    ],
+    "summary": "The text in the terminal",
+    "operationId": "output_api_instances__instance_id__output_get",
+    "parameters": [
+     {
+      "name": "instance_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Instance Id"
+      }
+     },
+     {
+      "name": "lines",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 50000,
+       "minimum": 0,
+       "description": "How much of what has scrolled away to add",
+       "default": 200,
+       "title": "Lines"
+      },
+      "description": "How much of what has scrolled away to add"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/instances/{instance_id}/input": {
+   "post": {
+    "tags": [
+     "terminal"
+    ],
+    "summary": "Type into the terminal",
+    "operationId": "type_in_api_instances__instance_id__input_post",
+    "parameters": [
+     {
+      "name": "instance_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Instance Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Input"
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "ChangeInstance": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 60,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "setup": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Setup"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     }
+    },
+    "type": "object",
+    "title": "ChangeInstance",
+    "description": "What is left out stays. The agent sees a change when it is started again."
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "Input": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "maxLength": 50000,
+      "title": "Text",
+      "default": ""
+     },
+     "enter": {
+      "type": "boolean",
+      "title": "Enter",
+      "description": "Press Enter after the text",
+      "default": true
+     },
+     "key": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "Enter",
+         "Escape",
+         "Tab",
+         "BTab",
+         "Up",
+         "Down",
+         "Left",
+         "Right",
+         "PageUp",
+         "PageDown",
+         "Space",
+         "BSpace",
+         "C-c",
+         "C-d",
+         "C-l"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Key",
+      "description": "Press this key instead"
+     }
+    },
+    "type": "object",
+    "title": "Input"
+   },
+   "NewInstance": {
+    "properties": {
+     "cli": {
+      "type": "string",
+      "enum": [
+       "claude",
+       "opencode",
+       "shell"
+      ],
+      "title": "Cli",
+      "description": "claude: Claude Code, opencode: OpenCode, shell: only a shell",
+      "default": "claude"
+     },
+     "provider": {
+      "type": "string",
+      "enum": [
+       "own",
+       "local",
+       "anthropic",
+       "openrouter"
+      ],
+      "title": "Provider",
+      "description": "Where its model comes from. local: Qwen Chat. anthropic and openrouter: with the key in AI Studio's settings, which the agent doesn't get to see. own: sign in inside of it",
+      "default": "local"
+     },
+     "model": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+      "title": "Model",
+      "description": "The provider's name of the model. Needed for openrouter; empty: the usual one",
+      "default": ""
+     },
+     "context": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 10000000.0,
+        "minimum": 1000.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Context",
+      "description": "How much that model can hold, in tokens, if it is known"
+     },
+     "auto_approve": {
+      "type": "boolean",
+      "title": "Auto Approve",
+      "description": "Let it do everything without asking. It can only reach its own two folders, and the internet",
+      "default": false
+     },
+     "git_name": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+      "title": "Git Name",
+      "description": "The author of its commits",
+      "default": ""
+     },
+     "git_email": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+      "title": "Git Email",
+      "description": "The address of that author",
+      "default": ""
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 60,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "work": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9._-]{0,59}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Work",
+      "description": "The folder with its work, in work/. Instances with the same one work on the same files. Empty: one named after it"
+     },
+     "home": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9._-]{0,59}$",
+      "title": "Home",
+      "description": "The folder with its settings, sign-ins, skills and conversations, in homes/. Can be shared too",
+      "default": "default"
+     },
+     "clone": {
+      "type": "string",
+      "maxLength": 500,
+      "pattern": "^((https?|ssh|git)://[^\\s-]\\S*|[\\w.-]+@[\\w.-]+:\\S+)?$",
+      "title": "Clone",
+      "description": "A Git repository to start with, if the work folder is empty",
+      "default": ""
+     },
+     "start": {
+      "type": "boolean",
+      "title": "Start",
+      "default": true
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "NewInstance"
+   },
+   "Setup": {
+    "properties": {
+     "cli": {
+      "type": "string",
+      "enum": [
+       "claude",
+       "opencode",
+       "shell"
+      ],
+      "title": "Cli",
+      "description": "claude: Claude Code, opencode: OpenCode, shell: only a shell",
+      "default": "claude"
+     },
+     "provider": {
+      "type": "string",
+      "enum": [
+       "own",
+       "local",
+       "anthropic",
+       "openrouter"
+      ],
+      "title": "Provider",
+      "description": "Where its model comes from. local: Qwen Chat. anthropic and openrouter: with the key in AI Studio's settings, which the agent doesn't get to see. own: sign in inside of it",
+      "default": "local"
+     },
+     "model": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+      "title": "Model",
+      "description": "The provider's name of the model. Needed for openrouter; empty: the usual one",
+      "default": ""
+     },
+     "context": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 10000000.0,
+        "minimum": 1000.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Context",
+      "description": "How much that model can hold, in tokens, if it is known"
+     },
+     "auto_approve": {
+      "type": "boolean",
+      "title": "Auto Approve",
+      "description": "Let it do everything without asking. It can only reach its own two folders, and the internet",
+      "default": false
+     },
+     "git_name": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+      "title": "Git Name",
+      "description": "The author of its commits",
+      "default": ""
+     },
+     "git_email": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+      "title": "Git Email",
+      "description": "The address of that author",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "title": "Setup",
+    "description": "How an agent is started."
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

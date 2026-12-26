@@ -1,6 +1,6 @@
 import { expect, test } from "vitest"
 import type { Options } from "./api"
-import { apply, axisValues, choicesOf, countValues, DEFAULTS, fromState, generationType, operations, optionsOf } from "./settings"
+import { apply, axisValues, choicesOf, countParts, countValues, DEFAULTS, fromState, generationType, operations, optionsOf } from "./settings"
 
 test.each(["Original", "Original with Endframe", "F1", "Video", "Video with Endframe", "Video F1", "Sequence"])("%s is made by its own choices", (type) => {
   const { mode, model } = { ...DEFAULTS, ...choicesOf(type) }
@@ -19,6 +19,12 @@ test("a sequence and a plot come back as they were made", () => {
   expect(sequence).toMatchObject({ mode: "sequence", chain: false, numbers: { seed: 4 }, segments: [{ prompt: "a", seconds: 1 }, { prompt: "", seconds: 2 }] })
   const plot = fromState(DEFAULTS, { generation_type: "F1", settings: { plot: { x: { axis: "steps", values: [10, 20] }, y: { axis: "prompt_add", values: ["big, red", "blue"] } } } })
   expect(plot).toMatchObject({ mode: "plot", model: "f1", axes: [{ axis: "steps", values: "10, 20" }, { axis: "prompt_add", values: "big, red\nblue" }] })
+})
+test("a randomized video comes back as one", () => {
+  const settings = { prompt: "x", prompts: ["x sits", ""], segment_seconds: [2, 3], randomize: { total_seconds: 20, stay: 0, loop: true, prompts: ["sits", ""] } }
+  const back = fromState(DEFAULTS, { generation_type: "Sequence", settings })
+  expect(back).toMatchObject({ mode: "randomize", segments: [], randomize: { total_seconds: 20, min_seconds: null, stay: 0, loop: true, prompts: ["sits", ""] } })
+  expect(countParts({ total: 30, shortest: 2, longest: 4 })).toBe(10)
 })
 test("a batch comes back as a batch", () => {
   const batch = fromState(DEFAULTS, { generation_type: "F1", settings: { prompt: "x", batch: true, random_seeds: true } })

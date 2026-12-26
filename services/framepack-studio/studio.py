@@ -64,7 +64,7 @@ from modules.settings import Settings
 from modules import DUMMY_LORA_NAME # Import the constant
 from modules.pipelines.metadata_utils import create_metadata
 from modules.pipelines.worker import worker
-from modules.sequence import MAX_SEQUENCE_IMAGES, plan_segments, save_keyframes
+from modules.sequence import MAX_POSES, MAX_SEQUENCE_IMAGES, plan_segments, save_keyframes
 
 # Try to suppress annoyingly persistent Windows asyncio proactor errors
 if os.name == 'nt':  # Windows only
@@ -307,6 +307,8 @@ def add_generation_job(
         sequence_prompts=None,  # Sequence: one prompt per segment; blank ones use prompt_text
         sequence_seconds=None,  # Sequence: one length per segment; missing ones use total_second_length
         chain_segments=True,  # Sequence: start each segment from the last frame of the one before
+        sequence_order=None,  # Randomized sequence: the image at each segment's start and end, None for no target
+        randomize=None,  # Randomized sequence: how it was drawn, for the metadata
         face_image=None,  # A face the people in the video should have (numpy array)
         face_strength=0.6,
         face_hold=False,
@@ -318,17 +320,21 @@ def add_generation_job(
     if model_type == "Sequence":
         if not sequence_images or len(sequence_images) < 2:
             raise ValueError("A sequence needs at least two keyframes")
-        if len(sequence_images) > MAX_SEQUENCE_IMAGES:
-            raise ValueError(f"A sequence takes at most {MAX_SEQUENCE_IMAGES} keyframes")
-        sequence_prompts, sequence_seconds = plan_segments(len(sequence_images) - 1, sequence_prompts, sequence_seconds, total_second_length)
+        most = MAX_POSES if sequence_order else MAX_SEQUENCE_IMAGES
+        if len(sequence_images) > most:
+            raise ValueError(f"A sequence takes at most {most} keyframes")
+        order = sequence_order or list(range(len(sequence_images)))
+        sequence_prompts, sequence_seconds = plan_segments(len(order) - 1, sequence_prompts, sequence_seconds, total_second_length)
+        keyframes = save_keyframes(sequence_images, settings.get("input_files_dir"), generate_timestamp())
         sequence_params = {
-            'sequence_image_paths': save_keyframes(sequence_images, settings.get("input_files_dir"), generate_timestamp()),
+            'sequence_image_paths': ["" if i is None else keyframes[i] for i in order],
             'sequence_prompts': sequence_prompts,
             'sequence_seconds': sequence_seconds,
             'chain_segments': bool(chain_segments),
+            'randomize': randomize,
         }
         # The first keyframe stands in as the job's input image (queue thumbnail, metadata).
-        input_image = np.asarray(sequence_images[0])
+        input_image = np.asarray(sequence_images[order[0]])
         end_frame_image = None
         total_second_length = sum(sequence_seconds)
 

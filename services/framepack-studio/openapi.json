@@ -613,6 +613,42 @@
     }
    }
   },
+  "/randomize": {
+   "post": {
+    "summary": "One long video that wanders between poses, in a random order with parts of random lengths",
+    "operationId": "randomize_randomize_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_randomize_randomize_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/plot": {
    "post": {
     "summary": "The same video with one to three options changed step by step, put side by side in one video",
@@ -4176,6 +4212,412 @@
      "operations"
     ],
     "title": "Body_postprocess_postprocess_post"
+   },
+   "Body_randomize_randomize_post": {
+    "properties": {
+     "images": {
+      "items": {
+       "type": "string",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Images",
+      "description": "The poses, 2 to 30, of the same character in the same place. Each can come up many times"
+     },
+     "prompts": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prompts",
+      "description": "JSON list, one text per image: what happens on the way to that pose. It is added to 'prompt'"
+     },
+     "total_seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Total Seconds",
+      "description": "About how long the whole video gets"
+     },
+     "min_seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Min Seconds",
+      "description": "The shortest a part can be"
+     },
+     "max_seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Max Seconds",
+      "description": "The longest a part can be"
+     },
+     "stay": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Stay",
+      "description": "Share of the parts that start and end in the same pose, moving only a little"
+     },
+     "free": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Free",
+      "description": "Share of the parts that only start in a pose and go where the model takes them. Never two in a row"
+     },
+     "loop": {
+      "type": "boolean",
+      "title": "Loop",
+      "description": "End in the pose it starts with, so that the video can be repeated",
+      "default": false
+     },
+     "end_frame_strength": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "End Frame Strength",
+      "description": "How strongly each pose guides the part that goes to it"
+     },
+     "count": {
+      "type": "integer",
+      "maximum": 20.0,
+      "minimum": 1.0,
+      "title": "Count",
+      "description": "How many videos to queue, each with another order (seed, seed+1, ...); more than 1 returns {\"jobs\": [...]}",
+      "default": 1
+     },
+     "random_seeds": {
+      "type": "boolean",
+      "title": "Random Seeds",
+      "description": "With count > 1: a new random seed per video instead of seed+1",
+      "default": false
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     },
+     "prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Prompt",
+      "description": "Prompt; timestamps give sections their own prompt, e.g. '[1s: waves] [3s: jumps]'"
+     },
+     "negative_prompt": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Negative Prompt"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Random seed; omit or -1 for a random one"
+     },
+     "seconds": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seconds",
+      "description": "Video length in seconds"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Width",
+      "description": "Width; the nearest supported bucket is used (with an image, its aspect ratio wins)"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Height",
+      "description": "Height; the nearest supported bucket is used"
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps"
+     },
+     "cfg": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cfg",
+      "description": "Real CFG scale; above 1 roughly doubles the time"
+     },
+     "distilled_cfg": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Distilled Cfg"
+     },
+     "cfg_rescale": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cfg Rescale"
+     },
+     "latent_window_size": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Latent Window Size"
+     },
+     "blend_sections": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Blend Sections",
+      "description": "Sections to blend between timestamped prompts"
+     },
+     "cache": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Cache",
+      "description": "magcache, teacache or none"
+     },
+     "magcache_threshold": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Threshold"
+     },
+     "magcache_max_skips": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Max Skips"
+     },
+     "magcache_retention": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Magcache Retention"
+     },
+     "teacache_steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teacache Steps"
+     },
+     "teacache_threshold": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Teacache Threshold"
+     },
+     "loras": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Loras",
+      "description": "JSON {\"name\": weight, ...} (or a list of names, weight 1.0); see /api/loras"
+     },
+     "face": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face",
+      "description": "Optional picture of a face the people in the video should have. The FramePack model gets it itself, next to the start image"
+     },
+     "face_strength": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face Strength",
+      "description": "How much the model looks at the face picture; needs face"
+     },
+     "face_hold": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face Hold",
+      "description": "Also give the model the face picture as a finished frame far away in time. Stronger, but other parts of the picture can get into the video"
+     },
+     "preset": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Preset",
+      "description": "A saved preset of this generation type (see /presets); explicit fields override it"
+     },
+     "save_metadata": {
+      "type": "boolean",
+      "title": "Save Metadata",
+      "description": "Write the metadata JSON and start image next to the video",
+      "default": true
+     },
+     "remember": {
+      "type": "boolean",
+      "title": "Remember",
+      "description": "Keep these settings and inputs for GET /last-state",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "images"
+    ],
+    "title": "Body_randomize_randomize_post"
    },
    "Body_sequence_sequence_post": {
     "properties": {

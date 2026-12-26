@@ -1,0 +1,58 @@
+import { getJson } from "@/lib/api"
+
+export const API = "/api/code"
+
+export type Cli = "claude" | "opencode" | "shell"
+export type Provider = "own" | "local" | "anthropic" | "openrouter"
+export type Setup = {
+  cli: Cli
+  provider: Provider
+  model: string
+  /** How much the model can hold, in tokens, if it is known */
+  context: number | null
+  auto_approve: boolean
+  git_name: string
+  git_email: string
+}
+export type Instance = { id: string; name: string; created: number; work: string; home: string; clone: string; setup: Setup; state: "running" | "restarting" | "stopped" }
+export type NewInstance = Setup & { name: string; work: string | null; home: string; clone: string }
+/** ``problem``: why nothing can be started, if so */
+export type Options = { problem: string | null; folders: { homes: string[]; work: string[] }; local_context: number }
+
+export const CLIS: Record<Cli, string> = { claude: "Claude Code", opencode: "OpenCode", shell: "Shell" }
+export const PROVIDERS: Record<Provider, string> = { local: "Qwen Chat, on this machine", anthropic: "Anthropic, with the key in the settings", openrouter: "OpenRouter, with the key in the settings", own: "Sign in inside of it" }
+
+export const SETUP: Setup = { cli: "claude", provider: "local", model: "", context: null, auto_approve: false, git_name: "", git_email: "" }
+
+export const load = () => getJson<Instance[]>(`${API}/instances`)
+export const instanceUrl = (id: string) => `${API}/instances/${id}`
+
+/** A name for a new instance that no other one has. */
+export function freeName(cli: Cli, instances: { name: string }[]): string {
+  const taken = new Set(instances.map((i) => i.name))
+  for (let n = 1; ; n++) {
+    const name = n === 1 ? CLIS[cli] : `${CLIS[cli]} ${n}`
+    if (!taken.has(name)) return name
+  }
+}
+
+/** What it runs with, in a few words. */
+export function summary({ cli, provider, model }: Setup): string {
+  if (cli === "shell") return CLIS.shell
+  const from = provider === "local" ? "Qwen Chat" : model || (provider === "own" ? "" : "Anthropic")
+  return [CLIS[cli], from].filter(Boolean).join(" · ")
+}
+
+export const terminalUrl = (page: { protocol: string; host: string }, id: string, cols: number, rows: number) =>
+  `${page.protocol === "https:" ? "wss" : "ws"}://${page.host}${instanceUrl(id)}/terminal?cols=${cols}&rows=${rows}`
+
+/** The text a program puts on the clipboard (OSC 52: "c;<base64>"), or null if it only asks what is on it. */
+export function clipboardText(data: string): string | null {
+  const text = data.slice(data.indexOf(";") + 1)
+  if (!text || text === "?") return null
+  try {
+    return new TextDecoder().decode(Uint8Array.from(atob(text), (c) => c.charCodeAt(0)))
+  } catch {
+    return null
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "id": "blender",
+  "name": "Blender",
+  "group": "3D",
+  "order": 95,
+  "description": "Build 3D scenes by describing them, with every version in Git",
+  "url": "http://blender:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/blender": "/api"
+  },
+  "gpu": "(?!)",
+  "jobs": [
+    {"path": "/api/projects/([^/]+)/run", "follow": "/api/projects/{1}", "at": "run", "cancel": "POST /api/projects/{1}/stop", "adopt": true}
+  ]
+}

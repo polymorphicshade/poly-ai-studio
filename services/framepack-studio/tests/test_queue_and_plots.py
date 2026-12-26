@@ -214,7 +214,7 @@ def test_the_queue_as_a_file(env, tmp_path):  # noqa: F811
     video.write_bytes(b"video")
     keyframe = tmp_path / "input_files" / "key.png"
     keyframe.write_bytes(png())
-    for more in ({}, {"model_type": "Video", "input_image": str(video)}, {"model_type": "Sequence", "sequence_image_paths": [str(keyframe)] * 2}):
+    for more in ({}, {"model_type": "Video", "input_image": str(video)}, {"model_type": "Sequence", "sequence_image_paths": [str(keyframe), "", str(keyframe)]}):
         env.queue.add_job(params(tmp_path, **more))
     archive = c.get("/api/queue/export")
     assert archive.status_code == 200
@@ -229,7 +229,8 @@ def test_the_queue_as_a_file(env, tmp_path):  # noqa: F811
     assert queue.import_file(other / "queue.zip") == {"loaded": 3, "problems": []}
     jobs = queue.get_all_jobs()
     assert Path(jobs[1].params["input_image"]).parent == other / "input_files" and Path(jobs[1].params["input_image"]).read_bytes() == b"video"
-    assert len(jobs[2].params["sequence_image_paths"]) == 2 and jobs[0].params["steps"] == 12
+    first, gap, last = jobs[2].params["sequence_image_paths"]
+    assert first == last and Path(first).read_bytes() == png() and gap == "" and jobs[0].params["steps"] == 12
     again = queue.import_file(other / "queue.zip")
     assert again == {"loaded": 0, "problems": ["3 of the videos are in the queue already"]}
     # Those that were cancelled since are made after all.

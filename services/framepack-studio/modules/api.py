@@ -34,7 +34,7 @@ from modules.api_files import add_file_routes
 from modules.last_frame import extract_last_frame
 from modules.memory_management import memory_report
 from modules.outputs import PREFIX, Outputs, read_metadata
-from modules.sequence import MAX_SEQUENCE_IMAGES
+from modules.sequence import MAX_POSES, MAX_SEQUENCE_IMAGES, draw
 from modules.toolbox import presets as toolbox_presets
 from modules.video_queue import JobType
 from modules.api_jobs import (API_BASE_URL, MEDIA_TYPES, TERMINAL, PartOf, ToolResult, ToolWorker, describe_queue_job,
@@ -93,7 +93,16 @@ PRESET_KEYS = {
 
 # More names, in the metadata files next to the videos.
 METADATA_KEYS = PRESET_KEYS | {"negative_prompt": "negative_prompt", "end_frame_strength": "end_frame_strength", "loras": "loras",
-                               "sequence_prompts": "prompts", "sequence_seconds": "segment_seconds", "chain_segments": "chain"}
+                               "sequence_prompts": "prompts", "sequence_seconds": "segment_seconds", "chain_segments": "chain", "randomize": "randomize"}
+
+# Of /randomize. name: (default, minimum, maximum, description)
+RANDOMIZE = {
+    "total_seconds": (30.0, 2.0, 600.0, "About how long the whole video gets"),
+    "min_seconds": (2.5, 1.0, 60.0, "The shortest a part can be"),
+    "max_seconds": (6.0, 1.0, 60.0, "The longest a part can be"),
+    "stay": (0.15, 0.0, 1.0, "Share of the parts that start and end in the same pose, moving only a little"),
+    "free": (0.15, 0.0, 1.0, "Share of the parts that only start in a pose and go where the model takes them. Never two in a row"),
+}
 
 PRESET_NAMES = {option: key for key, option in PRESET_KEYS.items()}
 PRESET_TYPES = ("Original", "Original with Endframe", "F1", "Video", "Video with Endframe", "Video F1", "Sequence")
@@ -447,6 +456,8 @@ def create_api(
             "plot": {"axes": {name: {"label": label, "kind": kind, "example": example} for name, (label, kind, example) in plot.AXES.items()},
                      "max_videos": plot.MAX_VIDEOS},
             "sequence": {"min_images": 2, "max_images": MAX_SEQUENCE_IMAGES},
+            "randomize": {"min_images": 2, "max_images": MAX_POSES} | {
+                k: {"default": v[0], "min": v[1], "max": v[2], "description": v[3]} for k, v in RANDOMIZE.items()},
             "options": {k: {"default": v[0], "min": v[1], "max": v[2], "description": v[3]} for k, v in OPTIONS.items()},
             "postprocess": {
                 "operations": list(POSTPROCESS_OPS), "upscale_models": upscale_models, "tile_sizes": list(TILE_SIZES),
@@ -693,6 +704,52 @@ def create_api(
         job_id = await asyncio.to_thread(submit, "Sequence", values, frames[0], sequence_images=frames,
                                          sequence_prompts=segment_prompts, sequence_seconds=lengths, chain_segments=chain)
         return await respond([job_id], wait)
+
+    @app.post("/randomize", status_code=202, summary="One long video that wanders between poses, in a random order with parts of random lengths")
+    async def randomize(
+        images: list[UploadFile] = File(..., description=f"The poses, 2 to {MAX_POSES}, of the same character in the same place. Each can come up many times"),
+        prompts: str | None = Form(None, description="JSON list, one text per image: what happens on the way to that pose. It is added to 'prompt'"),
+        total_seconds: float | None = Form(None, description=RANDOMIZE["total_seconds"][3]),
+        min_seconds: float | None = Form(None, description=RANDOMIZE["min_seconds"][3]),
+        max_seconds: float | None = Form(None, description=RANDOMIZE["max_seconds"][3]),
+        stay: float | None = Form(None, description=RANDOMIZE["stay"][3]),
+        free: float | None = Form(None, description=RANDOMIZE["free"][3]),
+        loop: bool = Form(False, description="End in the pose it starts with, so that the video can be repeated"),
+        end_frame_strength: float | None = Form(None, description="How strongly each pose guides the part that goes to it"),
+        count: int = Form(1, ge=1, le=20, description="How many videos to queue, each with another order (seed, seed+1, ...); more than 1 returns {\"jobs\": [...]}"),
+        random_seeds: bool = Form(False, description="With count > 1: a new random seed per video instead of seed+1"),
+        wait: bool = Form(False), opts: dict = Depends(generation_options),
+    ):
+        poses = [_read_image(u, "images") for u in images if u.filename]
+        if not 2 <= len(poses) <= MAX_POSES:
+            _bad(f"'images' needs 2 to {MAX_POSES} poses")
+        texts = _json(prompts, "prompts") or [""] * len(poses)
+        if not isinstance(texts, list) or len(texts) != len(poses) or not all(isinstance(t, (str, type(None))) for t in texts):
+            _bad(f"'prompts' must be a JSON list of {len(poses)} strings (one per image)")
+        sent = {"total_seconds": total_seconds, "min_seconds": min_seconds, "max_seconds": max_seconds, "stay": stay, "free": free}
+        chosen = {k: _number(k, v if sent[k] is None else sent[k], lo, hi, False) for k, (v, lo, hi, _) in RANDOMIZE.items()}
+        if chosen["min_seconds"] > chosen["max_seconds"]:
+            _bad("min_seconds can't be more than max_seconds")
+        if chosen["stay"] + chosen["free"] > 1:
+            _bad("stay and free can't be more than 1 together")
+        given = opts | ({"end_frame_strength": end_frame_strength} if end_frame_strength is not None else {})
+        values = resolve("Sequence", given)
+        how = chosen | {"loop": loop, "prompts": [(t or "").strip() for t in texts]}
+        await remember("Sequence", given, {f"sequence_image_{i}": f for i, f in enumerate(poses, 1)},
+                       randomize=how, count=count, random_seeds=random_seeds)
+
+        def add(seed: int) -> str:
+            order, lengths = draw(len(poses), chosen["total_seconds"], chosen["min_seconds"], chosen["max_seconds"], seed,
+                                  chosen["stay"], chosen["free"], loop)
+            ways = ["" if to is None or not how["prompts"][to] else f"{values['prompt'].strip()} {how['prompts'][to]}" for to in order[1:]]
+            return submit("Sequence", values | {"seed": seed}, poses[order[0]], sequence_images=poses, sequence_order=order,
+                          sequence_prompts=ways, sequence_seconds=lengths, randomize=how)
+
+        job_ids = []
+        for i in range(count):
+            seed = random.randint(0, 2**31 - 1) if random_seeds and i else values["seed"] + (0 if random_seeds else i)
+            job_ids.append(await asyncio.to_thread(add, seed))
+        return await respond(job_ids, wait, many=count > 1)
 
     @app.post("/plot", status_code=202, summary="The same video with one to three options changed step by step, put side by side in one video")
     async def make_plot(

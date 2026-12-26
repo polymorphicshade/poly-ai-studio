@@ -34,6 +34,6 @@ export default defineConfig({
   build: { outDir: resolve(root, "dist"), emptyOutDir: true, chunkSizeWarningLimit: 900 },
   server: {
     fs: { allow: [root] },
-    proxy: Object.fromEntries(["/api", "/v1", "/docs", "/openapi.json", "/swagger"].map((path) => [path, gateway])),
+    proxy: Object.fromEntries(["/api", "/v1", "/docs", "/openapi.json", "/swagger"].map((path) => [path, { target: gateway, ws: path === "/api" }])),
   },
 })

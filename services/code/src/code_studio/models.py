@@ -1,0 +1,58 @@
+from __future__ import annotations
+
+import re
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, Field, StringConstraints, model_validator
+
+Cli = Literal["claude", "opencode", "shell"]
+Provider = Literal["own", "local", "anthropic", "openrouter"]
+Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=60)]
+# Of folders: the same on every system, and nothing that leads out of the one they are in.
+Folder = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9._-]{0,59}$")]
+Repository = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500, pattern=r"^((https?|ssh|git)://[^\s-]\S*|[\w.-]+@[\w.-]+:\S+)?$")]
+Line = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^[^\x00-\x1f\x7f]*$")]
+KEYS = ("Enter", "Escape", "Tab", "BTab", "Up", "Down", "Left", "Right", "PageUp", "PageDown", "Space", "BSpace", "C-c", "C-d", "C-l")
+
+
+class Setup(BaseModel):
+    """How an agent is started."""
+    cli: Cli = Field("claude", description="claude: Claude Code, opencode: OpenCode, shell: only a shell")
+    provider: Provider = Field("local", description="Where its model comes from. local: Qwen Chat. anthropic and openrouter: with the key in AI Studio's "
+                                                    "settings, which the agent doesn't get to see. own: sign in inside of it")
+    model: Line = Field("", description="The provider's name of the model. Needed for openrouter; empty: the usual one")
+    context: int | None = Field(None, ge=1000, le=10_000_000, description="How much that model can hold, in tokens, if it is known")
+    auto_approve: bool = Field(False, description="Let it do everything without asking. It can only reach its own two folders, and the internet")
+    git_name: Line = Field("", description="The author of its commits")
+    git_email: Line = Field("", description="The address of that author")
+
+    @model_validator(mode="after")
+    def _model(self):
+        if self.cli != "shell" and self.provider == "openrouter" and not self.model:
+            raise ValueError("Choose one of OpenRouter's models")
+        return self
+
+
+class NewInstance(Setup):
+    name: Name
+    work: Folder | None = Field(None, description="The folder with its work, in work/. Instances with the same one work on the same files. Empty: one named after it")
+    home: Folder = Field("default", description="The folder with its settings, sign-ins, skills and conversations, in homes/. Can be shared too")
+    clone: Repository = Field("", description="A Git repository to start with, if the work folder is empty")
+    start: bool = True
+
+
+class ChangeInstance(BaseModel):
+    """What is left out stays. The agent sees a change when it is started again."""
+    name: Name | None = None
+    setup: Setup | None = None
+
+
+class Input(BaseModel):
+    text: str = Field("", max_length=50_000)
+    enter: bool = Field(True, description="Press Enter after the text")
+    key: Literal[KEYS] | None = Field(None, description="Press this key instead")
+
+
+def folder_name(name: str) -> str:
+    """A folder for something that people named."""
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")[:40] or "work"

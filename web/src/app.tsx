@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { BookOpen, Cpu, File, Loader2, type LucideIcon, AudioLines, Clapperboard, Image, MessageSquareText, Moon, Settings, Sun, Unplug } from "lucide-react"
+import { BookOpen, Box, CodeXml, Cpu, File, Loader2, type LucideIcon, AudioLines, Clapperboard, Image, MessageSquareText, Moon, Settings, Sun, Unplug } from "lucide-react"
 import { useTheme } from "next-themes"
 import { Component, Suspense, useEffect, useState } from "react"
 import { toast } from "sonner"
@@ -15,7 +15,7 @@ import { readStored, Visible, writeStored } from "./lib/hooks"
 import { type ServiceStatus, StatusProvider, useStatus } from "./lib/status"
 import { groups, type Tool, tools } from "./tools"
 
-const ICONS: Record<string, LucideIcon> = { Chat: MessageSquareText, Audio: AudioLines, Image, Video: Clapperboard }
+const ICONS: Record<string, LucideIcon> = { Chat: MessageSquareText, Audio: AudioLines, Image, Video: Clapperboard, "3D": Box, Code: CodeXml }
 
 const fromHash = () => tools.find((t) => t.id === location.hash.slice(1).split("/")[0])
 
@@ -72,11 +72,11 @@ function Shell() {
                 aria-current={active ? "page" : undefined}
                 onClick={() => open(tools.find((t) => t.id === lastOf[group]) ?? tools.find((t) => t.group === group)!)}
                 className={cn(
-                  "focus-visible:ring-ring/50 flex items-center gap-2 rounded-md px-3 py-1.5 font-medium outline-none transition-colors focus-visible:ring-[3px]",
+                  "focus-visible:ring-ring/50 flex items-center gap-2 rounded-md px-3 max-sm:px-2 py-1.5 font-medium outline-none transition-colors focus-visible:ring-[3px]",
                   active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground",
                 )}
               >
-                <Icon className={cn("size-4", active && "text-primary")} />
+                <Icon className={cn("size-4 max-sm:hidden", active && "text-primary")} />
                 {group}
               </button>
             )

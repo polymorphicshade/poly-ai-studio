@@ -1,0 +1,234 @@
+"""The REST API. AI Studio's gateway serves /api/... as /api/blender/..."""
+
+from __future__ import annotations
+
+import asyncio
+import io
+from contextlib import asynccontextmanager
+from pathlib import Path
+from typing import Any
+
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, Response
+from PIL import Image, ImageOps, UnidentifiedImageError
+from pydantic import ValidationError
+
+from . import __version__
+from .agent import Agent
+from .config import Settings as Config
+from .history import HistoryError
+from .models import ChangeProject, NewProject, Settings, slug
+from .runs import Busy, Runs
+from .store import NotFound, Store
+from .worker import Blender, WorkerError
+
+DESCRIPTION = """Builds 3D scenes in Blender from descriptions.
+
+A language model writes the Python code that builds them, looks at pictures of the result, and corrects it: Qwen Chat, or one of Anthropic's or
+OpenRouter's with a key in the settings of AI Studio. Blender runs in a container of its own, without a network.
+
+Every project is a Git repository, and every request that changes the scene is a commit in it, with the scene (`scene.blend`), a picture
+(`preview.png`), a list of its objects (`scene.json`) and the code that was used (`changes.py`)."""
+
+MAX_IMAGE, MAX_IMAGES, MAX_SCENE = 30 * 2**20, 4, 500 * 2**20
+FORMATS = {  # what a version can be downloaded as: type, file name and for whom
+    "blend": ("application/x-blender", ".blend", "Blender"),
+    "glb": ("model/gltf-binary", ".glb", "Godot, Unreal Engine and web pages (glTF)"),
+    "fbx": ("application/octet-stream", ".fbx", "Unity (FBX)"),
+    "obj": ("application/zip", "-obj.zip", "Most 3D programs (OBJ)"),
+    "stl": ("model/stl", ".stl", "3D printers (STL, in millimetres)"),
+    "usdz": ("model/vnd.usdz+zip", ".usdz", "Apple devices and film tools (USD)"),
+}
+READS = ("blend", "glb", "fbx", "obj", "stl", "ply", "usdz")
+FOREVER = {"Cache-Control": "private, max-age=31536000, immutable"}  # a version never changes
+PNG = {200: {"content": {"image/png": {}}}}
+JPEG = {200: {"content": {"image/jpeg": {}}}}
+ANY = {200: {"content": {"application/octet-stream": {}}}}
+
+
+def _picture(data: bytes) -> bytes:
+    """As the models take it."""
+    try:
+        image = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
+        image.thumbnail((1280, 1280))
+        if "A" in image.getbands() or "transparency" in image.info:
+            image = image.convert("RGBA")
+            image = Image.alpha_composite(Image.new("RGBA", image.size, "white"), image)
+        out = io.BytesIO()
+        image.convert("RGB").save(out, "JPEG", quality=90)
+        return out.getvalue()
+    except (UnidentifiedImageError, Image.DecompressionBombError, OSError, ValueError, SyntaxError) as e:
+        raise HTTPException(400, "That file is not a picture that can be read") from e
+
+
+async def _read(upload: UploadFile, most: int) -> bytes:
+    data = await upload.read(most + 1)
+    if not data:
+        raise HTTPException(400, "The file is empty")
+    if len(data) > most:
+        raise HTTPException(413, f"The file is too large ({most // 2**20} MB at most)")
+    return data
+
+
+def create_app(config: Config, http_client: Any = None) -> FastAPI:
+    """``http_client``: for tests, instead of the network."""
+    store, blender = Store(config.data_dir), Blender(config.worker_url)
+    agent = Agent(config.gateway_url, http_client)
+    runs = Runs(store, blender, agent, config.timeout)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        yield
+        await runs.close()
+        await agent.close()
+
+    app = FastAPI(title="Blender", version=__version__, description=DESCRIPTION, lifespan=lifespan)
+
+    def answers(error: type[Exception], status: int) -> None:
+        @app.exception_handler(error)
+        async def handler(_: Request, e: Exception):
+            return JSONResponse({"detail": str(e)}, status)
+
+    for error, status in ((NotFound, 404), (WorkerError, 502), (HistoryError, 500), (Busy, 409)):
+        answers(error, status)
+
+    async def shown(project: dict[str, Any]) -> dict[str, Any]:
+        versions = await store.history(project).versions()
+        return {**{k: project[k] for k in ("id", "name", "created", "updated", "settings", "chat")}, "versions": versions, "run": runs.status(project["id"])}
+
+    async def version_of(project_id: str, version_id: str) -> tuple[dict[str, Any], dict[str, Any]]:
+        project = store.get(project_id)
+        versions = await store.history(project).versions()
+        found = versions[:1] if version_id == "latest" else [v for v in versions if v["id"] == version_id]
+        if not found:
+            raise NotFound("No such version")
+        return project, found[0]
+
+    # ------------------------------------------------------------------ service
+
+    @app.get("/api/health", tags=["service"])
+    async def health():
+        return {"ok": True, "version": __version__, "loaded": []}
+
+    @app.post("/api/unload", tags=["service"])
+    async def unload(wait: bool = False):
+        """There is nothing to unload: the models belong to other services."""
+        return {"unloaded": [], "vram": None}
+
+    @app.get("/api/options", tags=["service"], summary="The formats, and whether Blender is running")
+    async def options():
+        """``problem`` says why nothing can be made, if so."""
+        return {"problem": await blender.problem(), "formats": [{"id": k, "name": v[2]} for k, v in FORMATS.items()], "reads": READS}
+
+    # ------------------------------------------------------------------ projects
+
+    @app.get("/api/projects", tags=["projects"], summary="All projects, the one last changed first")
+    async def projects():
+        return [{k: p[k] for k in ("id", "name", "created", "updated")} | {"state": runs.status(p["id"])["state"]} for p in store.list()]
+
+    @app.post("/api/projects", tags=["projects"], status_code=201, summary="Create a project")
+    async def create(new: NewProject):
+        """Its ``id`` is also the name of its folder, a Git repository, on the server."""
+        return await shown(await store.create(new.name, new.settings))
+
+    @app.get("/api/projects/{project_id}", tags=["projects"], summary="A project")
+    async def get(project_id: str):
+        """``run`` says what is being done, ``versions`` has the newest first, and ``chat`` is what was asked for and what was done."""
+        return await shown(store.get(project_id))
+
+    @app.patch("/api/projects/{project_id}", tags=["projects"], summary="Change the name or some of the settings")
+    async def change(project_id: str, new: ChangeProject):
+        project = store.get(project_id)
+        if new.settings is not None:
+            try:
+                project["settings"] = Settings(**project["settings"] | new.settings).model_dump()
+            except ValidationError as e:
+                raise HTTPException(422, "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}".removeprefix(": ") for x in e.errors())) from e
+        project["name"] = new.name or project["name"]
+        store.save(project)
+        return await shown(project)
+
+    @app.delete("/api/projects/{project_id}", tags=["projects"], status_code=204, summary="Delete a project with all its versions")
+    async def delete(project_id: str):
+        store.get(project_id)
+        await runs.leave(project_id)
+        store.delete(project_id)
+
+    # ------------------------------------------------------------------ work
+
+    @app.post("/api/projects/{project_id}/run", tags=["work"], status_code=202, summary="Ask for something to be built or changed")
+    async def run(project_id: str, prompt: str = Form(..., min_length=1, max_length=20_000, description="What should be there, or be different"),
+                  images: list[UploadFile] = File([], description="Up to 4 pictures of what it should look like")):
+        """The work goes on by itself: ask for the project to follow it. If the scene has changed at the end, there is a new version."""
+        if not prompt.strip():
+            raise HTTPException(422, "Write what you want")
+        if len(images) > MAX_IMAGES:
+            raise HTTPException(422, f"{MAX_IMAGES} pictures at most")
+        pictures = [await asyncio.to_thread(_picture, await _read(i, MAX_IMAGE)) for i in images]
+        project = store.get(project_id)
+        runs.ask(project, prompt.strip(), pictures)
+        return await shown(project)
+
+    @app.post("/api/projects/{project_id}/stop", tags=["work"], summary="Stop the work. What was done so far becomes a version")
+    async def stop(project_id: str):
+        project = store.get(project_id)
+        await runs.stop(project_id)
+        return await shown(project)
+
+    @app.get("/api/projects/{project_id}/images/{name}", tags=["work"], response_class=FileResponse, responses=JPEG, summary="A picture in the chat")
+    async def image(project_id: str, name: str):
+        return FileResponse(store.image(store.get(project_id), name), media_type="image/jpeg", headers=FOREVER)
+
+    @app.post("/api/projects/{project_id}/files", tags=["work"], summary="Put a model of your own into the scene")
+    async def add_file(project_id: str, file: UploadFile = File(..., description="A .blend takes the place of the scene. GLB, FBX, OBJ, STL, PLY and USDZ are added to it")):
+        """It becomes a new version."""
+        name = Path((file.filename or "file").replace("\\", "/")).name[:80]
+        kind = name.rpartition(".")[2].lower()
+        if kind not in READS:
+            raise HTTPException(415, f"Blender can read these files here: {', '.join(READS)}")
+        data = await _read(file, MAX_SCENE)
+        project = store.get(project_id)
+        await runs.add_file(project, name, kind, data)
+        return await shown(project)
+
+    # ------------------------------------------------------------------ versions
+
+    @app.post("/api/projects/{project_id}/versions/{version_id}/restore", tags=["versions"], summary="Go back to a version")
+    async def restore(project_id: str, version_id: str):
+        """It is stored as a new version, so the ones in between stay."""
+        project, version = await version_of(project_id, version_id)
+        await runs.restore(project, version)
+        return await shown(project)
+
+    @app.get("/api/projects/{project_id}/versions/{version_id}/preview", tags=["versions"], response_class=Response, responses=PNG, summary="The picture of a version")
+    async def preview(project_id: str, version_id: str):
+        project, version = await version_of(project_id, version_id)
+        picture = await store.history(project).read(version["id"], "preview.png")
+        if not picture:
+            raise NotFound("This version has no picture")
+        return Response(picture, media_type="image/png", headers=FOREVER if version_id != "latest" else {"Cache-Control": "no-cache"})
+
+    @app.get("/api/projects/{project_id}/versions/{version_id}/code", tags=["versions"], response_class=Response, responses={200: {"content": {"text/plain": {}}}},
+             summary="The code that made a version from the one before")
+    async def code(project_id: str, version_id: str):
+        project, version = await version_of(project_id, version_id)
+        return Response(await store.history(project).read(version["id"], "changes.py") or b"", media_type="text/plain; charset=utf-8")
+
+    @app.get("/api/projects/{project_id}/versions/{version_id}/files/{format}", tags=["versions"], response_class=Response, responses=ANY, summary="Download a version")
+    async def download(project_id: str, version_id: str, format: str):
+        """``version_id`` can be ``latest``. ``/api/options`` has the formats: fbx for Unity, glb for Godot, blend, obj, stl and usdz."""
+        if format not in FORMATS:
+            raise HTTPException(404, f"The formats are {', '.join(FORMATS)}")
+        project, version = await version_of(project_id, version_id)
+        data = await store.history(project).read(version["id"], "scene.blend")
+        if data is None:
+            raise NotFound("This version has no scene")
+        name = slug(project["name"])
+        if format != "blend":
+            data = await runs.export(data, format, name)
+        media_type, ending, _ = FORMATS[format]
+        # Nothing in here is ours, so no browser should open it.
+        headers = {"Content-Disposition": f'attachment; filename="{name}-{version["id"][:7]}{ending}"', "X-Content-Type-Options": "nosniff"}
+        return Response(data, media_type=media_type, headers=headers)
+
+    return app

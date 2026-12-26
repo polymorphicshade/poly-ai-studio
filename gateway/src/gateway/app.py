@@ -18,9 +18,10 @@ from fastapi.staticfiles import StaticFiles
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.routing import Route, WebSocketRoute
+from starlette.websockets import WebSocket
 
 from . import __version__
-from .auth import GuardMiddleware
+from .auth import GuardMiddleware, from_own_page
 from .docs import SWAGGER, merged_openapi
 from .files import Keeper
 from .files_api import add_file_routes
@@ -28,6 +29,7 @@ from .hub import Hub, ServiceError
 from .jobs import Jobs
 from .jobs_api import add_job_routes
 from .preferences import Preferences, add_settings_routes
+from .providers import Providers, add_provider_routes
 from .proxy import Proxy, raw_path
 from .services import Service
 
@@ -73,8 +75,22 @@ def _forward(hub: Hub, proxy: Proxy):
     return forward
 
 
+def _join(hub: Hub, proxy: Proxy):
+    """The same for websockets, which the terminals use."""
+
+    async def join(ws: WebSocket):
+        path = raw_path(ws.scope)
+        own = [(service, own) for service in hub.services.values() if (own := service.to_internal(path)) is not None]
+        if not own or not from_own_page(ws.headers):
+            return await ws.close(1008)
+        await proxy.websocket(ws, *own[0])
+
+    return join
+
+
 def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[Preferences] = None,
-               embed: Optional[dict[str, Any]] = None, outputs_dir: Optional[Path] = None, keep_audio: bool = True, jobs_dir: Optional[Path] = None) -> FastAPI:
+               embed: Optional[dict[str, Any]] = None, outputs_dir: Optional[Path] = None, keep_audio: bool = True, jobs_dir: Optional[Path] = None,
+               providers: Optional[Providers] = None) -> FastAPI:
     """``embed``: where browsers find the services' own web UIs
     ({"port": ..., "https_port": ..., "url": ...}). ``outputs_dir``: the folder with the services' results.
     ``keep_audio``: store the audio there too, which its services only send. ``jobs_dir``: where jobs are kept; None: only until
@@ -128,6 +144,7 @@ def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[P
             raise HTTPException(e.status, str(e)) from e
 
     add_settings_routes(app, preferences)
+    add_provider_routes(app, providers or Providers(preferences))
     add_job_routes(app, jobs)
     if outputs_dir is not None:
         add_file_routes(app, outputs_dir, hub.services)
@@ -146,6 +163,7 @@ def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[P
 
     for prefix in ("/api", "/v1"):
         app.add_api_route(prefix + "/{path:path}", _forward(hub, proxy), methods=METHODS, include_in_schema=False)
+    app.add_api_websocket_route("/api/{path:path}", _join(hub, proxy))
 
     # ------------------------------------------------------------------ web UI
 
@@ -174,13 +192,15 @@ def create_embed_app(hub: Hub, service: Service, preferences: Optional[Preferenc
     return GuardMiddleware(Starlette(routes=[Route("/{path:path}", http, methods=METHODS), WebSocketRoute("/{path:path}", websocket)]), preferences)
 
 
-def create_inner_app(hub: Hub, preferences: Optional[Preferences] = None) -> Starlette:
+def create_inner_app(hub: Hub, preferences: Optional[Preferences] = None, providers: Optional[Providers] = None) -> Starlette:
     """For the services themselves, without a password, because only they can reach it.
 
     ``GET /lease/<service>`` answers "granted" when the service has the GPU, which it keeps until it hangs up.
     ``/api/<service>/...``, ``/v1/...`` and ``/api/status`` are the same as outside: a service that uses the others' models
-    asks here, and each request gets its turn. What comes back isn't kept in the files of the service that made it."""
+    asks here, and each request gets its turn. What comes back isn't kept in the files of the service that made it.
+    ``/providers/<id>/v1/...`` is another provider's API, with the key from the settings."""
     preferences = preferences or Preferences()
+    providers = providers or Providers(preferences)
     forward = _forward(hub, Proxy(hub, preferences))
 
     async def status(_: Request):
@@ -225,4 +245,5 @@ def create_inner_app(hub: Hub, preferences: Optional[Preferences] = None) -> Sta
 
     return Starlette(exception_handlers={StarletteHTTPException: problem},
                      routes=[Route("/lease/{service}", lease), Route("/api/status", status),
+                             Route("/providers/{provider}/{path:path}", providers.forward, methods=["GET", "POST"]),
                              *(Route(prefix + "/{path:path}", forward, methods=METHODS) for prefix in ("/api", "/v1"))])

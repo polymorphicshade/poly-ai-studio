@@ -237,6 +237,73 @@ services:
       - ${CONFIG_DIR:-./data/config}/face:/data/faces
       - ${OUTPUTS_DIR:-./data/outputs}/face:/data/outputs
 
+  # -------------------------------------------------------------------------------------------------------------- 3D
+  # Has no models: they are asked through the gateway. What they write runs in blender-worker.
+  blender:
+    <<: *container
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      blender-worker:
+        condition: service_started
+    build: ./services/blender
+    image: ai-studio-blender
+    environment:
+      GATEWAY_URL: http://gateway:8090   # where the models are
+      BLENDER_TIMEOUT: ${BLENDER_TIMEOUT:-300}
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/blender:/data/projects
+      - blender-socket:/run/blender
+    stop_grace_period: 1m   # to store what a model has built so far
+
+  # Blender itself. It runs code that a model wrote, so it has no network and none of your folders: only the socket.
+  blender-worker:
+    <<: *container
+    build: ./services/blender/worker
+    image: ai-studio-blender-worker
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 2048
+    mem_limit: ${BLENDER_MEMORY:-16g}
+    volumes:
+      - blender-socket:/run/blender
+
+  # ------------------------------------------------------------------------------------------------------------ code
+  # Starts a container for each coding agent. For that it needs Docker's socket, and whoever has that can do anything on this
+  # machine: this service has it, the agents don't. Without the Code tab, remove code and code-agent here.
+  code:
+    <<: *container
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      code-agent:
+        condition: service_completed_successfully
+    build: ./services/code
+    image: ai-studio-code
+    user: "0:0"   # only root can use the socket everywhere
+    environment:
+      GATEWAY_URL: http://gateway:8090   # where the models are
+      CHAT_CONTEXT: ${CHAT_CONTEXT:-65536}   # to tell the agents how much the local model can hold
+      CODE_MEMORY: ${CODE_MEMORY:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ${CONFIG_DIR:-./data/config}/code:/data/config
+      - ${CODE_DIR:-./data/code}:/data/code
+    networks: [default, agents]
+
+  # Only here to build the image of the agents. It ends right away.
+  code-agent:
+    build:
+      context: ./services/code/agent
+      args:
+        CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-2.1.358}
+        OPENCODE_VERSION: ${OPENCODE_VERSION:-1.19.6}
+    image: ai-studio-code-agent
+    entrypoint: ["true"]
+    network_mode: none
+    restart: "no"
+
   # Runs once before the others: makes the folders above and gives the ones Docker made as root to uid 1000, the user
   # every service runs as. Folders that belong to someone else are left alone.
   init:
@@ -249,6 +316,7 @@ services:
       - ${LORAS_DIR:-./data/models/framepack-loras}:/data/loras
       - ${WAN_LORAS_DIR:-./data/models/wan-loras}:/data/wan-loras
       - ${CHAT_MODELS_DIR:-./data/models/my-chat-models}:/data/chat-models
+      - ${CODE_DIR:-./data/code}:/data/code
     working_dir: /data
     command:
       - sh
@@ -262,14 +330,20 @@ services:
             config/gateway/tls config/qwen-chat config/character config/chatterbox/library config/chatterbox/prompts config/qwen-tts \
             config/stable-diffusion/models config/stable-diffusion/outputs config/stable-diffusion \
             config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack \
-            config/wan config/animation config/face
+            config/wan config/animation config/face config/blender config/code \
+            code/homes code/work
         do
             mkdir -p "$$dir"
             [ "$$(stat -c %u "$$dir")" != 0 ] || chown -R 1000:1000 "$$dir" || echo "$$dir belongs to root, which can't be changed"
         done
-        for dir in models outputs config config/gateway config/chatterbox loras wan-loras chat-models; do
+        for dir in models outputs config config/gateway config/chatterbox loras wan-loras chat-models code; do
             [ "$$(stat -c %u "$$dir")" != 0 ] || chown 1000:1000 "$$dir" || true
         done
 
 volumes:
+  blender-socket:
   stable-diffusion-packages:   # Python packages, with those the WebUI's extensions add (filled from the image at first)
+
+networks:
+  agents:   # the coding agents are here, away from the other services
+    name: ai-studio-agents

@@ -11,6 +11,7 @@ A video generation studio for [FramePack](https://github.com/lllyasviel/FramePac
 | **F1** | The FramePack F1 model, which generates forwards in time. |
 | **Video**, **Video with Endframe**, **Video F1** | Extends an input video, optionally towards an end frame, and can join the result onto the source. |
 | **Sequence** | One video through 2 to 10 keyframes: each gap between neighbouring keyframes is its own Original with Endframe segment with its own prompt and length, and the segments are joined into one video. With **Seamless transitions** on, each segment starts from the frame the previous one actually ended on, so the joins have no jump. |
+| **Randomize** | One long video of a character that wanders between 2 to 30 pictures of its poses, for example for a compilation of idle animations. The order is random, and so is the length of each part, between a minimum and a maximum. Each part starts where the one before really ended, so there are no cuts. Some parts can stay in their pose, some can go where the model takes them, and the video can end where it began, to be looped. |
 
 Every type runs in the same job queue. Other features:
 
@@ -38,6 +39,7 @@ Generation jobs share one queue with those of the web UI. Post-processing jobs r
 | POST | `/api/extend` | Video extension: `video` or `source_job`, `prompt`, `model` (`original` = Video, `f1` = Video F1), optional `end_frame`, `combine_with_source`, `context_frames` |
 | POST | `/api/batch` | `images[]`, one job each with the same settings; seeds count up from `seed` unless `random_seeds` |
 | POST | `/api/sequence` | `images[]` (2–10 keyframes, in order), `prompts` JSON list (one per segment; blank entries use `prompt`), `segment_seconds` JSON list (default: `seconds` each), `chain` (seamless joins, default true), `end_frame_strength` |
+| POST | `/api/randomize` | `images[]` (2–30 poses, in any order), `prompt`, `prompts` JSON list (one per pose, added to `prompt` on the way to it), `total_seconds`, `min_seconds` and `max_seconds` of a part, `stay` and `free` (shares of the parts that stay in a pose, or have no target), `loop`, `end_frame_strength`, `count`. The seed decides the order too |
 | POST | `/api/plot` | `x`, `y` and `z` (JSON, e.g. `{"axis": "steps", "values": "15-30 [3]"}`; `y` and `z` are optional), otherwise like `/api/generate`. `/api/options` has the axes |
 | POST | `/api/enhance` · `/api/caption` | `prompt` → a more detailed prompt · `image` → a prompt describing it |
 | POST | `/api/postprocess` | `video` or `source_job`, or several with `videos[]` and `source_jobs` (JSON list), and `operations` JSON: a chain of `upscale`, `interpolate`, `filters`, `loop` and `export` steps |

@@ -54,7 +54,7 @@ def queue_kind(job) -> str:
         return "plot"
     model_type = job.params.get("model_type")
     if model_type == "Sequence":
-        return "sequence"
+        return "randomize" if job.params.get("randomize") else "sequence"
     return "extend" if model_type in ("Video", "Video F1") else "generate"
 
 

@@ -37,6 +37,13 @@ def make_backend():
         await ws.send_bytes(b"x" * size)
         await ws.close(4321)
 
+    @app.websocket("/api/socket")
+    async def socket(ws: WebSocket):
+        await ws.accept()
+        await ws.send_json({"q": ws.query_params.get("q"), "cookie": ws.headers.get("cookie"), "authorization": ws.headers.get("authorization")})
+        while (message := await ws.receive())["type"] == "websocket.receive":
+            await ws.send_bytes(message["bytes"])
+
     @app.websocket("/forever")
     async def forever(ws: WebSocket):
         await ws.accept()
@@ -89,6 +96,26 @@ def test_websockets_need_the_password_too(backend):
     with serve(create_embed_app(hub, hub.services["stable-diffusion"], Preferences(auth="me:pw"))) as port:
         with pytest.raises(InvalidStatus):
             connect(f"ws://127.0.0.1:{port}/queue/join", proxy=None)
+
+
+def test_websockets_of_the_api(backend):
+    app, hub = backend
+    with serve(create_app(hub)) as port:
+        address = f"ws://127.0.0.1:{port}/api/code/socket?q=1"
+        own = {"Origin": f"http://127.0.0.1:{port}", "Cookie": "ai_studio_session=z", "Authorization": "Bearer pw"}
+        for headers in ({}, own, {"Origin": "https://studio.lan", "X-Forwarded-Host": "studio.lan"}):
+            with connect(address, additional_headers=headers, proxy=None) as ws:
+                assert json.loads(ws.recv()) == {"q": "1", "cookie": None, "authorization": None}
+                ws.send(b"\x1b[A")
+                assert ws.recv() == b"\x1b[A"
+        for headers in ({"Origin": "https://evil.example"}, {"Origin": "null"}, {"Origin": f"http://127.0.0.1:{port + 1}"}):
+            with pytest.raises(InvalidStatus):
+                connect(address, additional_headers=headers, proxy=None)
+        with pytest.raises(InvalidStatus):
+            connect(f"ws://127.0.0.1:{port}/api/nothing", proxy=None)
+    with serve(create_app(hub, preferences=Preferences(auth="me:pw"))) as port:
+        with pytest.raises(InvalidStatus):
+            connect(f"ws://127.0.0.1:{port}/api/code/socket", proxy=None)
 
 
 def test_leaving_a_stream_ends_it_in_the_service(backend):

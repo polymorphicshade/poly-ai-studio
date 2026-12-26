@@ -96,6 +96,16 @@ def _cookie_name(scope) -> str:
     return COOKIE + ("_tls" if _secure(scope) else "")
 
 
+def from_own_page(headers) -> bool:
+    """Whether a websocket was opened by one of our own pages, or by a program, which has no Origin. Browsers let every website
+    open one to any address, and only tell which website it was."""
+    origin = headers.get("origin")
+    if origin is None:
+        return True
+    host = origin.partition("://")[2].lower()  # nothing in "null", which sandboxed pages send
+    return bool(host) and host in (headers.get("host", "").lower(), headers.get("x-forwarded-host", "").lower())
+
+
 def _basic(authorization: bytes) -> Optional[tuple[bytes, bytes]]:
     scheme, _, value = authorization.partition(b" ")
     if scheme.lower() != b"basic":

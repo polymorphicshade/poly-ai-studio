@@ -230,6 +230,7 @@ def create_metadata(job_params, job_id, settings, save_placeholder=False):
         "sequence_prompts": job_params.get('sequence_prompts', None),
         "sequence_seconds": job_params.get('sequence_seconds', None),
         "chain_segments": job_params.get('chain_segments', None),
+        "randomize": job_params.get('randomize', None),
 
         # Combine with source video
         "combine_with_source": job_params.get('combine_with_source', False),

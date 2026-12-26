@@ -104,6 +104,7 @@ def worker(
     sequence_prompts=None,  # Sequence: one prompt per segment (blank: prompt_text)
     sequence_seconds=None,  # Sequence: one length per segment
     chain_segments=True,  # Sequence: start each segment from the last frame of the one before
+    randomize=None,  # Sequence: how it was drawn, if it was (only for the metadata)
     reuse_loaded_model=False  # Keep the loaded transformer if it is already this model type (sequence segments)
 ):
     """

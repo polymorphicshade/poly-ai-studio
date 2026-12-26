@@ -11,6 +11,7 @@ from gateway.services import load_services
 ROOT = SERVICES.parent
 TEXT = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
 COMPOSE = yaml.safe_load(TEXT)["services"]
+HELPERS = {"code-agent", "blender-worker"}  # containers that only their own service knows
 CODE = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("#"))
 MANIFESTS = {s.id: s for s in load_services(SERVICES, {}).values()}
 FOLDERS = {"MODELS_DIR": "models", "OUTPUTS_DIR": "outputs", "CONFIG_DIR": "config"}
@@ -28,7 +29,7 @@ def context(name: str):
 
 
 def test_every_service_is_there():
-    assert set(COMPOSE) == {"gateway", "init", *MANIFESTS}
+    assert set(COMPOSE) == {"gateway", "init", *HELPERS, *MANIFESTS}
 
 
 def test_only_the_gateway_is_reachable():
@@ -51,7 +52,7 @@ def test_links_go_through_the_gateway():
         if base := service.get("environment", {}).get("API_BASE_URL"):
             assert MANIFESTS[name].to_internal(base + "/x") == "/api/x"
     assert COMPOSE["stable-diffusion"]["environment"]["GPU_LEASE_URL"] == "http://gateway:8090/lease/stable-diffusion"
-    for name in ("character", "animation", "face"):
+    for name in ("character", "animation", "face", "blender", "code"):
         assert COMPOSE[name]["environment"]["GATEWAY_URL"] == "http://gateway:8090"
 
 
@@ -87,11 +88,24 @@ def test_init_makes_every_folder():
             "config/stable-diffusion/models", "config/stable-diffusion/outputs"} <= made
 
 
-@pytest.mark.parametrize("name", [n for n in COMPOSE if n != "init"])
+def test_what_models_write_is_locked_in():
+    """The worker has no way out, and only the Code service has Docker's socket."""
+    worker = COMPOSE["blender-worker"]
+    assert worker["network_mode"] == "none" and worker["cap_drop"] == ["ALL"] and worker["volumes"] == ["blender-socket:/run/blender"] and "environment" not in worker
+    assert [name for name, service in COMPOSE.items() if "docker.sock" in str(service)] == ["code"]
+    assert [name for name, service in COMPOSE.items() if "agents" in service.get("networks", [])] == ["code"]
+    assert [name for name, service in COMPOSE.items() if service.get("privileged") or service.get("user")] == ["code"]
+    settings = (SERVICES / "code" / "src" / "code_studio" / "config.py").read_text(encoding="utf-8")
+    assert COMPOSE["code-agent"]["image"] in settings and yaml.safe_load(TEXT)["networks"]["agents"]["name"] in settings
+    worker_text, prompt = dockerfile("blender-worker"), (SERVICES / "blender" / "src" / "blender_studio" / "agent.py").read_text(encoding="utf-8")
+    assert f"Blender {re.search(r'bpy==(\d+\.\d+)', worker_text)[1]}" in prompt
+
+
+@pytest.mark.parametrize("name", [n for n in COMPOSE if n not in ("init", "code-agent")])
 def test_containers(name):
     service, text = COMPOSE[name], dockerfile(name)
     assert service["image"].startswith("ai-studio-") and service["restart"] == "unless-stopped"
-    if name == "gateway" or MANIFESTS[name].uses_gpu:
+    if name == "gateway" or name in MANIFESTS and MANIFESTS[name].uses_gpu:
         assert service["deploy"]["resources"]["reservations"]["devices"][0]["driver"] == "nvidia"
     else:
         assert "deploy" not in service

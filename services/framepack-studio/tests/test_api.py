@@ -175,6 +175,7 @@ def env(tmp_path, monkeypatch):
         params = {
             "model_type": kw["model_type"], "input_image": kw["input_image"], "prompt_text": kw["prompt_text"],
             "seed": kw["seed"], "steps": kw["steps"], "output_dir": settings.get("output_dir"),
+            "randomize": kw.get("randomize"),
         }
         return params if only_params else job_queue.add_job(params)
 
@@ -415,6 +416,32 @@ def test_sequence(env):
     for data, files in bad:
         assert c.post("/api/sequence", data=data, files=files).status_code == 400, data
     assert c.get("/api/options").json()["sequence"] == {"min_images": 2, "max_images": 10}
+
+
+def test_randomize(env):
+    c = env.client
+    images = [("images", (f"{i}.png", png(color=(i * 60, 0, 0)), "image/png")) for i in range(3)]
+    data = {"prompt": "a knight", "prompts": json.dumps(["", "sits down", "waves"]), "total_seconds": 40, "min_seconds": 2,
+            "max_seconds": 5, "stay": 0, "free": 0.3, "loop": "true", "seed": 5, "wait": "true"}
+    body = c.post("/api/randomize", data=data, files=images).json()
+    assert body["status"] == "done" and body["kind"] == "randomize" and body["model_type"] == "Sequence"
+    kw = env.submitted[-1]
+    order, lengths, prompts = kw["sequence_order"], kw["sequence_seconds"], kw["sequence_prompts"]
+    assert len(kw["sequence_images"]) == 3 and len(order) == len(lengths) + 1 == len(prompts) + 1
+    assert set(order) == {0, 1, 2, None} and order[0] == order[-1] and sum(lengths) == pytest.approx(40, abs=0.2)
+    assert {(to, text) for to, text in zip(order[1:], prompts)} == {(None, ""), (0, ""), (1, "a knight sits down"), (2, "a knight waves")}
+    assert kw["randomize"]["prompts"] == ["", "sits down", "waves"] and kw["randomize"]["max_seconds"] == 5
+
+    # The seed decides everything, so the same one makes the same video, and the next one another.
+    jobs = c.post("/api/randomize", data=data | {"count": 2}, files=images).json()["jobs"]
+    assert [j["seed"] for j in jobs] == [5, 6] and env.submitted[-2]["sequence_order"] == order
+    assert (env.submitted[-1]["sequence_order"], env.submitted[-1]["sequence_seconds"]) != (order, lengths)
+
+    bad = [({}, images[:1]), ({"prompts": '["a"]'}, images), ({"min_seconds": 6}, images), ({"stay": 0.8}, images),
+           ({"total_seconds": 5000}, images), ({"prompt": ""}, images), ({}, images * 11)]
+    for change, files in bad:
+        assert c.post("/api/randomize", data=data | change, files=files).status_code == 400, change
+    assert c.get("/api/options").json()["randomize"]["max_images"] == 30
 
 
 def test_generate_count_queues_several_jobs(env):

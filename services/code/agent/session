@@ -1,0 +1,36 @@
+#!/bin/bash
+# What is in the terminal: the agent, and a shell once it has ended.
+# AGENT_CLI: claude, opencode or shell. AGENT_ARGS: its arguments. AGENT_CLONE: a Git repository for an empty work folder.
+
+if [ -n "$AGENT_CLONE" ] && [ -z "$(ls -A .)" ]; then
+    echo "Cloning $AGENT_CLONE"
+    git clone -- "$AGENT_CLONE" . || echo "That didn't work. The folder is still empty."
+fi
+
+read -r -a args <<<"$AGENT_ARGS"
+case "$AGENT_CLI" in
+claude)
+    # With a key or a model from AI Studio there is nothing to sign in to.
+    if [ -n "$ANTHROPIC_AUTH_TOKEN" ] && [ ! -e ~/.claude.json ]; then
+        echo '{"hasCompletedOnboarding": true}' >~/.claude.json
+    fi
+    # Claude Code keeps the conversations about a folder under its path, with - for everything else than letters and digits.
+    if compgen -G ~/.claude/projects/"${PWD//[^A-Za-z0-9]/-}"/'*.jsonl' >/dev/null; then
+        args+=(--continue)
+    fi
+    claude "${args[@]}"
+    ;;
+opencode)
+    if [ -n "$(opencode session list 2>/dev/null)" ]; then
+        args+=(--continue)
+    fi
+    opencode "${args[@]}"
+    ;;
+esac
+code=$?
+
+if [ "$AGENT_CLI" != shell ]; then
+    [ "$code" = 0 ] || printf '\n%s ended with code %s.\n' "$AGENT_CLI" "$code"
+    printf '\nThis is a shell in the same container. "%s" starts the agent again.\n\n' "$AGENT_CLI"
+fi
+exec bash

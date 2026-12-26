@@ -1,6 +1,6 @@
 # AI Studio
 
-One web UI and one REST API for text, audio, image and video models on your own NVIDIA GPU.
+One web UI and one REST API for text, audio, image and video models on your own NVIDIA GPU, and for 3D scenes and coding agents that use them.
 
 | Tab | Tool | What it does |
 |---|---|---|
@@ -12,16 +12,18 @@ One web UI and one REST API for text, audio, image and video models on your own 
 | Audio | [ACE Step](services/ace-step/README.md) | Songs with vocals and instrumental music, covers, repainting, extending, single tracks |
 | Image | [Qwen Image](services/qwen-image/README.md) | Generation, editing, ControlNet, combining images, cutouts, upscaling |
 | Image | [Stable Diffusion](services/stable-diffusion-webui/README.md) | The Stable Diffusion WebUI, with ControlNet and other extensions |
-| Video | [Framepack](services/framepack-studio/README.md) | Image to video, keyframe sequences, extending, comparing settings side by side, and post-processing videos |
+| Video | [Framepack](services/framepack-studio/README.md) | Image to video, keyframe sequences, long videos that wander between poses at random, extending, comparing settings side by side, and post-processing videos |
 | Video | [Wan](services/wan/README.md) | A picture of a character moves like the person in a video, or takes that person's place |
 | Video | [Animation](services/animation/README.md) | The same in steps you can look at and correct: key poses from a video, drawn by Qwen Image and joined by Framepack |
 | Video | [Face](services/face/README.md) | Gives someone in a finished video the face of a picture, or keeps a face the same in every frame |
+| 3D | [Blender](services/blender/README.md) | 3D scenes and models from a description, with every version in Git, for Blender, Unity, Godot and others |
+| Code | [Code](services/code/README.md) | Claude Code and OpenCode in containers of their own, used in the browser |
 
 The tools share the GPU by themselves. When a request needs another tool's model, it waits until the running work is done, the other tools' models are unloaded, and then it starts. **Unload models** at the top right frees the GPU for other programs.
 
 Work goes on when you close the page, and is there when you come back. The jobs button at the top right shows what waits, runs and was made, whichever tool, browser or program started it, and cancels it.
 
-The file button lists everything the tools have made, to look at, download and delete. The settings button has a password for the web UI and the API, and **Auto Unload Models**: turn it off to leave models loaded when you go back and forth between tools whose models fit on the GPU together.
+The file button lists everything the tools have made, to look at, download and delete. The settings button has a password for the web UI and the API, and **Auto Unload Models**: turn it off to leave models loaded when you go back and forth between tools whose models fit on the GPU together. It also takes keys for Anthropic and OpenRouter, for Blender and Code: they work with Qwen Chat, but larger models are better at this.
 
 ## Quick start
 
@@ -46,30 +48,35 @@ To run only some of the tools, name them. The others show how to start them on t
 docker compose up -d --build gateway qwen-chat qwen-image
 ```
 
-Character needs `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`. Face needs `wan`, and `qwen-image` only to make or change pictures of faces.
+Character needs `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`. Face needs `wan`, and `qwen-image` only to make or change pictures of faces. Blender and Code need `qwen-chat` unless they use another provider.
 
-The names are `gateway` (always needed), `qwen-chat`, `character`, `chatterbox`, `qwen-tts`, `stable-audio`, `ace-step`, `qwen-image`, `stable-diffusion`, `framepack`, `wan`, `animation` and `face`.
+The names are `gateway` (always needed), `qwen-chat`, `character`, `chatterbox`, `qwen-tts`, `stable-audio`, `ace-step`, `qwen-image`, `stable-diffusion`, `framepack`, `wan`, `animation`, `face`, `blender` and `code`.
 
 ## Settings
 
-The password and **Auto Unload Models** are in the web UI, behind the settings button. Everything else is in [.env.example](.env.example), with explanations: copy it to `.env`, change it, and run `docker compose up -d`. The folders are:
+The password, **Auto Unload Models** and the keys of other providers are in the web UI, behind the settings button. Everything else is in [.env.example](.env.example), with explanations: copy it to `.env`, change it, and run `docker compose up -d`. The folders are:
 
 | Setting | Default | Holds |
 |---|---|---|
 | `MODELS_DIR` | `./data/models` | Downloaded models, one folder per tool |
 | `OUTPUTS_DIR` | `./data/outputs` | Generated images, videos and audio, one folder per tool. `KEEP_AUDIO=0` leaves the audio out, except for your characters' voice messages |
-| `CONFIG_DIR` | `./data/config` | Chats, characters, voices, motions, animations, faces, prompts, presets, settings, WebUI extensions, the certificate, and the last jobs with their results |
+| `CONFIG_DIR` | `./data/config` | Chats, characters, voices, motions, animations, faces, 3D projects, prompts, presets, settings, WebUI extensions, the certificate, and the last jobs with their results |
 | `LORAS_DIR` | `./data/models/framepack-loras` | Your LoRAs for Framepack |
 | `WAN_LORAS_DIR` | `./data/models/wan-loras` | Your LoRAs for Wan |
 | `CHAT_MODELS_DIR` | `./data/models/my-chat-models` | Your own chat models |
+| `CODE_DIR` | `./data/code` | The coding agents' files, in `work`, and their settings and conversations, in `homes` |
 
 Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusion`, its LoRAs in `…/Lora`.
 
-**Password.** Without one, anyone who can reach the ports can use everything, including reading the chats, and can set a password. Set it in the web UI's settings, or as `AUTH` in `.env`, before you open the ports to a network you don't trust. `AUTH` counts if both are set, and can't be changed in the web UI. If you forget a password you set in the web UI, delete `CONFIG_DIR/gateway/settings.json` and run `docker compose restart gateway`.
+**Password.** Without one, anyone who can reach the ports can use everything, including reading the chats and typing into the terminals of the coding agents, and can set a password. Set it in the web UI's settings, or as `AUTH` in `.env`, before you open the ports to a network you don't trust. `AUTH` counts if both are set, and can't be changed in the web UI. If you forget a password you set in the web UI, delete `CONFIG_DIR/gateway/settings.json` and run `docker compose restart gateway`.
+
+**Keys** for Anthropic and OpenRouter are stored in `CONFIG_DIR/gateway/settings.json`, and never shown again. The gateway adds them to requests on their way out, so neither the tools nor the coding agents have them.
+
+**Docker's socket.** The `code` service has it, because it starts containers. That is as much power as an administrator has. If you don't use the Code tab, remove `code` and `code-agent` from `docker-compose.yml`; [what the agents themselves can reach](services/code/README.md#what-an-agent-can-and-cant-reach) is much less.
 
 **HTTPS.** Browsers only allow microphone recording over https or on `localhost`. Set `HTTPS=1` and list the addresses you use in `TLS_SAN`, then open `https://<host>:8443`. The certificate is self-signed, so the browser warns once for AI Studio and once for the Stable Diffusion tab (open it in a new tab to accept). To use your own certificate, put `server.crt` and `server.key` in `CONFIG_DIR/gateway/tls`.
 
-**Without internet.** Once the images are built and the models you use are downloaded, nothing needs the internet. If the machine is never online, set `OFFLINE=1` so that the tools don't try. Only the chat's web tools need a connection.
+**Without internet.** Once the images are built and the models you use are downloaded, nothing needs the internet. If the machine is never online, set `OFFLINE=1` so that the tools don't try. Only the chat's web tools, the models of other providers, and most of what coding agents download need a connection.
 
 ## API
 
@@ -85,6 +92,8 @@ Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusi
 | `/api/qwen-image`, `/api/framepack`, `/api/wan` | Images and video. The answer is a job to poll, or add `wait=true` to get it when it is done |
 | `/api/animation` | Animation projects. `POST /api/animation/projects/{id}/run` does all the work, or goes up to one step |
 | `/api/face` | Projects that change a face in a video. `POST /api/face/projects/{id}/run` does it, `/try` only for a short part |
+| `/api/blender` | 3D projects. `POST /api/blender/projects/{id}/run` with a `prompt` builds or changes the scene, `GET …/versions/latest/files/fbx` downloads it |
+| `/api/code` | Coding agents: start and stop them, read their terminal and type into it, also over a WebSocket |
 | `/api/stable-diffusion` | The WebUI's API (its `/sdapi/v1`), and `/api/stable-diffusion/controlnet` |
 
 ```bash
@@ -140,7 +149,7 @@ A job looks like this:
 - `status` is `queued`, `running`, `done`, `error` (with the reason in `error`) or `cancelled`. While it is queued, `message` says what it waits for, and `position` is its place in the line.
 - `progress` counts what the tool counts: steps of a picture, parts of a text, videos. `total` is 0 while nobody knows how much there will be, as for a single sentence.
 - `result` has the `url`, `type` and `size` of the answer, and in `meta` what is otherwise in `X-TTS-Metadata`. `outputs` has the addresses of the sounds, pictures and videos.
-- `jobs` is what tools with a queue of their own say about the work: Qwen Image, Framepack and Wan their jobs, with previews and seeds, and Animation, Face and Character the state of the project or chat. Work that was started there without `/api/jobs` is listed too, except Character's.
+- `jobs` is what tools with a queue of their own say about the work: Qwen Image, Framepack and Wan their jobs, with previews and seeds, and Animation, Face, Blender and Character the state of the project or chat. Work that was started there without `/api/jobs` is listed too, except Character's.
 
 The last 200 finished jobs are kept, with at most 2 GB of answers. Removing one, or a job that is pushed out by newer ones, doesn't delete files in the outputs.
 
@@ -153,7 +162,8 @@ The last 200 finished jobs are kept, with at most 2 GB of answers. Removing one,
 | `GET /api/status` | The GPU's memory, and for each tool whether it runs, works, waits or has models loaded; and how many jobs wait or run |
 | `POST /api/unload` | Unload every tool. `?wait=true` lets running work finish first; otherwise busy tools are skipped. `?keep=qwen-chat` leaves one alone |
 | `POST /api/services/{id}/unload` | Unload one tool |
-| `GET /api/settings` · `PATCH /api/settings` | The settings · change them: `{"auto_unload": false}`, `{"password": "..."}` (empty for none) |
+| `GET /api/settings` · `PATCH /api/settings` | The settings · change them: `{"auto_unload": false}`, `{"password": "..."}` (empty for none), `{"keys": {"anthropic": "..."}}` (also `openrouter`; empty removes one) |
+| `GET /api/providers` · `GET /api/providers/{id}/models` | Whether there is a key for Anthropic and OpenRouter · their models |
 | `GET /api/files` | The files all tools have made. Filters: `service`, `kind` (`image`, `video`, `audio`, `folder`, `other`), `search`; also `sort`, `limit` and `offset` |
 | `GET /api/files/content/{path}` · `/thumbnail/{path}` | A file (`?download=true` to save it) · a small version of a picture |
 | `POST /api/files/zip` | Several files as one zip: `paths` (JSON list), or all that match the filters |
@@ -177,7 +187,10 @@ browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, st
                       │   ▲        stable-diffusion, framepack, wan
                       │   │          one container each, not reachable from outside
                       ▼   │
-                    character, animation, face    no models: they ask the others through the gateway
+                    character, animation, face, blender, code    no models: they ask the others through the gateway,
+                                              │       │          and the last two also Anthropic and OpenRouter
+                                              │       └─► a container for each agent, in a network of its own
+                                              └─► blender-worker, without a network
 ```
 
 - Requests for the same tool run together. One for another tool waits for running work, also for image and video jobs that go on after their request has returned, then has the other tools unload. With **Auto Unload Models** off, it starts at once and unloads nothing. If the GPU's memory isn't enough for both, one of them fails: press **Unload models** and try again.
@@ -247,14 +260,14 @@ cd services/chatterbox && uv run chatterbox --backend mock serve --port 8101
 CHATTERBOX_URL=http://127.0.0.1:8101 uv run python -m gateway  # in gateway/
 ```
 
-`<ID>_URL` works for every service: `QWEN_CHAT_URL`, `CHARACTER_URL`, `QWEN_TTS_URL`, `STABLE_AUDIO_URL`, `ACE_STEP_URL`, `QWEN_IMAGE_URL`, `FRAMEPACK_URL`, `WAN_URL`, `ANIMATION_URL`, `STABLE_DIFFUSION_URL`.
+`<ID>_URL` works for every service: `QWEN_CHAT_URL`, `CHARACTER_URL`, `QWEN_TTS_URL`, `STABLE_AUDIO_URL`, `ACE_STEP_URL`, `QWEN_IMAGE_URL`, `FRAMEPACK_URL`, `WAN_URL`, `ANIMATION_URL`, `FACE_URL`, `BLENDER_URL`, `CODE_URL`, `STABLE_DIFFUSION_URL`.
 
 Tests, none of which need a GPU:
 
 ```bash
 npm test && npm run typecheck
 cd gateway && uv run pytest                      # also checks docker-compose.yml, .env.example and the Dockerfiles
-cd services/chatterbox && uv run pytest          # the same for qwen-tts, stable-audio-3, ace-step, qwen-chat, character, animation and face; the others: see their README
+cd services/chatterbox && uv run pytest          # the same for qwen-tts, stable-audio-3, ace-step, qwen-chat, character, animation, face, blender and code; the others: see their README
 ```
 
 **When a service's API changes**, save its new description over `openapi.json`: that copy documents the service in `/docs` while it isn't running. New endpoints that don't use the GPU belong in `light` in `service.json`; every other `POST` waits for its turn and unloads the other tools.

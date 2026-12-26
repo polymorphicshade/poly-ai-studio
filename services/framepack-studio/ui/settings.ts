@@ -7,9 +7,11 @@ export const NUMBERS = [
 ] as const
 export type Num = (typeof NUMBERS)[number]
 
-export type Mode = "generate" | "extend" | "sequence" | "batch" | "plot" | "process" | "join" | "frames"
+export type Mode = "generate" | "extend" | "sequence" | "randomize" | "batch" | "plot" | "process" | "join" | "frames"
 /** An axis of a plot. A choice or a text is a line of ``values``; numbers are "15, 20" or "15-30 [3]". */
 export type Axis = { axis: string; values: string }
+/** How a randomized video is put together. null: the default. */
+export type Randomize = Record<"total_seconds" | "min_seconds" | "max_seconds" | "stay" | "free", number | null> & { loop: boolean; prompts: string[] }
 export type Step = { key: string } & Operation
 
 export const DEFAULTS = {
@@ -27,6 +29,7 @@ export const DEFAULTS = {
   face_hold: false,
   chain: true,
   segments: [] as { prompt: string; seconds: number | null }[], // of a sequence, between its images
+  randomize: { total_seconds: null, min_seconds: null, max_seconds: null, stay: null, free: null, loop: false, prompts: [] } as Randomize, // a prompt for each image
   axes: [{ axis: "steps", values: "15-30 [3]" }] as Axis[],
   steps: null as Step[] | null, // of the processing; null: not chosen yet
   every: 1 as number | null, // frame to take out of a video
@@ -35,7 +38,7 @@ export type Settings = typeof DEFAULTS
 
 /** The type of video a set of choices makes. Presets are kept by it. */
 export function generationType({ mode, model }: Pick<Settings, "mode" | "model">, hasEndFrame: boolean): string {
-  if (mode === "sequence") return "Sequence"
+  if (mode === "sequence" || mode === "randomize") return "Sequence"
   const f1 = model === "f1"
   if (mode === "extend") return f1 ? "Video F1" : hasEndFrame ? "Video with Endframe" : "Video"
   return f1 ? "F1" : hasEndFrame && mode !== "batch" ? "Original with Endframe" : "Original"
@@ -63,13 +66,14 @@ export function apply(now: Settings, options: Record<string, unknown>): Partial<
 
 /** Everything about how a video was made, from the last state or its metadata. */
 export function fromState(now: Settings, { generation_type, settings }: State): Partial<Settings> {
-  const { prompts, segment_seconds: lengths, count, random_seeds, chain, plot, batch } = settings as {
+  const { prompts, segment_seconds: lengths, count, random_seeds, chain, plot, batch, randomize } = settings as {
     prompts?: (string | null)[] | null
     segment_seconds?: number[] | null
     count?: number
     random_seeds?: boolean
     chain?: boolean
     batch?: boolean
+    randomize?: Partial<Randomize> | null
     plot?: Record<string, { axis: string; values: unknown[] }>
   }
   return {
@@ -80,7 +84,8 @@ export function fromState(now: Settings, { generation_type, settings }: State): 
     ...(chain != null && { chain }),
     ...(batch && { mode: "batch" }),
     ...(plot && { mode: "plot", axes: Object.values(plot).map(({ axis, values }) => ({ axis, values: values.join(values.some((v) => typeof v === "string") ? "\n" : ", ") })) }),
-    segments: (prompts ?? lengths ?? []).map((_, i) => ({ prompt: prompts?.[i] ?? "", seconds: lengths?.[i] ?? null })),
+    ...(randomize && { mode: "randomize", randomize: { ...DEFAULTS.randomize, ...randomize } }),
+    segments: (randomize ? [] : prompts ?? lengths ?? []).map((_, i) => ({ prompt: prompts?.[i] ?? "", seconds: lengths?.[i] ?? null })),
   }
 }
 
@@ -96,6 +101,9 @@ export function optionsOf(s: Settings): Record<string, unknown> {
 }
 
 const lines = (text: string) => text.split("\n").map((v) => v.trim()).filter(Boolean)
+
+/** About how many parts a randomized video has. */
+export const countParts = ({ total, shortest, longest }: { total: number; shortest: number; longest: number }) => Math.max(1, Math.round((2 * total) / (shortest + longest)))
 
 /** An axis as the API takes it. */
 export const axisValues = ({ axis, values }: Axis, axes: Options["plot"]["axes"]): string | string[] => (axes[axis]?.kind === "number" ? values.trim() : lines(values))

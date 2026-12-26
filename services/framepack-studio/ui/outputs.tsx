@@ -75,13 +75,14 @@ export function Outputs({ stamp, use }: { stamp: unknown; use: Use }) {
 }
 
 const HIDDEN = ["prompt", "plot", "sequence_prompts"]
+const LONG = ["sequence_image_paths", "sequence_seconds"] // of a randomized video
 
 function Details({ output, use }: { output: Output; use: Use }) {
   const [info, setInfo] = useState<Info | null>(null)
   useEffect(() => {
     if (output.info) attempt(async () => setInfo(await getJson<Info>(output.info!)))
   }, [output])
-  const facts = Object.entries(info?.metadata ?? {}).filter(([name, value]) => !HIDDEN.includes(name) && value !== null && value !== "" && !(typeof value === "object" && !Object.keys(value).length))
+  const facts = Object.entries(info?.metadata ?? {}).filter(([name, value]) => !HIDDEN.includes(name) && !(info?.metadata.randomize && LONG.includes(name)) && value !== null && value !== "" && !(typeof value === "object" && !Object.keys(value).length))
   return (
     <>
       <DialogTitle className="truncate pr-6">{output.name}</DialogTitle>

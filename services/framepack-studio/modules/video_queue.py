@@ -99,7 +99,7 @@ PARAMS = {
     "combine_with_source": False, "num_cleaned_frames": 5, "save_metadata_checked": True,
     "face_image": None, "face_strength": 0.6, "face_hold": False,
 }
-SEQUENCE_PARAMS = ("sequence_image_paths", "sequence_prompts", "sequence_seconds", "chain_segments")
+SEQUENCE_PARAMS = ("sequence_image_paths", "sequence_prompts", "sequence_seconds", "chain_segments", "randomize")
 PLOT_PARAMS = ("plot", "plot_cell")  # of a grid job, and of the jobs in it; the worker doesn't take them
 VIDEO_MODELS = ("Video", "Video F1")
 MODELS = ("Original", "Original with Endframe", "F1", "Sequence", *VIDEO_MODELS)
@@ -375,7 +375,9 @@ class VideoJobQueue:
         if params["model_type"] in VIDEO_MODELS:
             params["input_image"] = params["input_image_path"] = file_for(record.get("input_video") or record.get("input_image_path"))
         elif params["model_type"] == "Sequence":
-            params["sequence_image_paths"] = [file_for(p) for p in params.get("sequence_image_paths") or []]
+            paths = params.get("sequence_image_paths") or []
+            found = {p: file_for(p) for p in dict.fromkeys(paths) if p}  # randomized, it has some several times and gaps
+            params["sequence_image_paths"] = [found.get(p, "") for p in paths]
         elif params["input_image"] is None and params["has_input_image"] and record.get("job_type") != "grid":
             raise ValueError("its start image is missing")
 

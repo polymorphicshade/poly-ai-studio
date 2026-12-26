@@ -1,0 +1,19 @@
+{
+  "id": "code",
+  "name": "Code",
+  "group": "Code",
+  "order": 100,
+  "description": "Claude Code and OpenCode, each in a container of its own",
+  "url": "http://code:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/code": "/api"
+  },
+  "gpu": "(?!)"
+}

@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 from gateway.preferences import Preferences
 
+NO_KEYS = {"anthropic": False, "openrouter": False}
 HTML = {"Accept": "text/html,*/*"}
 
 
@@ -24,7 +25,7 @@ def speak(client, **headers):
 def test_auto_unload(make_world, file):
     world = make_world(settings_file=file)
     with TestClient(world.app) as c:
-        assert c.get("/api/settings").json() == {"auto_unload": True, "password": False, "password_from_env": False}
+        assert c.get("/api/settings").json() == {"auto_unload": True, "password": False, "password_from_env": False, "keys": NO_KEYS}
         assert c.patch("/api/settings", json={"auto_unload": False}).json()["auto_unload"] is False
         speak(c)
         assert world.log == ["run chatterbox"]
@@ -53,7 +54,7 @@ def test_settings_survive_a_restart(make_world, file):
     assert "sesame" not in file.read_text()
     with TestClient(make_world(settings_file=file).app) as c:
         assert c.get("/api/settings").status_code == 401
-        assert c.get("/api/settings", headers=bearer("open sesame")).json() == {"auto_unload": False, "password": True, "password_from_env": False}
+        assert c.get("/api/settings", headers=bearer("open sesame")).json() == {"auto_unload": False, "password": True, "password_from_env": False, "keys": NO_KEYS}
     # FREE_GPU in .env only counts until the setting is changed.
     assert not Preferences(file, auto_unload=True).auto_unload
     assert not Preferences(file.with_name("other.json"), auto_unload=False).auto_unload
@@ -138,4 +139,4 @@ def test_what_cannot_be_stored_does_not_count(make_world, tmp_path):
     with TestClient(world.app) as c:
         r = c.patch("/api/settings", json={"password": "x", "auto_unload": False})
         assert r.status_code == 500 and "stored" in r.json()["detail"]
-        assert c.get("/api/settings").json() == {"auto_unload": True, "password": False, "password_from_env": False}
+        assert c.get("/api/settings").json() == {"auto_unload": True, "password": False, "password_from_env": False, "keys": NO_KEYS}

@@ -1,0 +1,10 @@
+#!/bin/bash
+# The container's first program. It keeps a tmux session with the agent in it, until the container is stopped.
+trap 'tmux kill-server 2>/dev/null; exit 0' TERM INT
+while :; do
+    if ! tmux has-session -t main 2>/dev/null; then
+        tmux -f /etc/ai-studio/tmux.conf new-session -d -s main -x "${AGENT_COLS:-120}" -y "${AGENT_ROWS:-32}" /usr/local/lib/ai-studio/session || exit 1
+    fi
+    sleep 1 &
+    wait $!
+done

@@ -11,7 +11,14 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "./ui/input"
 import { Label } from "./ui/label"
 
-type Settings = { auto_unload: boolean; password: boolean; password_from_env: boolean }
+type Settings = { auto_unload: boolean; password: boolean; password_from_env: boolean; keys: Keys }
+/** Whether there is one: the keys themselves never come back from the server. */
+type Keys = { anthropic: boolean; openrouter: boolean }
+
+const PROVIDERS: { id: keyof Keys; name: string; page: string }[] = [
+  { id: "anthropic", name: "Anthropic", page: "https://platform.claude.com/settings/keys" },
+  { id: "openrouter", name: "OpenRouter", page: "https://openrouter.ai/settings/keys" },
+]
 
 export function SettingsDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
@@ -35,7 +42,7 @@ function Form() {
     getJson<Settings>("/api/settings").then(setSettings, (e) => setError(message(e)))
   }, [])
 
-  const change = async (patch: { auto_unload?: boolean; password?: string }) => {
+  const change = async (patch: { auto_unload?: boolean; password?: string; keys?: Partial<Record<keyof Keys, string>> }) => {
     setBusy(true)
     const ok = await attempt(async () => setSettings(await send<Settings>("PATCH", "/api/settings", patch)))
     setBusy(false)
@@ -61,7 +68,61 @@ function Form() {
       <div className="border-t pt-5">
         <PasswordSetting settings={settings} busy={busy} change={(password) => change({ password })} />
       </div>
+      <div className="grid gap-3 border-t pt-5">
+        <div className="grid gap-1">
+          <p className="text-sm font-medium">Models of other providers</p>
+          <Hint>Optional, for Code and Blender. With a key, they can use these models instead of the one on this machine. What they work on is then sent there, and the provider bills you for it.</Hint>
+        </div>
+        {PROVIDERS.map((p) => (
+          <KeySetting key={p.id} name={p.name} page={p.page} on={settings.keys[p.id]} busy={busy} change={(key) => change({ keys: { [p.id]: key } })} />
+        ))}
+      </div>
     </div>
+  )
+}
+
+function KeySetting({ name, page, on, busy, change }: { name: string; page: string; on: boolean; busy: boolean; change: (key: string) => Promise<boolean> }) {
+  const [text, setText] = useState("")
+  const save = async () => {
+    if (!(await change(text.trim()))) return
+    setText("")
+    toast.success(`The key for ${name} is saved`)
+  }
+  const remove = async () => {
+    if ((await confirm({ title: `Remove the key for ${name}?`, description: "What uses its models stops working until there is a new one.", action: "Remove", destructive: true })) && (await change(""))) toast.success("Key removed")
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (text.trim()) void save()
+      }}
+    >
+      <Field
+        label={
+          <span className="flex items-center gap-2">
+            {name} <Badge variant={on ? "default" : "secondary"}>{on ? "Key set" : "No key"}</Badge>
+          </span>
+        }
+        action={
+          <a href={page} target="_blank" rel="noreferrer" className="text-muted-foreground hover:text-foreground text-xs underline underline-offset-4">
+            Get a key
+          </a>
+        }
+      >
+        <div className="flex flex-wrap gap-2">
+          <PasswordInput what="key" value={text} onChange={setText} placeholder={on ? "New key" : "API key"} />
+          <Button type="submit" disabled={busy || !text.trim()}>
+            {on ? "Change" : "Set"}
+          </Button>
+          {on && (
+            <Button type="button" variant="outline" className="text-destructive" disabled={busy} onClick={remove}>
+              Remove
+            </Button>
+          )}
+        </div>
+      </Field>
+    </form>
   )
 }
 
@@ -122,12 +183,12 @@ function PasswordSetting({ settings, busy, change }: { settings: Settings; busy:
   )
 }
 
-function PasswordInput({ value, onChange, placeholder }: { value: string; onChange: (value: string) => void; placeholder: string }) {
+function PasswordInput({ value, onChange, placeholder, what = "password" }: { value: string; onChange: (value: string) => void; placeholder: string; what?: string }) {
   const [visible, setVisible] = useState(false)
   return (
     <div className="relative min-w-52 flex-1">
       <Input id={useFieldId()} type={visible ? "text" : "password"} autoComplete="new-password" maxLength={200} className="pr-9" placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />
-      <Button type="button" variant="ghost" size="icon" className="absolute top-0 right-0" aria-label={visible ? "Hide the password" : "Show the password"} onClick={() => setVisible(!visible)}>
+      <Button type="button" variant="ghost" size="icon" className="absolute top-0 right-0" aria-label={visible ? `Hide the ${what}` : `Show the ${what}`} onClick={() => setVisible(!visible)}>
         {visible ? <EyeOff /> : <Eye />}
       </Button>
     </div>

@@ -9,8 +9,8 @@ services = load_services(SERVICES, {"QWEN_CHAT_URL": "http://127.0.0.1:9000/", "
 
 
 def test_the_manifests():
-    assert list(services) == ["qwen-chat", "character", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "framepack", "wan", "animation", "face"]
-    assert [s.group for s in services.values()] == ["Chat", "Chat", "Audio", "Audio", "Audio", "Audio", "Image", "Image", "Video", "Video", "Video", "Video"]
+    assert list(services) == ["qwen-chat", "character", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "framepack", "wan", "animation", "face", "blender", "code"]
+    assert [s.group for s in services.values()] == ["Chat", "Chat", "Audio", "Audio", "Audio", "Audio", "Image", "Image", "Video", "Video", "Video", "Video", "3D", "Code"]
     assert services["qwen-chat"].url == "http://127.0.0.1:9000" and services["chatterbox"].url == "http://chatterbox:8000"
     assert [s.id for s in services.values() if s.embed] == ["stable-diffusion"]
 
@@ -58,6 +58,8 @@ def test_routes(public, service, internal):
     ("wan", "POST", "/api/models/download", False),
     ("animation", "POST", "/api/projects/x/run", False),
     ("face", "POST", "/api/projects/x/run", False),
+    ("blender", "POST", "/api/projects/x/run", False),
+    ("code", "POST", "/api/instances", False),
     ("stable-diffusion", "POST", "/sdapi/v1/txt2img", True),
     ("stable-diffusion", "POST", "/sdapi/v1/interrupt", False),
     ("stable-diffusion", "POST", "/run/predict", False),  # the web UI's: it asks for a lease itself

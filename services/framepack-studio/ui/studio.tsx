@@ -20,7 +20,7 @@ import { Outputs } from "./outputs"
 import { Axes } from "./plot"
 import { PresetBar } from "./presets"
 import { newStep, Steps } from "./process"
-import { apply, axisValues, choicesOf, DEFAULTS, fromState, generationType, type Num, operations, optionsOf, type Settings, type Step } from "./settings"
+import { apply, axisValues, choicesOf, countParts, DEFAULTS, fromState, generationType, type Num, operations, optionsOf, type Settings, type Step } from "./settings"
 import { SettingsDialog } from "./settings-dialog"
 import { SizeHint } from "./size"
 import type { Use } from "./use"
@@ -30,24 +30,25 @@ const MODES: { id: Settings["mode"]; label: string; hint: string; run: string }[
   { id: "generate", label: "Generate", run: "Generate", hint: "Makes a video from an image and a prompt, or from the prompt alone. An end frame sets where it goes." },
   { id: "extend", label: "Extend", run: "Extend", hint: "Continues a video, optionally towards an end frame." },
   { id: "sequence", label: "Sequence", run: "Generate", hint: "One video through several images, with a generated part between each two of them." },
+  { id: "randomize", label: "Randomize", run: "Generate", hint: "One long video that wanders between pictures of a character in different poses, in a random order." },
   { id: "batch", label: "Batch", run: "Generate all", hint: "One video for each image, all with the same settings." },
   { id: "plot", label: "Compare", run: "Generate all", hint: "The same video with other settings each time, side by side in one video: an XY plot." },
   { id: "process", label: "Process", run: "Start", hint: "Upscales, smooths, colours, loops or converts videos, in any order." },
   { id: "join", label: "Join", run: "Join", hint: "Puts videos one after another." },
   { id: "frames", label: "Frames", run: "Take it apart", hint: "Makes a picture of every frame, to keep one, or to delete the bad ones and make a video of the rest." },
 ]
-const MAKES = ["generate", "extend", "sequence", "batch", "plot"]
+const MAKES = ["generate", "extend", "sequence", "randomize", "batch", "plot"]
 const sourceOf = (video: Video) => ("file" in video ? { video: video.file } : { source_job: video.job })
 type View = "jobs" | "outputs" | "frames"
 
 export function Studio({ storageKey }: WorkspaceProps) {
-  const { options: { options: limits, latent_types, caches, sequence, postprocess, plot }, settings: general } = useData()
+  const { options: { options: limits, latent_types, caches, sequence, randomize, postprocess, plot }, settings: general } = useData()
   const [isNew] = useState(() => readStored(storageKey, null) === null)
   const [s, set] = useSettings(storageKey, DEFAULTS)
   const [start, setStart] = useState<File | null>(null)
   const [end, setEnd] = useState<File | null>(null)
   const [face, setFace] = useState<File | null>(null)
-  const [images, setImages] = useState<File[]>([]) // of a sequence or batch
+  const [images, setImages] = useState<File[]>([]) // of a sequence, a randomized video or a batch
   const [video, setVideo] = useState<Video | null>(null) // to extend or take apart
   const [toProcess, setToProcess] = useState<Video[]>([])
   const [toJoin, setToJoin] = useState<Video[]>([])
@@ -77,7 +78,8 @@ export function Studio({ storageKey }: WorkspaceProps) {
   const { mode } = s
   const info = MODES.find((m) => m.id === mode)!
   const makes = MAKES.includes(mode)
-  const f1 = s.model === "f1" && mode !== "sequence"
+  const inParts = mode === "sequence" || mode === "randomize"
+  const f1 = s.model === "f1" && !inParts
   const steps = s.steps ?? firstSteps
   const axes = mode === "plot" ? s.axes : []
   const changes = (axis: string) => axes.some((a) => a.axis === axis)
@@ -88,10 +90,12 @@ export function Studio({ storageKey }: WorkspaceProps) {
   const setNumber = (key: Num) => (value: number | null) => set((now) => ({ numbers: { ...now.numbers, [key]: value } }))
   const segments = Array.from({ length: Math.max(0, images.length - 1) }, (_, i) => s.segments[i] ?? { prompt: "", seconds: null })
   const setSegment = (at: number, patch: Partial<Settings["segments"][number]>) => set({ segments: segments.map((x, i) => (i === at ? { ...x, ...patch } : x)) })
+  const setRandom = (patch: Partial<Settings["randomize"]>) => set({ randomize: { ...s.randomize, ...patch } })
+  const random = (key: "total_seconds" | "min_seconds" | "max_seconds") => s.randomize[key] ?? randomize[key].default
   const setAxes = (axes: Settings["axes"]) => set({ axes })
 
   usePastedImages((files) => {
-    if (mode === "sequence" || mode === "batch") setImages((now) => [...now, ...files])
+    if (inParts || mode === "batch") setImages((now) => [...now, ...files])
     else if (fromImage && !start) setStart(files[0])
     else if (takesEnd) setEnd(files[0])
     else if (fromImage) setStart(files[0])
@@ -120,7 +124,7 @@ export function Studio({ storageKey }: WorkspaceProps) {
     setEnd(files.end_frame_image ?? null)
     setFace(files.face_image ?? null)
     if (files.input_video) setVideo({ file: files.input_video })
-    // Of a sequence or a batch, by their number: sequence_image_1, sequence_image_2 ...
+    // Of a sequence, a randomized video or a batch, by their number: sequence_image_1, sequence_image_2 ...
     const several = Object.keys(files).filter((name) => /^(sequence|batch)_image_\d+$/.test(name))
     const place = (name: string) => Number(name.split("_")[2])
     if (several.length) setImages(several.sort((a, b) => place(a) - place(b)).map((name) => files[name]))
@@ -157,6 +161,11 @@ export function Studio({ storageKey }: WorkspaceProps) {
       if (!images.length) throw new Error("Add an image for each video")
       return ["batch", { ...common, model: s.model, images, random_seeds: s.random_seeds, end_frame_strength: undefined }]
     }
+    if (mode === "randomize") {
+      if (images.length < randomize.min_images) throw new Error(`Add at least ${randomize.min_images} images`)
+      const { prompts, ...how } = s.randomize
+      return ["randomize", { ...common, ...how, images, prompts: images.map((_, i) => prompts[i] ?? ""), count: s.count ?? 1, random_seeds: s.random_seeds, seconds: undefined }]
+    }
     if (images.length < sequence.min_images) throw new Error(`Add at least ${sequence.min_images} images`)
     const length = s.numbers.seconds ?? limits.seconds.default
     return ["sequence", { ...common, images, prompts: segments.map((x) => x.prompt), segment_seconds: segments.map((x) => x.seconds ?? length), chain: s.chain }]
@@ -185,7 +194,7 @@ export function Studio({ storageKey }: WorkspaceProps) {
 
   const inputs = (
     <>
-      {makes && mode !== "sequence" && !changes("model") && (
+      {makes && !inParts && !changes("model") && (
         <Field label="Model" hint={f1 ? "F1 only works forwards, and usually moves more" : "The original works towards an end, so it can take an end frame, and it drifts less"}>
           <Segmented aria-label="Model" value={s.model} onChange={(model) => set({ model })} options={[{ value: "original", label: "Original" }, { value: "f1", label: "F1" }]} />
         </Field>
@@ -223,6 +232,30 @@ export function Studio({ storageKey }: WorkspaceProps) {
           {slider("end_frame_strength", "Strength of the next image", 0.05)}
         </>
       )}
+      {mode === "randomize" && (
+        <>
+          <ImageList label="Poses" hint="The same character in the same place, each time in another pose or state. The order doesn't matter" files={images} onChange={setImages} max={randomize.max_images} />
+          {images.length > 0 && (
+            <Field label="On the way to each pose (optional)" hint="Added to the prompt below">
+              <div className="space-y-2">
+                {images.map((_, i) => (
+                  // biome-ignore lint: they go by their place
+                  <Input key={i} aria-label={`Prompt for image ${i + 1}`} placeholder={`Image ${i + 1}: sits down on the ground`} value={s.randomize.prompts[i] ?? ""} onChange={(e) => setRandom({ prompts: images.map((_, j) => (j === i ? e.target.value : (s.randomize.prompts[j] ?? ""))) })} />
+                ))}
+              </div>
+            </Field>
+          )}
+          <SliderField label="Length of the video (seconds)" hint={`About ${countParts({ total: random("total_seconds"), shortest: random("min_seconds"), longest: random("max_seconds") })} parts`} value={s.randomize.total_seconds} fallback={randomize.total_seconds.default} min={randomize.total_seconds.min} max={randomize.total_seconds.max} step={1} onChange={(total_seconds) => setRandom({ total_seconds })} />
+          <Row>
+            <NumberField label="Shortest part (seconds)" min={randomize.min_seconds.min} max={random("max_seconds")} placeholder={String(randomize.min_seconds.default)} value={s.randomize.min_seconds} onChange={(min_seconds) => setRandom({ min_seconds })} />
+            <NumberField label="Longest part (seconds)" min={random("min_seconds")} max={randomize.max_seconds.max} placeholder={String(randomize.max_seconds.default)} value={s.randomize.max_seconds} onChange={(max_seconds) => setRandom({ max_seconds })} />
+          </Row>
+          <SliderField label="Parts that stay in their pose" hint="Small movements, like breathing or looking around. A share: 0 is none, 1 is all" value={s.randomize.stay} fallback={randomize.stay.default} min={0} max={1 - (s.randomize.free ?? randomize.free.default)} step={0.05} onChange={(stay) => setRandom({ stay })} />
+          <SliderField label="Parts without a target" hint="They start in a pose and go where the prompt takes them. The next part always finds back to a pose" value={s.randomize.free} fallback={randomize.free.default} min={0} max={1 - (s.randomize.stay ?? randomize.stay.default)} step={0.05} onChange={(free) => setRandom({ free })} />
+          <SwitchField label="End where it starts" hint="So that the video can be looped" checked={s.randomize.loop} onChange={(loop) => setRandom({ loop })} />
+          {slider("end_frame_strength", "Strength of the poses", 0.05)}
+        </>
+      )}
       {mode === "plot" && <Axes axes={s.axes} onChange={setAxes} hasImage={!!start} hasEnd={takesEnd && !!end} hasFace={!!face} />}
       {mode === "process" && (
         <>
@@ -257,15 +290,15 @@ export function Studio({ storageKey }: WorkspaceProps) {
           <SwitchField label="Hold on to it" hint="Also shows the picture to the model as if it were a part of the video. Stronger, but its background or clothes can get into the video, so try a short one first" checked={s.face_hold} onChange={(face_hold) => set({ face_hold })} />
         </>
       )}
-      {slider("seconds", mode === "sequence" ? "Length of a part (seconds)" : "Length (seconds)", 0.5)}
+      {mode !== "randomize" && slider("seconds", mode === "sequence" ? "Length of a part (seconds)" : "Length (seconds)", 0.5)}
       <Row>
         <NumberField label="Width" integer min={limits.width.min} max={limits.width.max} placeholder={String(limits.width.default)} value={number("width")} onChange={setNumber("width")} />
         <NumberField label="Height" integer min={limits.height.min} max={limits.height.max} placeholder={String(limits.height.default)} value={number("height")} onChange={setNumber("height")} />
-        {mode === "generate" && <NumberField label="Videos" integer min={1} max={100} placeholder="1" value={s.count} onChange={(count) => set({ count })} />}
+        {(mode === "generate" || mode === "randomize") && <NumberField label="Videos" integer min={1} max={mode === "randomize" ? 20 : 100} placeholder="1" value={s.count} onChange={(count) => set({ count })} />}
       </Row>
       <SizeHint width={number("width") ?? limits.width.default} height={number("height") ?? limits.height.default} image={fromImage ? start : (images[0] ?? null)} from={fromImage || images[0] ? null : mode === "extend" ? "the video" : "each image"} />
       <SeedField value={number("seed")} onChange={setNumber("seed")} />
-      {(mode === "batch" || (mode === "generate" && (s.count ?? 1) > 1)) && <SwitchField label="A new random seed for every video" hint="Off: the seed goes up by one" checked={s.random_seeds} onChange={(random_seeds) => set({ random_seeds })} />}
+      {(mode === "batch" || ((mode === "generate" || mode === "randomize") && (s.count ?? 1) > 1)) && <SwitchField label="A new random seed for every video" hint="Off: the seed goes up by one" checked={s.random_seeds} onChange={(random_seeds) => set({ random_seeds })} />}
       <Loras values={s.loras} onChange={(loras) => set({ loras })} />
       <Section title="Sampling">
         {slider("steps", "Steps")}

@@ -16,6 +16,7 @@ import uvicorn
 from .app import create_app, create_embed_app, create_inner_app
 from .hub import Hub
 from .preferences import Preferences
+from .providers import Providers
 from .services import load_services
 
 log = logging.getLogger("uvicorn.error")
@@ -86,8 +87,9 @@ class Server(uvicorn.Server):
 async def serve(settings: Settings) -> None:
     hub = Hub(load_services(settings.services_dir))
     preferences = Preferences(settings.settings_file, settings.auth, settings.free_gpu)
+    providers = Providers(preferences)
     embed = {"port": settings.public_webui_port, "https_port": settings.public_webui_https_port, "url": settings.public_webui_url}
-    ui = create_app(hub, settings.web_dir, preferences, embed, settings.outputs_dir, settings.keep_audio, settings.jobs_dir)
+    ui = create_app(hub, settings.web_dir, preferences, embed, settings.outputs_dir, settings.keep_audio, settings.jobs_dir, providers)
     apps = [(ui, settings.port, settings.https_port)]
     embedded = [s for s in hub.services.values() if s.embed]
     if len(embedded) > 1:
@@ -104,7 +106,7 @@ async def serve(settings: Settings) -> None:
 
         cert, key = certificate(settings.tls_dir, settings.tls_names)
         configs += [uvicorn.Config(app, port=port, ssl_certfile=str(cert), ssl_keyfile=str(key), **common) for app, _, port in apps]
-    configs.append(uvicorn.Config(create_inner_app(hub, preferences), port=settings.lease_port, **common))
+    configs.append(uvicorn.Config(create_inner_app(hub, preferences, providers), port=settings.lease_port, **common))
 
     servers = [Server(config) for config in configs]
 
@@ -124,6 +126,7 @@ async def serve(settings: Settings) -> None:
         await asyncio.gather(*tasks)
     finally:
         await ui.state.jobs.close()
+        await providers.client.aclose()
         await hub.close()
 
 

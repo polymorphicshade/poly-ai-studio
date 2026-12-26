@@ -13,7 +13,7 @@ av = pytest.importorskip("av")
 
 from diffusers_helper.gradio.progress_bar import make_progress_bar_html  # noqa: E402
 from diffusers_helper.thread_utils import AsyncStream  # noqa: E402
-from modules.sequence import (SegmentStream, join_segments, natural_key, plan_segments, run_sequence,  # noqa: E402
+from modules.sequence import (SegmentStream, draw, join_segments, natural_key, plan_segments, run_sequence,  # noqa: E402
                               save_keyframes, segment_sections)
 
 W, H = 64, 48  # not a FramePack bucket, so the keyframes get resized to one
@@ -53,6 +53,26 @@ def test_plan_segments_pads_and_trims():
     assert plan_segments(3, ["a", None], [2, 4, 5, 9], 6) == (["a", "", ""], [2.0, 4.0, 5.0])
     assert plan_segments(2) == (["", ""], [6.0, 6.0])
     assert segment_sections(3, 9) == 2 and segment_sections(0.1, 9) == 1
+
+
+def test_draw_wanders_between_the_poses():
+    for seed in range(200):
+        order, seconds = draw(5, 60, 2, 6, seed, stay=0.2, free=0.2)
+        assert (order, seconds) == draw(5, 60, 2, 6, seed, stay=0.2, free=0.2)
+        assert len(order) == len(seconds) + 1 and order[0] is not None
+        assert all(2 <= s <= 6 for s in seconds) and 58 <= sum(seconds) <= 60.1
+        assert not any(a is None and b is None for a, b in zip(order, order[1:]))
+        assert {0, 1, 2, 3, 4} <= set(order)
+        targets, _ = draw(4, 60, 2, 6, seed)
+        assert None not in targets and all(a != b for a, b in zip(targets, targets[1:]))
+        looped, _ = draw(3, 20, 2, 6, seed, 0.2, 0.2, loop=True)
+        assert looped[0] == looped[-1]
+
+
+def test_draw_with_little_room():
+    assert draw(2, 1, 3, 5, 0)[1] == [3]  # a part is never shorter than asked for
+    assert draw(2, 10, 4, 4, 0)[1] == [4, 4]
+    assert draw(2, 9, 3, 3, 0)[0] in ([0, 1, 0, 1], [1, 0, 1, 0])
 
 
 def test_natural_order():
@@ -109,7 +129,8 @@ class FakeSegments:
             return
         out.push(("progress", (None, "", make_progress_bar_html(0, "Total 1/2  ETA 0:00:01"))))
         start = params["input_image"].reshape(-1, 3).mean(0)
-        end = params["end_frame_image"].reshape(-1, 3).mean(0)
+        target = params["end_frame_image"]
+        end = np.array(FREE) if target is None else target.reshape(-1, 3).mean(0)
         h, w = params["input_image"].shape[:2]
         video = self.out_dir / f"seg{i}_9.mp4"
         write_video(video, [tuple(int(c) for c in start + (end - start) * t / 4) for t in range(5)], size=(w, h))
@@ -118,7 +139,7 @@ class FakeSegments:
         out.push(("end", None))
 
 
-RED, GREEN, BLUE = (220, 30, 30), (30, 220, 30), (30, 30, 220)
+RED, GREEN, BLUE, FREE = (220, 30, 30), (30, 220, 30), (30, 30, 220), (120, 120, 120)
 
 
 def sequence_params(tmp_path, **overrides):
@@ -180,6 +201,21 @@ def test_run_sequence_without_chaining_starts_on_each_keyframe(tmp_path):
     drain(stream)
     assert close(fake.calls[1]["input_image"], GREEN)
     assert len(list(tmp_path.glob("seg*_9.mp4"))) == 2  # kept when clean-up is off
+
+
+def test_a_randomized_sequence_repeats_poses_and_has_parts_without_a_target(tmp_path):
+    fake, stream = FakeSegments(tmp_path), AsyncStream()
+    params = sequence_params(tmp_path)
+    red, green, _ = params["sequence_image_paths"]
+    run_sequence(params | {"sequence_image_paths": [red, green, "", red, ""], "sequence_prompts": [], "sequence_seconds": [1, 2, 3, 4],
+                           "randomize": {"free": 0.5}}, fake, "seqid", {"mp4_crf": 0}, stream)
+    items = drain(stream)
+    assert not [d for f, d in items if f == "error"]
+    starts, ends = [c["input_image"] for c in fake.calls], [c["end_frame_image"] for c in fake.calls]
+    assert ends[1] is None and ends[3] is None and close(ends[0], GREEN) and close(ends[2], RED)
+    assert [close(s, color) for s, color in zip(starts, (RED, GREEN, FREE, RED))] == [True] * 4
+    assert "randomize" not in fake.calls[0]
+    assert len(read_frames([d for f, d in items if f == "file"][-1])) == 5 + 3 * 4
 
 
 def test_a_failed_segment_fails_the_sequence(tmp_path):

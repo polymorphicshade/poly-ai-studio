@@ -1,8 +1,10 @@
 import { type ComponentType, lazy } from "react"
 import aceStep from "@services/ace-step/service.json"
 import animation from "@services/animation/service.json"
+import blender from "@services/blender/service.json"
 import character from "@services/character/service.json"
 import chatterbox from "@services/chatterbox/service.json"
+import code from "@services/code/service.json"
 import face from "@services/face/service.json"
 import framepack from "@services/framepack-studio/service.json"
 import qwenChat from "@services/qwen-chat/service.json"
@@ -28,6 +30,8 @@ export const tools: Tool[] = [
   { ...wan, Component: lazy(() => import("@services/wan/ui")) },
   { ...animation, Component: lazy(() => import("@services/animation/ui")) },
   { ...face, Component: lazy(() => import("@services/face/ui")) },
+  { ...blender, Component: lazy(() => import("@services/blender/ui")) },
+  { ...code, Component: lazy(() => import("@services/code/ui")) },
 ].sort((a, b) => a.order - b.order)
 
 export const groups = [...new Set(tools.map((t) => t.group))]
