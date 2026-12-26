@@ -137,8 +137,9 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
 
     @app.get("/api/system-message", tags=["characters"], summary="The usual system message")
     async def system_message():
-        """What the chat model is told about a character that has no ``system_message`` of its own. ``places`` are filled in for each reply."""
-        return {"text": SYSTEM_MESSAGE, "places": [{"name": name, "description": text} for name, text in PLACES.items()]}
+        """What the chat model is told about a character that has no ``system_message`` of its own. ``places`` are filled in for each reply.
+        Those that are ``always`` sent come at the end of a message that has no place for them."""
+        return {"text": SYSTEM_MESSAGE, "places": [{"name": name, "description": text, "always": name == "format"} for name, text in PLACES.items()]}
 
     def described(chat: dict[str, Any]) -> dict[str, Any]:
         return chat | rooms.status(chat["id"])

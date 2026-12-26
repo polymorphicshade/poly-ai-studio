@@ -59,6 +59,13 @@ def test_an_answer_in_the_wrong_form_is_asked_for_again(client, gateway):
     assert reply(client.say(chat, "Hi"))["text"] == "Fine" and len(gateway.chats) == count + 1
 
 
+def test_a_mood_that_there_is_not_is_asked_for_again(client, gateway):
+    chat = client.make(agent=True)
+    gateway.answers = [answer("Great!", "happy"), answer("Great!", "joy")]
+    assert reply(client.say(chat, "I won"))["parts"][0]["emotion"] == "joy"
+    assert "response_format" not in gateway.chats[0] and gateway.chats[1]["response_format"]
+
+
 def test_it_comes_to_an_end(client, gateway):
     chat = client.make(agent=True)
     gateway.answers = [[use("web_search", query="more")]] * mind.MAX_ROUNDS + [answer("Enough.")]

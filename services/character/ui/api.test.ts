@@ -32,7 +32,7 @@ test("a chat without a name", () => {
 })
 
 test("what a system message leaves out", () => {
-  const usual = { text: "You are {name}.\n\n{memories}", places: [{ name: "name", description: "The name" }, { name: "memories", description: "What it remembers" }] }
+  const usual = { text: "You are {name}.\n\n{memories}", places: [{ name: "name", description: "The name", always: false }, { name: "format", description: "The form", always: true }, { name: "memories", description: "What it remembers", always: false }] }
   expect(unusedPlaces(usual.text, usual)).toEqual([])
   expect(unusedPlaces("You are {name}. No {memory}, no memories.", usual).map((p) => p.name)).toEqual(["memories"])
 })

@@ -49,7 +49,7 @@ export function SystemMessageEditor({ value, onChange, name }: { value: string; 
         className="max-h-none min-h-[45dvh] font-mono text-xs leading-relaxed md:text-xs"
         value={text}
         onChange={edit}
-        hint="Replies always have the same form, with a thought, parts and memories. The part about JSON explains it to the model: without it, replies, voice directions and memories get worse."
+        hint="{format} tells the model what an answer looks like and which moods the voice has. It is always sent: at the end, if you leave it out."
       />
       {unused.length > 0 && <Notice tone="warning">{`Not in the message, so the model isn't told: ${unused.map((p) => `{${p.name}}`).join(", ")}`}</Notice>}
       <div className="space-y-2">

@@ -38,8 +38,10 @@ def test_a_system_message_of_its_own():
     own = 'You are {name}.\n\n{backstory}\n\n{personality}\n\n\n{memories}\n\n{tools}\nAnswer like {"text": "Hi", "by": "{name}"} or {this}.\n\n{summary}'
     assert system_prompt(MARA | {"system_message": own}, BAR, memories, "") == (
         "You are Mara.\n\n# Personality\nSarcastic.\n\n# What Mara remembers\n7. Sam has {name} and a cat.\n\n"
-        'Answer like {"text": "Hi", "by": "Mara"} or {this}.')
-    assert reply_request(MARA | {"system_message": "Be brief."}, BAR, memories, "", [msg(1, "user", "Hi")])["messages"][0] == {"role": "system", "content": "Be brief."}
+        'Answer like {"text": "Hi", "by": "Mara"} or {this}.\n\n' + mind.FORMAT.format(name="Mara"))
+    assert reply_request(MARA | {"system_message": "Be brief."}, BAR, memories, "", [msg(1, "user", "Hi")])["messages"][0]["content"].startswith("Be brief.\n\nAnswer with JSON:")
+    placed = system_prompt(MARA | {"system_message": "{format}\n\nBe brief."}, BAR, memories, "")
+    assert placed.startswith("Answer with JSON:") and placed.endswith("Be brief.") and placed.count("Answer with JSON:") == 1
     # The usual one, written out, is the same as none.
     everything = MARA | {"tagline": "A bartender", "backstory": "Born\n\n\nin Cork.", "temperament": {"pride": 20}, "agent": True}
     scene = BAR | {"situation": "On a ship.", "user": "Sam"}
@@ -74,7 +76,7 @@ def test_a_request_is_held_to_the_schema():
     schema = request["response_format"]["json_schema"]["schema"]
     assert schema is mind.SCHEMA and "sarcasm" in schema["properties"]["parts"]["items"]["properties"]["emotion"]["enum"]
     rules = request["messages"][0]["content"]
-    for name in (*mind.HOW, "thought", "remember"):
+    for name in (*mind.HOW, "thought", "remember", *(word for words in mind.VALUES.values() for word in words)):
         assert name in rules, name
 
 
@@ -95,6 +97,13 @@ def test_reading_answers():
     for bad in ("", '{"emotion": "joy"}', '{"thought": "never got to the rep'):
         with pytest.raises(Unreadable):
             read_answer(bad)
+
+
+def test_an_answer_that_was_not_held_to_the_schema():
+    good = mind.finished(answer(parts=[part("Wow.", " Joy ", pace="Very slow")]))
+    assert good.parts[0].emotion == "joy" and good.parts[0].pace == "very_slow"
+    assert mind.finished(answer(parts=[part("Wow.", "joy"), part("Hm.", "happy")])) is None  # asked again, or the mood would be lost
+    assert mind.finished(answer(parts=[part("Wow.", "joy", delivery=None)])) is None and mind.finished("Wow.") is None
 
 
 def test_joining_parts():

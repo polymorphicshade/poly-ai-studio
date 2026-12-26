@@ -118,7 +118,7 @@ def test_a_system_message_of_its_own(client, gateway):
     assert usual["text"].startswith("You are {name}") and all(f"{{{p['name']}}}" in usual["text"] and p["description"] for p in usual["places"])
     mara = client.make(system_message=" You are {name}. {personality} ", personality="Kind.")
     client.say(mara, "Hi")
-    assert gateway.chats[0]["messages"][0]["content"] == "You are Mara. # Personality\nKind." and "response_format" in gateway.chats[0]
+    assert gateway.chats[0]["messages"][0]["content"].startswith("You are Mara. # Personality\nKind.\n\nAnswer with JSON:") and "response_format" in gateway.chats[0]
     character = client.get(f"/api/characters/{client.owner(mara)}").json()
     assert character["system_message"] == "You are {name}. {personality}"
     client.put(f"/api/characters/{character['id']}", json={"name": "Mara"})

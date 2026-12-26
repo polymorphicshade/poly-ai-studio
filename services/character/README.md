@@ -50,7 +50,7 @@ A character with a temperament hardly ever sounds neutral, so with Qwen TTS and 
 - The character decides by itself when it needs one, and can use several, up to 8 times in a row. Then it answers in its own manner.
 - The chat shows what it is doing at the moment, and under each reply what it used. Point at a line to see what was found.
 - It still knows the start of each result (2000 characters) in later replies.
-- The answer comes in one step if the model writes it in the right form. If it doesn't, it is asked once more, which takes longer.
+- The answer comes in one step if the model writes it in the right form, with moods that there are. If it doesn't, it is asked once more, which takes longer.
 - How well this works depends on the chat model. A character with a model of its own needs one that can use tools.
 - A web page can contain text that tries to steer the model. The tools only read public pages, but an agent can remember, or repeat, what such a page says.
 
@@ -58,7 +58,7 @@ A character with a temperament hardly ever sounds neutral, so with Qwen TTS and 
 
 - Places in curly brackets are filled in for each reply: `{name}` is the name, and `{personality}`, `{memories}` and the others are sections with a heading, or nothing if there is nothing to say. A click on one under the text adds it.
 - What has no place in it isn't sent. Without `{memories}`, for example, the character doesn't know what it remembers, and without `{summary}` it forgets the start of a long conversation.
-- The answer has the same form whatever it says, with a thought, parts and memories. But only the system message explains what these are for, so replies, voice directions and memories get worse if you take that out. It matters most for agents, whose first answer isn't held to that form.
+- `{format}` explains the form of the answer, with a thought, parts and memories, and lists the moods that the voice has. It can't be left out, because the voice would have no moods without it: if it has no place, it comes at the end.
 - A character without a message of its own always has the usual one, also when a new version improves it. "Use the usual one" goes back to it.
 - The summaries of long conversations are written without it.
 

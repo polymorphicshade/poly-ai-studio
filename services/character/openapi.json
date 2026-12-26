@@ -134,7 +134,7 @@
      "characters"
     ],
     "summary": "The usual system message",
-    "description": "What the chat model is told about a character that has no ``system_message`` of its own. ``places`` are filled in for each reply.",
+    "description": "What the chat model is told about a character that has no ``system_message`` of its own. ``places`` are filled in for each reply.\nThose that are ``always`` sent come at the end of a message that has no place for them.",
     "operationId": "system_message_api_system_message_get",
     "responses": {
      "200": {
