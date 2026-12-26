@@ -15,6 +15,7 @@ from typing import Any, Optional, get_args
 from pydantic import BaseModel
 
 from .models import Delivery, Emotion, Intensity, Pace, Part
+from .speech import TONES
 
 MAX_PARTS = 6               # of a reply, each said in its own way
 MAX_PAUSE = 3.0             # seconds
@@ -72,8 +73,12 @@ Answer with JSON:
   - text: the words, with the punctuation of speech. Commas, dashes and "…" are short pauses and hesitations. A "hm", "well…" or a broken-off sentence is fine when {name} would do that.
 - remember: facts from the other person's latest messages, or about the two of you, that {name} would still know in a year: names, wishes, plans, promises, important events. One short sentence each, which makes sense by itself. "replaces" is the number of the memory it corrects, or 0. Mostly there is nothing to remember: then leave the list empty."""
 
-SECTIONS = (("personality", "Personality"), ("backstory", "Backstory"), ("style", "How {name} talks"),
-            ("situation", "The situation"), ("user", "Who the other person is"))
+TEMPERAMENT = """The moods {name} leans towards, from 1 (hardly) to 100 (as good as always):
+{leanings}
+This is what {name} is like at heart, not the mood of every message. When nothing much happens, it decides the tone. When something stirs {name}, that feeling leads, and the temperament colours how it comes out: in the choice of words, in what {name} notices, in the direction for the voice. Someone sarcastic who is thrilled is truly thrilled, with a dry remark on the side; someone nervous who is angry stumbles over the insult. The higher the number, the more often and the more clearly it shows. Never name it or explain it."""
+
+WHO = (("personality", "Personality"), ("backstory", "Backstory"))
+SCENE = (("style", "How {name} talks"), ("situation", "The situation"), ("user", "Who the other person is"))
 
 
 class Learned(BaseModel):
@@ -95,16 +100,26 @@ class Unreadable(ValueError):
     """The model's answer has no reply in it."""
 
 
-def system_prompt(character: dict[str, Any], memories: list[dict[str, Any]], summary: str) -> str:
+def _numbered(memories: list[dict[str, Any]]) -> str:
+    return "\n".join(f"{m['id']}. {m['text']}" for m in memories)
+
+
+def system_prompt(character: dict[str, Any], chat: dict[str, Any], memories: list[dict[str, Any]], summary: str) -> str:
     name = character["name"]
     parts = [RULES.format(name=name)]
     if character["tagline"]:
         parts.append(f"# {name} in a few words\n{character['tagline']}")
-    parts += [f"# {title.format(name=name)}\n{character[key]}" for key, title in SECTIONS if character[key]]
+    parts += [f"# {title}\n{character[key]}" for key, title in WHO if character[key]]
+    if character["temperament"]:
+        leanings = "\n".join(f"- {TONES[mood]}: {weight}" for mood, weight in sorted(character["temperament"].items(), key=lambda leaning: -leaning[1]))
+        parts.append(f"# {name}'s temperament\n{TEMPERAMENT.format(name=name, leanings=leanings)}")
+    parts += [f"# {title.format(name=name)}\n{chat[key]}" for key, title in SCENE if chat[key]]
     if character["voice"] and character["voice"]["description"]:
         parts.append(f"# {name}'s voice\n{character['voice']['description']}")
-    if memories:
-        parts.append(f"# What {name} remembers\n" + "\n".join(f"{m['id']}. {m['text']}" for m in memories))
+    if always := [m for m in memories if not m["chat_id"]]:
+        parts.append(f"# What {name} remembers\n{_numbered(always)}")
+    if here := [m for m in memories if m["chat_id"]]:
+        parts.append(f"# What {name} remembers from this chat (it counts more than anything else {name} remembers)\n{_numbered(here)}")
     if summary:
         parts.append(f"# What was said before the messages below\n{summary}")
     return "\n\n".join(parts)
@@ -154,11 +169,11 @@ def _model(character: dict[str, Any]) -> dict[str, str]:
     return {"use_model": character["model"]} if character["model"] else {}
 
 
-def reply_request(character: dict[str, Any], memories: list[dict[str, Any]], summary: str, messages: list[dict[str, Any]],
+def reply_request(character: dict[str, Any], chat: dict[str, Any], memories: list[dict[str, Any]], summary: str, messages: list[dict[str, Any]],
                   utc_offset: int = 0) -> dict[str, Any]:
     return {
         **_model(character),
-        "messages": [{"role": "system", "content": system_prompt(character, memories, summary)}, *conversation(messages, utc_offset)],
+        "messages": [{"role": "system", "content": system_prompt(character, chat, memories, summary)}, *conversation(messages, utc_offset)],
         "reasoning_effort": "off", "max_tokens": MAX_TOKENS, "temperature": 0.9, "top_p": 0.95,
         "response_format": {"type": "json_schema", "json_schema": {"name": "message", "strict": True, "schema": SCHEMA}},
     }
@@ -226,9 +241,9 @@ def tokens(text: str) -> int:
     return plain // 3 + len(text) - plain + 1
 
 
-def room_for_chat(context: int, character: dict[str, Any], memories: list[dict[str, Any]], summary: str) -> int:
+def room_for_chat(context: int, character: dict[str, Any], chat: dict[str, Any], memories: list[dict[str, Any]], summary: str) -> int:
     """How many tokens of conversation fit next to the instructions and the reply."""
-    return max(500, min(FULL_TOKENS, (context - MAX_TOKENS - tokens(system_prompt(character, memories, summary))) * 9 // 10))
+    return max(500, min(FULL_TOKENS, (context - MAX_TOKENS - tokens(system_prompt(character, chat, memories, summary))) * 9 // 10))
 
 
 def to_summarize(messages: list[dict[str, Any]], full: int = FULL_TOKENS) -> list[dict[str, Any]]:

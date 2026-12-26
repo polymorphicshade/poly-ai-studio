@@ -81,18 +81,29 @@ class Gateway(httpx.AsyncBaseTransport):
         return httpx.Response(200, content=WAV)
 
 
+SCENE = ("title", "style", "situation", "user", "greeting", "learns")
+
+
 class Client(TestClient):
     def make(self, **profile):
-        return self.post("/api/characters", json={"name": "Mara", **profile}).json()["id"]
+        """A character. Returns the id of its first chat, whose scene can be given too."""
+        chat = {k: profile.pop(k) for k in SCENE if k in profile}
+        return self.post("/api/characters", json={"name": "Mara", "chat": chat, **profile}).json()["chats"][0]["id"]
 
-    def say(self, character_id, text, **more):
-        r = self.post(f"/api/characters/{character_id}/messages", json={"text": text, "wait": True, **more})
+    def owner(self, chat_id):
+        return self.get(f"/api/chats/{chat_id}").json()["character_id"]
+
+    def memories(self, chat_id):
+        return self.get(f"/api/characters/{self.owner(chat_id)}/memories").json()
+
+    def say(self, chat_id, text, **more):
+        r = self.post(f"/api/chats/{chat_id}/messages", json={"text": text, "wait": True, **more})
         assert r.status_code == 201, r.text
         return r.json()
 
-    def until(self, character_id, state):
+    def until(self, chat_id, state):
         end = time.time() + 5
-        while (now := self.get(f"/api/characters/{character_id}/messages").json())["state"] != state:
+        while (now := self.get(f"/api/chats/{chat_id}/messages").json())["state"] != state:
             assert time.time() < end, now
             time.sleep(0.01)
         return now

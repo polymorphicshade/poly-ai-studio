@@ -5,10 +5,11 @@ from conftest import answer, part
 
 from poly_character import mind
 from poly_character.mind import Unreadable, conversation, read_answer, reply_request, system_prompt, to_summarize
-from poly_character.models import Profile
+from poly_character.models import Profile, Scene
 
-MARA = Profile(name="Mara", personality="Sarcastic.", style="Short sentences.",
+MARA = Profile(name="Mara", personality="Sarcastic.",
                voice={"engine": "qwen-tts", "id": "me", "description": "Husky."}).model_dump()
+BAR = Scene(title="Friday", style="Short sentences.").model_dump()
 
 
 def msg(i, role, text, at=0.0, parts=(), thought=""):
@@ -16,10 +17,20 @@ def msg(i, role, text, at=0.0, parts=(), thought=""):
 
 
 def test_the_prompt_has_what_is_known_and_nothing_else():
-    text = system_prompt(MARA, [{"id": 7, "text": "Sam has a cat."}], "")
+    text = system_prompt(MARA, BAR, [{"id": 7, "text": "Sam has a cat.", "chat_id": None}], "")
     assert "You are Mara" in text and "# Personality\nSarcastic." in text and "# How Mara talks\nShort sentences." in text and "7. Sam has a cat." in text
     assert "# Mara's voice\nHusky." in text
     assert "Backstory" not in text and "situation\n" not in text and "What was said before" not in text
+    assert "temperament" not in text and "from this chat" not in text and "Friday" not in text
+
+
+def test_the_prompt_tells_what_belongs_to_the_character_and_what_to_the_chat():
+    character = MARA | {"temperament": {"pride": 20, "sarcasm": 80}}
+    memories = [{"id": 7, "text": "Sam has a cat.", "chat_id": None}, {"id": 8, "text": "Sam is a pirate.", "chat_id": "bar"}]
+    text = system_prompt(character, BAR | {"situation": "On a ship."}, memories, "")
+    assert "- sarcastic: 80\n- proud, triumphant: 20\n" in text and "# The situation\nOn a ship." in text
+    always, here = text.index("# What Mara remembers\n7. Sam has a cat."), text.index("# What Mara remembers from this chat")
+    assert always < here < text.index("8. Sam is a pirate.")
 
 
 def test_turns():
@@ -41,7 +52,7 @@ def test_the_first_message_says_what_time_it_is():
 
 
 def test_a_request_is_held_to_the_schema():
-    request = reply_request(MARA, [], "", [msg(1, "user", "Hi")])
+    request = reply_request(MARA, BAR, [], "", [msg(1, "user", "Hi")])
     schema = request["response_format"]["json_schema"]["schema"]
     assert schema is mind.SCHEMA and "sarcasm" in schema["properties"]["parts"]["items"]["properties"]["emotion"]["enum"]
     rules = request["messages"][0]["content"]
@@ -95,6 +106,6 @@ def test_what_counts_is_what_is_sent():
 
 
 def test_a_small_context_leaves_room_for_the_reply():
-    full = mind.room_for_chat(8192, MARA, [], "")
-    assert 1000 < full < 8192 - mind.MAX_TOKENS - mind.tokens(system_prompt(MARA, [], ""))
-    assert mind.room_for_chat(65536, MARA, [], "") == mind.FULL_TOKENS
+    full = mind.room_for_chat(8192, MARA, BAR, [], "")
+    assert 1000 < full < 8192 - mind.MAX_TOKENS - mind.tokens(system_prompt(MARA, BAR, [], ""))
+    assert mind.room_for_chat(65536, MARA, BAR, [], "") == mind.FULL_TOKENS

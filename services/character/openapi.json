@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Character",
-  "description": "Characters to chat with. Each has a personality, a memory of its own and, if you like, a voice that shows its mood.\n\nQwen Chat writes what they say; Qwen TTS or Chatterbox speaks it. These need to run too. Their turns on the GPU are taken care of.",
+  "description": "Characters to chat with. Each has a personality, a temperament, a memory of its own and, if you like, a voice that shows its mood.\nYou can have any number of chats with each, all with their own scene and, next to the character's memory, their own memories.\n\nQwen Chat writes what they say; Qwen TTS or Chatterbox speaks it. These need to run too. Their turns on the GPU are taken care of.",
   "version": "0.1.0"
  },
  "paths": {
@@ -72,7 +72,8 @@
     "tags": [
      "characters"
     ],
-    "summary": "All characters, with the last message of each",
+    "summary": "All characters with their chats",
+    "description": "The one last talked to comes first, and so do the chats of each. ``last`` is the last message of a chat.",
     "operationId": "characters_api_characters_get",
     "responses": {
      "200": {
@@ -90,12 +91,13 @@
      "characters"
     ],
     "summary": "Create a character",
+    "description": "Comes with a first chat, whose id is in ``chats``.",
     "operationId": "create_api_characters_post",
     "requestBody": {
      "content": {
       "application/json": {
        "schema": {
-        "$ref": "#/components/schemas/Profile"
+        "$ref": "#/components/schemas/NewCharacter"
        }
       }
      },
@@ -128,7 +130,7 @@
     "tags": [
      "characters"
     ],
-    "summary": "A character",
+    "summary": "A character with its chats",
     "operationId": "get_api_characters__character_id__get",
     "parameters": [
      {
@@ -167,7 +169,7 @@
      "characters"
     ],
     "summary": "Change a character",
-    "description": "Replaces the whole profile. The conversation, the memories and the picture stay.",
+    "description": "Replaces the whole profile. The chats, the memories and the picture stay.",
     "operationId": "update_api_characters__character_id__put",
     "parameters": [
      {
@@ -372,7 +374,7 @@
      "memory"
     ],
     "summary": "What the character remembers",
-    "description": "``learned``: the character noted it during a conversation. The others are yours, and it never changes those.",
+    "description": "``chat_id``: the chat that a memory belongs to; null for those the character has in every chat. ``learned``: the character noted it\nduring a conversation. The others are yours, and it never changes those.",
     "operationId": "memories_api_characters__character_id__memories_get",
     "parameters": [
      {
@@ -383,6 +385,24 @@
        "type": "string",
        "title": "Character Id"
       }
+     },
+     {
+      "name": "chat_id",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only what the character remembers in this chat: its own memories, and the chat's",
+       "title": "Chat Id"
+      },
+      "description": "Only what the character remembers in this chat: its own memories, and the chat's"
      }
     ],
     "responses": {
@@ -460,7 +480,7 @@
     "tags": [
      "memory"
     ],
-    "summary": "Change a memory",
+    "summary": "Change a memory, or where it belongs",
     "operationId": "set_memory_api_characters__character_id__memories__memory_id__put",
     "parameters": [
      {
@@ -561,14 +581,13 @@
     }
    }
   },
-  "/api/characters/{character_id}/messages": {
-   "get": {
+  "/api/characters/{character_id}/chats": {
+   "post": {
     "tags": [
      "chat"
     ],
-    "summary": "The conversation",
-    "description": "The newest messages, oldest first. ``state`` is ``thinking`` while the character writes, ``speaking`` while the reply that is\nalready there is being recorded, else ``idle``. ``error`` says why there is no reply.",
-    "operationId": "messages_api_characters__character_id__messages_get",
+    "summary": "Start another chat with a character",
+    "operationId": "add_chat_api_characters__character_id__chats_post",
     "parameters": [
      {
       "name": "character_id",
@@ -577,6 +596,179 @@
       "schema": {
        "type": "string",
        "title": "Character Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Scene"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chats/{chat_id}": {
+   "get": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "A chat's scene",
+    "operationId": "get_chat_api_chats__chat_id__get",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "Change a chat's scene",
+    "description": "Replaces the whole scene. It counts from the next reply on. Another greeting only shows when the conversation hasn't begun yet.",
+    "operationId": "set_scene_api_chats__chat_id__put",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Scene"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "Delete a chat with its messages and its own memories",
+    "operationId": "delete_chat_api_chats__chat_id__delete",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chats/{chat_id}/messages": {
+   "get": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "The conversation",
+    "description": "The newest messages, oldest first. ``state`` is ``thinking`` while the character writes, ``speaking`` while the reply that is\nalready there is being recorded, else ``idle``. ``error`` says why there is no reply.",
+    "operationId": "messages_api_chats__chat_id__messages_get",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
       }
      },
      {
@@ -637,15 +829,15 @@
     ],
     "summary": "Say something to the character",
     "description": "Returns your message, and with ``wait`` also the reply. Otherwise ask for the messages again until ``state`` is ``idle``.",
-    "operationId": "say_api_characters__character_id__messages_post",
+    "operationId": "say_api_chats__chat_id__messages_post",
     "parameters": [
      {
-      "name": "character_id",
+      "name": "chat_id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string",
-       "title": "Character Id"
+       "title": "Chat Id"
       }
      }
     ],
@@ -685,15 +877,15 @@
      "chat"
     ],
     "summary": "Start the conversation over",
-    "operationId": "clear_api_characters__character_id__messages_delete",
+    "operationId": "clear_api_chats__chat_id__messages_delete",
     "parameters": [
      {
-      "name": "character_id",
+      "name": "chat_id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string",
-       "title": "Character Id"
+       "title": "Chat Id"
       }
      },
      {
@@ -702,11 +894,11 @@
       "required": false,
       "schema": {
        "type": "boolean",
-       "description": "Also forget what the character learned about you",
+       "description": "Also forget what the character learned in this chat, wherever it is kept",
        "default": false,
        "title": "Memories"
       },
-      "description": "Also forget what the character learned about you"
+      "description": "Also forget what the character learned in this chat, wherever it is kept"
      }
     ],
     "responses": {
@@ -731,22 +923,22 @@
     }
    }
   },
-  "/api/characters/{character_id}/reply": {
+  "/api/chats/{chat_id}/reply": {
    "post": {
     "tags": [
      "chat"
     ],
     "summary": "Answer the last message again",
     "description": "Replaces the character's last reply. After an error or a stop, writes the missing one.",
-    "operationId": "reply_api_characters__character_id__reply_post",
+    "operationId": "reply_api_chats__chat_id__reply_post",
     "parameters": [
      {
-      "name": "character_id",
+      "name": "chat_id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string",
-       "title": "Character Id"
+       "title": "Chat Id"
       }
      }
     ],
@@ -782,21 +974,21 @@
     }
    }
   },
-  "/api/characters/{character_id}/stop": {
+  "/api/chats/{chat_id}/stop": {
    "post": {
     "tags": [
      "chat"
     ],
     "summary": "Stop writing or recording the reply",
-    "operationId": "stop_api_characters__character_id__stop_post",
+    "operationId": "stop_api_chats__chat_id__stop_post",
     "parameters": [
      {
-      "name": "character_id",
+      "name": "chat_id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string",
-       "title": "Character Id"
+       "title": "Chat Id"
       }
      }
     ],
@@ -822,21 +1014,21 @@
     }
    }
   },
-  "/api/characters/{character_id}/messages/{message_id}": {
+  "/api/chats/{chat_id}/messages/{message_id}": {
    "delete": {
     "tags": [
      "chat"
     ],
     "summary": "Delete a message",
-    "operationId": "delete_message_api_characters__character_id__messages__message_id__delete",
+    "operationId": "delete_message_api_chats__chat_id__messages__message_id__delete",
     "parameters": [
      {
-      "name": "character_id",
+      "name": "chat_id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string",
-       "title": "Character Id"
+       "title": "Chat Id"
       }
      },
      {
@@ -871,21 +1063,21 @@
     }
    }
   },
-  "/api/characters/{character_id}/messages/{message_id}/speak": {
+  "/api/chats/{chat_id}/messages/{message_id}/speak": {
    "post": {
     "tags": [
      "speech"
     ],
     "summary": "Record a message that has no recording",
-    "operationId": "speak_message_api_characters__character_id__messages__message_id__speak_post",
+    "operationId": "speak_message_api_chats__chat_id__messages__message_id__speak_post",
     "parameters": [
      {
-      "name": "character_id",
+      "name": "chat_id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string",
-       "title": "Character Id"
+       "title": "Chat Id"
       }
      },
      {
@@ -920,21 +1112,81 @@
     }
    }
   },
-  "/api/characters/{character_id}/messages/{message_id}/audio": {
+  "/api/chats/{chat_id}/messages/{message_id}/speech": {
+   "put": {
+    "tags": [
+     "speech"
+    ],
+    "summary": "Change how a message is spoken",
+    "description": "Records it again that way. ``parts`` and ``voice`` of a message say how it is spoken now. The old recording stays until there is a new one.",
+    "operationId": "set_speech_api_chats__chat_id__messages__message_id__speech_put",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     },
+     {
+      "name": "message_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Message Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/HowToSpeak"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chats/{chat_id}/messages/{message_id}/audio": {
    "get": {
     "tags": [
      "speech"
     ],
     "summary": "The recording of a message",
-    "operationId": "audio_api_characters__character_id__messages__message_id__audio_get",
+    "operationId": "audio_api_chats__chat_id__messages__message_id__audio_get",
     "parameters": [
      {
-      "name": "character_id",
+      "name": "chat_id",
       "in": "path",
       "required": true,
       "schema": {
        "type": "string",
-       "title": "Character Id"
+       "title": "Chat Id"
       }
      },
      {
@@ -1129,64 +1381,38 @@
     "type": "object",
     "title": "How"
    },
-   "Memory": {
+   "HowToSpeak": {
     "properties": {
-     "text": {
-      "type": "string",
-      "maxLength": 1000,
-      "minLength": 1,
-      "title": "Text"
+     "parts": {
+      "items": {
+       "$ref": "#/components/schemas/Manner"
+      },
+      "type": "array",
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Parts",
+      "description": "One for each part of the message, in the same order"
+     },
+     "voice": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Voice"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Another voice, only for this message. null: the one it was recorded with, or else the character's"
      }
     },
     "type": "object",
     "required": [
-     "text"
+     "parts"
     ],
-    "title": "Memory"
+    "title": "HowToSpeak"
    },
-   "NewMessage": {
+   "Manner": {
     "properties": {
-     "speak": {
-      "type": "boolean",
-      "title": "Speak",
-      "description": "Also record the reply, if the character has a voice",
-      "default": true
-     },
-     "wait": {
-      "type": "boolean",
-      "title": "Wait",
-      "description": "Answer when the reply (and its recording) is done, instead of at once",
-      "default": false
-     },
-     "utc_offset": {
-      "type": "integer",
-      "maximum": 1440.0,
-      "minimum": -1440.0,
-      "title": "Utc Offset",
-      "description": "Your time zone in minutes from UTC, so that the character knows what time it is",
-      "default": 0
-     },
-     "text": {
-      "type": "string",
-      "maxLength": 8000,
-      "minLength": 1,
-      "title": "Text"
-     }
-    },
-    "type": "object",
-    "required": [
-     "text"
-    ],
-    "title": "NewMessage"
-   },
-   "Part": {
-    "properties": {
-     "text": {
-      "type": "string",
-      "maxLength": 8000,
-      "minLength": 1,
-      "title": "Text"
-     },
      "emotion": {
       "type": "string",
       "enum": [
@@ -1262,6 +1488,314 @@
       "title": "Pause",
       "description": "Seconds of silence before it",
       "default": 0
+     },
+     "undertone": {
+      "type": "string",
+      "enum": [
+       "neutral",
+       "joy",
+       "excitement",
+       "tenderness",
+       "calm",
+       "sadness",
+       "anger",
+       "fear",
+       "panic",
+       "surprise",
+       "incredulity",
+       "disgust",
+       "sarcasm",
+       "nervousness",
+       "pride"
+      ],
+      "title": "Undertone",
+      "description": "A second mood that shines through, from the character's temperament. neutral: none",
+      "default": "neutral"
+     },
+     "undertone_intensity": {
+      "type": "string",
+      "enum": [
+       "slight",
+       "moderate",
+       "strong"
+      ],
+      "title": "Undertone Intensity",
+      "default": "slight"
+     }
+    },
+    "type": "object",
+    "title": "Manner",
+    "description": "How something is said."
+   },
+   "Memory": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "maxLength": 1000,
+      "minLength": 1,
+      "title": "Text"
+     },
+     "chat_id": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chat Id",
+      "description": "Only for this chat, and gone when it is deleted. null: the character has it in every chat. When you change a memory and leave this out, it stays where it is"
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "Memory"
+   },
+   "NewCharacter": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "tagline": {
+      "type": "string",
+      "maxLength": 200,
+      "title": "Tagline",
+      "description": "A few words shown under the name",
+      "default": ""
+     },
+     "personality": {
+      "type": "string",
+      "maxLength": 8000,
+      "title": "Personality",
+      "default": ""
+     },
+     "backstory": {
+      "type": "string",
+      "maxLength": 16000,
+      "title": "Backstory",
+      "default": ""
+     },
+     "temperament": {
+      "additionalProperties": {
+       "type": "integer",
+       "maximum": 100.0,
+       "minimum": 0.0
+      },
+      "propertyNames": {
+       "enum": [
+        "neutral",
+        "joy",
+        "excitement",
+        "tenderness",
+        "calm",
+        "sadness",
+        "anger",
+        "fear",
+        "panic",
+        "surprise",
+        "incredulity",
+        "disgust",
+        "sarcasm",
+        "nervousness",
+        "pride"
+       ]
+      },
+      "type": "object",
+      "title": "Temperament",
+      "description": "The moods the character leans towards, from 0 to 100. It colours every reply, in the words and in the voice, whatever the character feels at that moment",
+      "examples": [
+       {
+        "pride": 30,
+        "sarcasm": 70
+       }
+      ]
+     },
+     "voice": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Voice"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "model": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Model",
+      "description": "The chat model that plays the character: a Hugging Face repo (owner/name or owner/name:QUANT), the address of one of its files, or a file in CHAT_MODELS_DIR. GET /api/qwen-chat/models lists those on the disk. Empty: the one Qwen Chat uses",
+      "default": ""
+     },
+     "chat": {
+      "$ref": "#/components/schemas/Scene",
+      "description": "The character's first chat"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "NewCharacter"
+   },
+   "NewMessage": {
+    "properties": {
+     "speak": {
+      "type": "boolean",
+      "title": "Speak",
+      "description": "Also record the reply, if the character has a voice",
+      "default": true
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when the reply (and its recording) is done, instead of at once",
+      "default": false
+     },
+     "utc_offset": {
+      "type": "integer",
+      "maximum": 1440.0,
+      "minimum": -1440.0,
+      "title": "Utc Offset",
+      "description": "Your time zone in minutes from UTC, so that the character knows what time it is",
+      "default": 0
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Text"
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "NewMessage"
+   },
+   "Part": {
+    "properties": {
+     "emotion": {
+      "type": "string",
+      "enum": [
+       "neutral",
+       "joy",
+       "excitement",
+       "tenderness",
+       "calm",
+       "sadness",
+       "anger",
+       "fear",
+       "panic",
+       "surprise",
+       "incredulity",
+       "disgust",
+       "sarcasm",
+       "nervousness",
+       "pride"
+      ],
+      "title": "Emotion",
+      "default": "neutral"
+     },
+     "intensity": {
+      "type": "string",
+      "enum": [
+       "slight",
+       "moderate",
+       "strong",
+       "extreme"
+      ],
+      "title": "Intensity",
+      "default": "moderate"
+     },
+     "delivery": {
+      "type": "string",
+      "enum": [
+       "normal",
+       "whisper",
+       "soft",
+       "breathy",
+       "loud",
+       "shouting",
+       "crying",
+       "laughing",
+       "trembling"
+      ],
+      "title": "Delivery",
+      "default": "normal"
+     },
+     "pace": {
+      "type": "string",
+      "enum": [
+       "very_slow",
+       "slow",
+       "normal",
+       "fast",
+       "very_fast"
+      ],
+      "title": "Pace",
+      "default": "normal"
+     },
+     "direction": {
+      "type": "string",
+      "maxLength": 400,
+      "title": "Direction",
+      "description": "How to say it, in plain words, as you would tell an actor. Only qwen-tts follows it",
+      "default": ""
+     },
+     "pause": {
+      "type": "number",
+      "maximum": 5.0,
+      "minimum": 0.0,
+      "title": "Pause",
+      "description": "Seconds of silence before it",
+      "default": 0
+     },
+     "undertone": {
+      "type": "string",
+      "enum": [
+       "neutral",
+       "joy",
+       "excitement",
+       "tenderness",
+       "calm",
+       "sadness",
+       "anger",
+       "fear",
+       "panic",
+       "surprise",
+       "incredulity",
+       "disgust",
+       "sarcasm",
+       "nervousness",
+       "pride"
+      ],
+      "title": "Undertone",
+      "description": "A second mood that shines through, from the character's temperament. neutral: none",
+      "default": "neutral"
+     },
+     "undertone_intensity": {
+      "type": "string",
+      "enum": [
+       "slight",
+       "moderate",
+       "strong"
+      ],
+      "title": "Undertone Intensity",
+      "default": "slight"
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Text"
      }
     },
     "type": "object",
@@ -1298,6 +1832,76 @@
       "title": "Backstory",
       "default": ""
      },
+     "temperament": {
+      "additionalProperties": {
+       "type": "integer",
+       "maximum": 100.0,
+       "minimum": 0.0
+      },
+      "propertyNames": {
+       "enum": [
+        "neutral",
+        "joy",
+        "excitement",
+        "tenderness",
+        "calm",
+        "sadness",
+        "anger",
+        "fear",
+        "panic",
+        "surprise",
+        "incredulity",
+        "disgust",
+        "sarcasm",
+        "nervousness",
+        "pride"
+       ]
+      },
+      "type": "object",
+      "title": "Temperament",
+      "description": "The moods the character leans towards, from 0 to 100. It colours every reply, in the words and in the voice, whatever the character feels at that moment",
+      "examples": [
+       {
+        "pride": 30,
+        "sarcasm": 70
+       }
+      ]
+     },
+     "voice": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Voice"
+       },
+       {
+        "type": "null"
+       }
+      ]
+     },
+     "model": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Model",
+      "description": "The chat model that plays the character: a Hugging Face repo (owner/name or owner/name:QUANT), the address of one of its files, or a file in CHAT_MODELS_DIR. GET /api/qwen-chat/models lists those on the disk. Empty: the one Qwen Chat uses",
+      "default": ""
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "Profile",
+    "description": "Everything but the name is optional."
+   },
+   "Scene": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 80,
+      "title": "Title",
+      "description": "The name of the chat, for you. The character doesn't see it",
+      "default": ""
+     },
      "style": {
       "type": "string",
       "maxLength": 4000,
@@ -1326,31 +1930,21 @@
       "description": "The character's first message",
       "default": ""
      },
-     "voice": {
-      "anyOf": [
-       {
-        "$ref": "#/components/schemas/Voice"
-       },
-       {
-        "type": "null"
-       }
-      ]
-     },
-     "model": {
+     "learns": {
       "type": "string",
-      "maxLength": 500,
-      "title": "Model",
-      "description": "The chat model that plays the character: a Hugging Face repo (owner/name or owner/name:QUANT), the address of one of its files, or a file in CHAT_MODELS_DIR. GET /api/qwen-chat/models lists those on the disk. Empty: the one Qwen Chat uses",
-      "default": ""
+      "enum": [
+       "character",
+       "chat"
+      ],
+      "title": "Learns",
+      "description": "Whose memory gets what the character learns in this chat: its own, which it has in every chat, or this chat's, which goes when the chat is deleted",
+      "default": "character"
      }
     },
     "additionalProperties": false,
     "type": "object",
-    "required": [
-     "name"
-    ],
-    "title": "Profile",
-    "description": "Everything but the name is optional."
+    "title": "Scene",
+    "description": "What one chat is about, and what the character does with what it learns there. The same character can be in many. All of it is optional."
    },
    "Speech": {
     "properties": {

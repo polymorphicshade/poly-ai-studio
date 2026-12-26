@@ -41,7 +41,7 @@ def test_routes(public, service, internal):
     ("qwen-chat", "POST", "/api/chats/1/messages", True),
     ("qwen-chat", "POST", "/v1/messages", True),
     ("qwen-image", "POST", "/api/controlnet/models/x/download", False),
-    ("character", "POST", "/api/characters/x/messages", False),  # it asks the others, which take turns themselves
+    ("character", "POST", "/api/chats/x/messages", False),  # it asks the others, which take turns themselves
     ("qwen-image", "POST", "/api/generate", True),
     ("framepack", "POST", "/api/join", False),
     ("framepack", "POST", "/api/upscale", True),

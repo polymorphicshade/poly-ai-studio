@@ -67,9 +67,9 @@ def test_errors_that_sharing_has_nothing_to_do_with(client, gateway):
     gateway.full = lambda service, share: True  # alone, too
     assert "out of memory" in client.say(mara, "Hi")["error"]
     gateway.full = lambda service, share: service == "qwen-tts"
-    assert "out of memory" in client.post(f"/api/characters/{mara}/reply", json={"wait": True}).json()["messages"][-1]["speech_error"]
+    assert "out of memory" in client.post(f"/api/chats/{mara}/reply", json={"wait": True}).json()["messages"][-1]["speech_error"]
     gateway.full = lambda *_: False
-    assert client.post(f"/api/characters/{mara}/reply", json={"wait": True}).json()["error"] is None
+    assert client.post(f"/api/chats/{mara}/reply", json={"wait": True}).json()["error"] is None
     assert gateway.chats[-1]["leave_gb"] == 8
 
 

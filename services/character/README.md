@@ -4,10 +4,12 @@ This is one of the services of [AI Studio](../../README.md), which has its web U
 
 Characters to chat with, like people in a chat room. It has no models: [Qwen Chat](../qwen-chat/README.md) writes what they say, and [Qwen TTS](../qwen-tts/README.md) or [Chatterbox](../chatterbox/README.md) speaks it.
 
-- Each character has a personality, a backstory, a way of talking, a situation, a picture and a first message. Only the name is needed.
-- Characters remember. They note what is worth knowing for good, and you can add, change and delete memories.
+- Each character has a personality, a temperament, a backstory, a picture and a voice. Only the name is needed.
+- You can have any number of chats with a character. Each has its own scene: how the character talks, the situation, who you are, and the first message.
+- Characters remember. They note what is worth knowing, for good or only for one chat, and you can add, change and delete memories.
 - They know what time it is and how long you were away.
 - Their voice changes with their mood, with the moment, and within a reply, with the pauses of someone who thinks while talking.
+- You can see how each voice message was meant to sound, change that and record it again.
 - New voice messages play by themselves. The speaker button turns the voice off, which is faster.
 - The microphone button turns speech into text (Whisper).
 - A character can have a chat model of its own.
@@ -15,9 +17,10 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 
 ## How a reply is made
 
-1. The chat model gets the character, its memories and the conversation. It answers with JSON: what the character thinks, then the message in up to six parts, then what to remember. Each part has a mood, a direction for the voice ("almost to herself, voice drops") and the seconds of silence before it.
-2. The text appears in the chat.
-3. The speech service records it.
+1. The chat model gets the character, the scene, the memories and the conversation. It answers with JSON: what the character thinks, then the message in up to six parts, then what to remember. Each part has a mood, a direction for the voice ("almost to herself, voice drops") and the seconds of silence before it.
+2. Each part gets an undertone from the character's temperament.
+3. The text appears in the chat.
+4. The speech service records it.
 
 | | Qwen TTS | Chatterbox |
 |---|---|---|
@@ -28,6 +31,17 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 **The voice** is a voice file plus a description. The file gives the sound: choose one from the library, upload or record one, or have one made from the description. The description says in your own words how the voice is used: accent, manner, and how it changes when the character is angry, hurt or amused.
 
 With Qwen TTS, the native speakers follow directions directly. For any other voice file it uses Styled Clone: another voice says the text the way it is meant, and is then given the sound of the file. That takes longer.
+
+**The temperament** is a slider for each mood, from 0 to 100: what the character is like at heart, whatever happens. It works in two places:
+
+- The chat model is told about it, and lets it into the words: someone sarcastic who is thrilled is thrilled, with a dry remark on the side.
+- The voice gets an undertone: the strongest slider that isn't the mood of that part anyway. How much of it is heard depends on the moment, because a strong feeling covers more. With sarcasm at 80, a slightly excited part has "a strong undertone of sarcasm", an excited or very excited one "an undertone", and an extremely excited one "a hint". Under 10 there is none. Qwen TTS gets these words. Chatterbox exaggerates more or less, and takes the undertone's preset where the part itself is neutral.
+
+A character with a temperament hardly ever sounds neutral, so with Qwen TTS and a voice that isn't a native speaker, almost every reply takes the longer way through Styled Clone (see above).
+
+**Memories** belong to the character, which has them in every chat, or to one chat. Those are only known there, and are deleted with it. The settings of a chat say where the character puts what it learns in it. If it stays in the chat, nothing said there changes the general memories; where the two differ, the chat's count. The globe next to a chat's memory makes it a general one.
+
+**How a message sounds.** The button with the sound waves under a message shows the mood, undertone, tempo, direction and pause of each part, and the voice. Change them and record the message again; the old recording stays until the new one is there. A different voice is only for that message. The next replies go on from the mood that you chose.
 
 **Long conversations.** When a conversation takes more than about 24,000 tokens, or more than fits in Qwen Chat's context (`CHAT_CONTEXT`), the oldest part is replaced with a summary for the model. The character's thoughts and directions count too. You still see all of it.
 
@@ -49,20 +63,32 @@ S=http://localhost:8080/api/character
 curl $S/characters -H 'Content-Type: application/json' -d '{
   "name": "Mara",
   "personality": "Sarcastic and proud. An insult gets a sharper one back.",
+  "temperament": {"sarcasm": 70, "pride": 35},
+  "chat": {"situation": "A slow night in her bar."},
   "voice": {"engine": "qwen-tts", "id": "serena", "description": "Dry and unhurried. Gets quiet instead of loud when angry."}
 }'
 
-curl $S/characters/<id>/messages -H 'Content-Type: application/json' -d '{"text": "Nice haircut. Lost a bet?", "wait": true}'
-curl $S/characters/<id>/messages/<message id>/audio -o reply.wav
+# The answer has the character's id, and in "chats" its first chat.
+curl $S/chats/<chat id>/messages -H 'Content-Type: application/json' -d '{"text": "Nice haircut. Lost a bet?", "wait": true}'
+curl $S/chats/<chat id>/messages/<message id>/audio -o reply.wav
+
+# Another chat, which keeps what the character learns to itself
+curl $S/characters/<id>/chats -H 'Content-Type: application/json' -d '{"title": "At sea", "situation": "On a pirate ship.", "learns": "chat"}'
+
+# The same words in another way: one entry for each part of the message
+curl -X PUT $S/chats/<chat id>/messages/<message id>/speech -H 'Content-Type: application/json' \
+  -d '{"parts": [{"emotion": "joy", "intensity": "strong", "undertone": "sarcasm", "direction": "Barely holding back a laugh"}]}'
 ```
 
-Without `wait`, the answer comes at once. Then ask for `GET /characters/<id>/messages` until `state` is `idle`: it is `thinking` while the text is written, and `speaking` while the text is there and being recorded.
+Without `wait`, the answer comes at once. Then ask for `GET /chats/<chat id>/messages` until `state` is `idle`: it is `thinking` while the text is written, and `speaking` while the text is there and being recorded.
 
 `model` gives a character its own chat model, in the forms that `CHAT_MODEL` in [.env.example](../../.env.example) can have. `GET /api/qwen-chat/models` lists those that are on the disk.
 
 ## Files
 
-Characters, conversations, memories and pictures are in `CONFIG_DIR/character`, voice messages in `OUTPUTS_DIR/character`, one folder per character. A voice message that is deleted in the file manager can be recorded again with the speaker button under the message.
+Characters, chats, memories and pictures are in `CONFIG_DIR/character`, voice messages in `OUTPUTS_DIR/character`, one folder per character. A voice message that is deleted in the file manager can be recorded again with the speaker button under the message.
+
+Characters used to have a single conversation, with the scene in their profile. The first start of a newer version makes that their first chat, and what they learned stays in their general memories. Older versions can't read the database after that. `characters-before-chats.db` is how it was: to go back, stop the service, delete `characters.db-wal` and `characters.db-shm` if they exist, and rename the copy to `characters.db`. If all is well, you can delete it.
 
 ## Development
 
@@ -71,4 +97,4 @@ uv run pytest                 # with stand-ins for the other services
 GATEWAY_URL=http://127.0.0.1:8080 uv run character serve --port 8103
 ```
 
-Layout: `src/poly_character/` contains `mind.py` (what the chat model is told and what is made of its answer), `speech.py` (parts to speech requests), `rooms.py` (replies in the making), `studio.py` (the other services), `store.py` (SQLite) and `app.py` (FastAPI).
+Layout: `src/poly_character/` contains `mind.py` (what the chat model is told and what is made of its answer), `temperament.py` (the undertone of each part), `speech.py` (parts to speech requests), `rooms.py` (replies in the making), `studio.py` (the other services), `store.py` (SQLite) and `app.py` (FastAPI).

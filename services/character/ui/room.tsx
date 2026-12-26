@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { ArrowUp, Brain, Loader2, Mic, MoreHorizontal, PanelLeft, Pencil, Play, RotateCcw, RotateCw, Square, Trash2, Volume2, VolumeX } from "lucide-react"
+import { ArrowUp, AudioLines, Brain, Clapperboard, Loader2, MessageSquarePlus, Mic, MoreHorizontal, PanelLeft, Pencil, Play, RotateCcw, RotateCw, Square, Trash2, Volume2, VolumeX } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Elapsed } from "@/components/audio-input"
 import { CopyButton } from "@/components/common"
@@ -12,10 +12,11 @@ import { attempt, form, getJson, message as reason, request, send } from "@/lib/
 import { record } from "@/lib/audio"
 import { usePolling, useStored, useVisible } from "@/lib/hooks"
 import { type ServiceStatus, useStatus } from "@/lib/status"
-import { API, audioUrl, avatarUrl, type Character, directions, type Message, mood } from "./api"
+import { API, audioUrl, avatarUrl, type Character, type Chat, chatName, directions, type Message, mood } from "./api"
 import { Avatar } from "./avatar"
 import { usePlayer } from "./player"
 import { useConversation } from "./rooms"
+import { SpeechEditor } from "./speech"
 
 const TIME: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" }
 const dayOf = (seconds: number) => new Date(seconds * 1000).toDateString()
@@ -33,17 +34,20 @@ function delay(row: ServiceStatus | undefined, what: string): string | null {
   return row.running && row.loaded?.length === 0 ? `Loading the ${what} model` : null
 }
 
-/** The chat with one character. Mounted anew for each. */
-export function Room({ character, onEdit, onDelete, onMenu, onChange }: { character: Character; onEdit: () => void; onDelete: () => void; onMenu: () => void; onChange: () => void }) {
+type RoomProps = { character: Character; room: Chat; onEdit: () => void; onScene: () => void; onNewChat: () => void; onDelete: () => void; onDeleteChat: () => void; onMenu: () => void; onChange: () => void }
+
+/** One chat with a character. Mounted anew for each. */
+export function Room({ character, room, onEdit, onScene, onNewChat, onDelete, onDeleteChat, onMenu, onChange }: RoomProps) {
   const visible = useVisible()
   const { status } = useStatus()
   const [voiceOn, setVoiceOn] = useStored("character.voice", true)
   const [recording, setRecording] = useState(false) // the microphone would hear the character
   const player = usePlayer(visible && !recording)
-  const { chat, refresh, more, heardIt } = useConversation(character.id, player, voiceOn, onChange)
+  const { chat, refresh, more, heardIt } = useConversation(room.id, player, voiceOn, onChange)
   const { voice, name } = character
   const how = { speak: voiceOn, utc_offset: -new Date().getTimezoneOffset() }
-  const base = `${API}/characters/${character.id}`
+  const base = `${API}/chats/${room.id}`
+  const [tuning, setTuning] = useState<number | null>(null) // the message whose voice settings are open
 
   const say = (text: string) => {
     player.unlock()
@@ -56,16 +60,19 @@ export function Room({ character, onEdit, onDelete, onMenu, onChange }: { charac
   }
   const stop = () => attempt(() => refresh(() => send("POST", `${base}/stop`)))
   const remove = (message: Message) => attempt(() => refresh(() => request(`${base}/messages/${message.id}`, { method: "DELETE" })))
-  const play = (message: Message) => (player.playing === message.id ? player.stop() : player.play({ id: message.id, url: audioUrl(character.id, message.id) }))
+  const play = (message: Message) => (player.playing === message.id ? player.stop() : player.play({ id: message.id, url: audioUrl(room.id, message) }))
   const speak = (message: Message) =>
     attempt(async () => {
       player.unlock()
       heardIt(message.id)
-      await refresh(() => send("POST", `${base}/messages/${message.id}/speak`))
-      player.add({ id: message.id, url: audioUrl(character.id, message.id) })
+      let spoken = message
+      await refresh(async () => {
+        spoken = await send<Message>("POST", `${base}/messages/${message.id}/speak`)
+      })
+      player.add({ id: message.id, url: audioUrl(room.id, spoken) })
     })
   const startOver = async (memories: boolean) => {
-    const description = memories ? `The messages are deleted, and ${name} forgets everything you two talked about. The memories you wrote stay.` : `The messages are deleted. What ${name} has learned about you stays.`
+    const description = memories ? `The messages are deleted, and ${name} forgets what this chat has taught them, also in the general memories. The memories you wrote stay, and so does what ${name} learned in other chats.` : `The messages of this chat are deleted. What ${name} has learned stays.`
     if (!(await confirm({ title: "Start the conversation over?", description, action: "Start over", destructive: true }))) return
     player.stop()
     await attempt(() => refresh(() => request(`${base}/messages?memories=${memories}`, { method: "DELETE" })))
@@ -105,7 +112,7 @@ export function Room({ character, onEdit, onDelete, onMenu, onChange }: { charac
               </span>
             )}
           </h1>
-          <p className="text-muted-foreground truncate text-xs">{chat?.state === "thinking" ? "typing…" : chat?.state === "speaking" ? "recording a voice message…" : character.tagline || "Online"}</p>
+          <p className="text-muted-foreground truncate text-xs">{chat?.state === "thinking" ? "typing…" : chat?.state === "speaking" ? "recording a voice message…" : [character.chats.length > 1 || room.title ? chatName(room) : "", character.tagline].filter(Boolean).join(" · ") || "Online"}</p>
         </div>
         {voice && (
           <Button variant="ghost" size="icon" aria-pressed={voiceOn} aria-label={voiceOn ? "Turn the voice off" : "Turn the voice on"} title={voiceOn ? "Replies are spoken. Click for text only, which is faster." : "Replies are text only. Click to have them spoken."} onClick={() => {
@@ -115,7 +122,10 @@ export function Room({ character, onEdit, onDelete, onMenu, onChange }: { charac
             {voiceOn ? <Volume2 /> : <VolumeX className="text-muted-foreground" />}
           </Button>
         )}
-        <Button variant="ghost" size="icon" aria-label={`Edit ${name}`} title="Personality, voice, memories, picture" onClick={onEdit}>
+        <Button variant="ghost" size="icon" className="hidden sm:inline-flex" aria-label="Edit the scene" title="This chat: scene and its own memories" onClick={onScene}>
+          <Clapperboard />
+        </Button>
+        <Button variant="ghost" size="icon" aria-label={`Edit ${name}`} title={`${name}: personality, temperament, voice, memories, picture`} onClick={onEdit}>
           <Pencil />
         </Button>
         <DropdownMenu>
@@ -125,13 +135,22 @@ export function Room({ character, onEdit, onDelete, onMenu, onChange }: { charac
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
+            <DropdownMenuItem className="sm:hidden" onSelect={onScene}>
+              <Clapperboard /> Scene and memories of this chat
+            </DropdownMenuItem>
+            <DropdownMenuItem onSelect={onNewChat}>
+              <MessageSquarePlus /> New chat
+            </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => startOver(false)}>
               <RotateCcw /> Start over
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => startOver(true)}>
-              <Brain /> Start over as strangers
+              <Brain /> Start over and forget
             </DropdownMenuItem>
             <DropdownMenuSeparator />
+            <DropdownMenuItem variant="destructive" onSelect={onDeleteChat}>
+              <Trash2 /> Delete this chat
+            </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onSelect={onDelete}>
               <Trash2 /> Delete {name}
             </DropdownMenuItem>
@@ -176,6 +195,10 @@ export function Room({ character, onEdit, onDelete, onMenu, onChange }: { charac
                 recording={chat?.state === "speaking" && m === messages.findLast((x) => x.role === "character") ? (speechWait ?? "Recording") : null}
                 onPlay={() => play(m)}
                 onSpeak={() => speak(m)}
+                onTune={() => {
+                  player.stop()
+                  setTuning(m.id)
+                }}
                 onAgain={m === last && m.role === "character" && messages.some((x) => x.role === "user") ? again : undefined}
                 onRemove={() => remove(m)}
               />
@@ -203,7 +226,11 @@ export function Room({ character, onEdit, onDelete, onMenu, onChange }: { charac
           )}
         </div>
       </div>
-      <Composer character={character} busy={chat !== null && chat.state !== "idle"} onSend={say} onStop={stop} onRecording={(on) => {
+      <SpeechEditor chat={room.id} character={character} message={messages.find((m) => m.id === tuning) ?? null} onClose={() => setTuning(null)} onRecorded={() => {
+        if (tuning) heardIt(tuning)
+        return refresh()
+      }} />
+      <Composer character={character} chat={room.id} busy={chat !== null && chat.state !== "idle"} onSend={say} onStop={stop} onRecording={(on) => {
         if (on) player.stop()
         setRecording(on)
       }} />
@@ -218,9 +245,9 @@ const emphasized = (text: string) => text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/)
   return part
 })
 
-type BubbleProps = { message: Message; character: Character; first: boolean; playing: boolean; recording: string | null; onPlay: () => void; onSpeak: () => Promise<unknown>; onAgain?: () => void; onRemove: () => void }
+type BubbleProps = { message: Message; character: Character; first: boolean; playing: boolean; recording: string | null; onPlay: () => void; onSpeak: () => Promise<unknown>; onTune: () => void; onAgain?: () => void; onRemove: () => void }
 
-function Bubble({ message, character, first, playing, recording, onPlay, onSpeak, onAgain, onRemove }: BubbleProps) {
+function Bubble({ message, character, first, playing, recording, onPlay, onSpeak, onTune, onAgain, onRemove }: BubbleProps) {
   const [speaking, setSpeaking] = useState(false)
   const mine = message.role === "user"
   const feeling = mood(message.parts)
@@ -254,6 +281,11 @@ function Bubble({ message, character, first, playing, recording, onPlay, onSpeak
                 <Volume2 />
               </Button>
             )}
+            {!mine && character.voice && !busy && (
+              <Button variant="ghost" size="icon" className={tools} aria-label="How this message sounds" title="See and change how this message sounds" onClick={onTune}>
+                <AudioLines />
+              </Button>
+            )}
             {onAgain && (
               <Button variant="ghost" size="icon" className={tools} aria-label="Another reply" title="Another reply" onClick={onAgain}>
                 <RotateCw />
@@ -279,8 +311,8 @@ function Bubble({ message, character, first, playing, recording, onPlay, onSpeak
 /** Enter sends, but on a phone it is the only way to start a new line. */
 const isSend = (e: React.KeyboardEvent) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches
 
-function Composer({ character, busy, onSend, onStop, onRecording }: { character: Character; busy: boolean; onSend: (text: string) => Promise<boolean>; onStop: () => Promise<unknown>; onRecording: (on: boolean) => void }) {
-  const [text, setText] = useStored(`character.draft.${character.id}`, "")
+function Composer({ character, chat, busy, onSend, onStop, onRecording }: { character: Character; chat: string; busy: boolean; onSend: (text: string) => Promise<boolean>; onStop: () => Promise<unknown>; onRecording: (on: boolean) => void }) {
+  const [text, setText] = useStored(`character.draft.${chat}`, "")
   const [sending, setSending] = useState(false)
   const [since, setSince] = useState<number | null>(null)
   const [hearing, setHearing] = useState(false)

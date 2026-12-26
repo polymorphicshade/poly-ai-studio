@@ -5,7 +5,7 @@ One web UI and one REST API for text, audio, image and video models on your own 
 | Tab | Tool | What it does |
 |---|---|---|
 | Chat | [Qwen Chat](services/qwen-chat/README.md) | Chat about text, images, video and documents, with web search. OpenAI- and Anthropic-compatible APIs |
-| Chat | [Character](services/character/README.md) | Characters of your own to chat with: personality, memory, and a voice that changes with their mood |
+| Chat | [Character](services/character/README.md) | Characters of your own to chat with: personality, temperament, memory, and a voice that changes with their mood |
 | Audio | [Chatterbox](services/chatterbox/README.md) | Text to speech, voice cloning and conversion, translation, transcription, audio clean-up |
 | Audio | [Qwen TTS](services/qwen-tts/README.md) | Voices from a description, emotion control, cloning across languages |
 | Audio | [Stable Audio 3](services/stable-audio-3/README.md) | Sound effects and music from a description or a recording, replacing parts, extending |
@@ -77,7 +77,7 @@ Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusi
 |---|---|
 | `/v1` | Qwen Chat, for programs made for OpenAI's or Anthropic's API |
 | `/api/qwen-chat` | Qwen Chat: chats, files, saved instructions |
-| `/api/character` | Characters, their conversations and memories. `POST /api/character/characters/{id}/messages` with `"wait": true` returns the reply |
+| `/api/character` | Characters, their chats and memories. `POST /api/character/chats/{id}/messages` with `"wait": true` returns the reply |
 | `/api/chatterbox`, `/api/qwen-tts` | Speech. The answer is the audio; its details are in the `X-TTS-Metadata` header |
 | `/api/stable-audio`, `/api/ace-step` | Sound effects and music. The answer is the audio, as for speech. `POST /api/ace-step/write` writes a song's description and lyrics |
 | `/api/qwen-image`, `/api/framepack`, `/api/wan` | Images and video. The answer is a job to poll, or add `wait=true` to get it when it is done |

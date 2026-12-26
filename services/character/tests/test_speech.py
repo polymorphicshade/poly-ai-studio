@@ -10,8 +10,9 @@ import pytest
 from conftest import wav
 
 from poly_character.models import Emotion, Part, Voice
-from poly_character.speech import (CHATTERBOX_PRESETS, DELIVERIES, EXAGGERATION, PACES, TONES, chatterbox_requests, join_wavs, qwen_request,
-                                   spoken)
+from poly_character.speech import (CHATTERBOX_PRESETS, DELIVERIES, EXAGGERATION, PACES, TONES, UNDERTONES, chatterbox_requests, join_wavs,
+                                   qwen_request, spoken)
+from poly_character.temperament import tint
 
 
 @pytest.mark.parametrize("text, said", [
@@ -92,3 +93,31 @@ def test_recordings_become_one():
 
 def test_every_mood_has_a_preset():
     assert set(CHATTERBOX_PRESETS) == set(get_args(Emotion)) and set(CHATTERBOX_PRESETS.values()) <= set(EXAGGERATION)
+    assert set(UNDERTONES) == set(TONES) == set(get_args(Emotion)) - {"neutral"}
+
+
+@pytest.mark.parametrize("emotion, intensity, temperament, undertone", [
+    ("excitement", "moderate", {"sarcasm": 80}, ("sarcasm", "moderate")),
+    ("excitement", "extreme", {"sarcasm": 80}, ("sarcasm", "slight")),    # a strong moment covers more of it
+    ("excitement", "slight", {"sarcasm": 80}, ("sarcasm", "strong")),
+    ("neutral", "extreme", {"sarcasm": 30}, ("sarcasm", "slight")),       # nothing covers it
+    ("sarcasm", "moderate", {"sarcasm": 80, "pride": 40}, ("pride", "slight")),
+    ("sarcasm", "moderate", {"sarcasm": 80}, ("neutral", "slight")),      # it is what it is anyway
+    ("anger", "extreme", {"calm": 30}, ("neutral", "slight")),            # too little to hear
+    ("joy", "slight", {}, ("neutral", "slight")),
+])
+def test_the_temperament_shines_through(emotion, intensity, temperament, undertone):
+    part = tint(Part(text="Wow", emotion=emotion, intensity=intensity), temperament)
+    assert (part.undertone, part.undertone_intensity) == undertone and (part.emotion, part.intensity) == (emotion, intensity)
+
+
+def test_an_undertone_in_the_voice():
+    hint = {"undertone": "sarcasm", "undertone_intensity": "slight"}
+    assert ask("native", Part(text="Wow!", emotion="excitement", **hint))[1]["text"] == "[style: Speak in an excited, enthusiastic tone, with a hint of sarcasm.]Wow![/style]"
+    assert ask("cloned", Part(text="Hm.", **hint)) == ("styled-clone", {"text": "[style: Speak with a hint of sarcasm.]Hm.[/style]", "voice_id": "v", "language": "Auto"})
+
+    def chatterbox(**how):
+        [(_, _, options)] = chatterbox_requests(Voice(engine="chatterbox", id="v"), [Part(text="Hm.", **how)])
+        return options["files"]["preset"][1], json.loads(options["files"]["generation"][1])["exaggeration"]
+    assert chatterbox(emotion="calm") == ("calm", 0.3) and chatterbox(emotion="calm", undertone="anger", undertone_intensity="strong") == ("calm", 0.66)
+    assert chatterbox() == ("neutral", 0.5) and chatterbox(**hint) == ("playful", 0.55)

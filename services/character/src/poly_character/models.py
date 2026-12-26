@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import Literal, Optional
+from typing import Annotated, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
@@ -14,21 +14,28 @@ Delivery = Literal["normal", "whisper", "soft", "breathy", "loud", "shouting", "
 Pace = Literal["very_slow", "slow", "normal", "fast", "very_fast"]
 
 
-class Part(BaseModel):
-    """A stretch of a reply that is said in one way. A new one starts where the tone changes, or after a pause."""
+class Manner(BaseModel):
+    """How something is said."""
 
-    text: str = Field(min_length=1, max_length=8000)
     emotion: Emotion = "neutral"
     intensity: Intensity = "moderate"
     delivery: Delivery = "normal"
     pace: Pace = "normal"
     direction: str = Field("", max_length=400, description="How to say it, in plain words, as you would tell an actor. Only qwen-tts follows it")
     pause: float = Field(0, ge=0, le=5, description="Seconds of silence before it")
+    undertone: Emotion = Field("neutral", description="A second mood that shines through, from the character's temperament. neutral: none")
+    undertone_intensity: Literal["slight", "moderate", "strong"] = "slight"
 
     @property
     def plain(self) -> bool:
         """Nothing for a voice to act out."""
-        return self.emotion == "neutral" and self.delivery == "normal" and self.pace == "normal" and not self.direction
+        return self.emotion == self.undertone == "neutral" and self.delivery == "normal" and self.pace == "normal" and not self.direction
+
+
+class Part(Manner):
+    """A stretch of a reply that is said in one way. A new one starts where the tone changes, or after a pause."""
+
+    text: str = Field(min_length=1, max_length=8000)
 
 
 class Voice(BaseModel):
@@ -57,16 +64,47 @@ class Profile(BaseModel):
     tagline: str = Field("", max_length=200, description="A few words shown under the name")
     personality: str = Field("", max_length=8000)
     backstory: str = Field("", max_length=16000)
-    style: str = Field("", max_length=4000, description="How the character talks")
-    situation: str = Field("", max_length=8000, description="Where the two are and what is going on")
-    user: str = Field("", max_length=4000, description="Who you are to the character")
-    greeting: str = Field("", max_length=4000, description="The character's first message")
+    temperament: dict[Emotion, Annotated[int, Field(ge=0, le=100)]] = Field(
+        default_factory=dict, description="The moods the character leans towards, from 0 to 100. It colours every reply, in the words and in the voice, "
+                                          "whatever the character feels at that moment", examples=[{"sarcasm": 70, "pride": 30}])
     voice: Optional[Voice] = None
     model: str = Field("", max_length=500, description="The chat model that plays the character: a Hugging Face repo (owner/name or owner/name:QUANT), the "
                                                        "address of one of its files, or a file in CHAT_MODELS_DIR. GET /api/qwen-chat/models lists those on the "
                                                        "disk. Empty: the one Qwen Chat uses")
 
-    @field_validator("name", "tagline", "personality", "backstory", "style", "situation", "user", "greeting", "model", mode="before")
+    @field_validator("name", "tagline", "personality", "backstory", "model", mode="before")
     @classmethod
     def _strip(cls, value):
         return value.strip() if isinstance(value, str) else value
+
+    @field_validator("temperament")
+    @classmethod
+    def _leanings(cls, value):
+        """Only those there are. Leaning towards no mood means nothing."""
+        return {mood: weight for mood, weight in value.items() if weight and mood != "neutral"}
+
+
+class Scene(BaseModel):
+    """What one chat is about, and what the character does with what it learns there. The same character can be in many. All of it is optional."""
+
+    model_config = ConfigDict(extra="forbid")
+    title: str = Field("", max_length=80, description="The name of the chat, for you. The character doesn't see it")
+    style: str = Field("", max_length=4000, description="How the character talks")
+    situation: str = Field("", max_length=8000, description="Where the two are and what is going on")
+    user: str = Field("", max_length=4000, description="Who you are to the character")
+    greeting: str = Field("", max_length=4000, description="The character's first message")
+    learns: Literal["character", "chat"] = Field("character", description="Whose memory gets what the character learns in this chat: its own, which it "
+                                                                          "has in every chat, or this chat's, which goes when the chat is deleted")
+
+    @field_validator("title", "style", "situation", "user", "greeting", mode="before")
+    @classmethod
+    def _strip(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
+class NewCharacter(Profile):
+    chat: Scene = Field(default_factory=Scene, description="The character's first chat")
+
+    @property
+    def profile(self) -> Profile:
+        return Profile(**self.model_dump(exclude={"chat"}))

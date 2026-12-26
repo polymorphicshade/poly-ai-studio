@@ -1,26 +1,26 @@
 import { cn } from "cn"
-import { ImagePlus, Loader2, Plus, X } from "lucide-react"
-import { useEffect, useRef, useState } from "react"
+import { ImagePlus, Loader2 } from "lucide-react"
+import { useRef, useState } from "react"
 import { useDrop } from "@/components/images"
 import { Hint, Notice, TextArea, TextField } from "@/components/fields"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Textarea } from "@/components/ui/textarea"
-import { form, getJson, message as reason, request, send } from "@/lib/api"
-import { uid } from "@/lib/format"
+import { form, message as reason, request, send } from "@/lib/api"
 import { useObjectUrl } from "@/lib/hooks"
-import { API, avatarUrl, type Character, type Memory, type Profile } from "./api"
+import { API, avatarUrl, type Character, EMPTY_SCENE, type Profile, type Scene } from "./api"
 import { Avatar } from "./avatar"
+import { MemoryList, useMemories } from "./memories"
 import { ModelField } from "./model"
+import { SceneFields } from "./scene"
+import { TemperamentEditor } from "./temperament"
 import { VoiceEditor } from "./voice"
 
-const EMPTY: Profile = { name: "", tagline: "", personality: "", backstory: "", style: "", situation: "", user: "", greeting: "", voice: null, model: "" }
+const EMPTY: Profile = { name: "", tagline: "", personality: "", backstory: "", temperament: {}, voice: null, model: "" }
 const KEYS = Object.keys(EMPTY) as (keyof Profile)[]
-type Draft = { key: string; id?: number; text: string; learned: boolean }
 
-export type Subject = { character?: Character; start?: Partial<Profile> }
+/** start and scene: what a new character and its first chat begin with. */
+export type Subject = { character?: Character; start?: Partial<Profile>; scene?: Partial<Scene> }
 
 /** Makes a character, or changes one. Nothing is stored before Save. */
 export function Editor({ subject, onClose, onSaved }: { subject: Subject | null; onClose: () => void; onSaved: (character: Character) => Promise<void> }) {
@@ -33,24 +33,17 @@ export function Editor({ subject, onClose, onSaved }: { subject: Subject | null;
   )
 }
 
-function Fields({ subject: { character, start }, onClose, onSaved }: { subject: Subject; onClose: () => void; onSaved: (character: Character) => Promise<void> }) {
+function Fields({ subject: { character, start, scene: begin }, onClose, onSaved }: { subject: Subject; onClose: () => void; onSaved: (character: Character) => Promise<void> }) {
   const [profile, setProfile] = useState<Profile>(() => ({ ...EMPTY, ...(character ? Object.fromEntries(KEYS.map((k) => [k, character[k]])) : start) }))
   const [picture, setPicture] = useState<File | null | undefined>() // undefined: as it was
-  const [known, setKnown] = useState<Memory[]>([])
-  const [memories, setMemories] = useState<Draft[] | null>(character ? null : [])
+  const [scene, setScene] = useState<Scene>({ ...EMPTY_SCENE, ...begin })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   const [tab, setTab] = useState("who")
   const set = (patch: Partial<Profile>) => setProfile((now) => ({ ...now, ...patch }))
-  const text = (key: Exclude<keyof Profile, "voice">) => ({ value: profile[key], onChange: (v: string) => set({ [key]: v }) })
+  const text = (key: Exclude<keyof Profile, "voice" | "temperament">) => ({ value: profile[key], onChange: (v: string) => set({ [key]: v }) })
   const id = character?.id
-  useEffect(() => {
-    if (!id) return
-    getJson<Memory[]>(`${API}/characters/${id}/memories`).then((found) => {
-      setKnown(found)
-      setMemories(found.map((m) => ({ ...m, key: String(m.id) })))
-    }, (e) => setError(reason(e)))
-  }, [id])
+  const memories = useMemories(id, null, setError)
 
   const save = async () => {
     if (!profile.name.trim()) {
@@ -64,19 +57,12 @@ function Fields({ subject: { character, start }, onClose, onSaved }: { subject: 
     setBusy(true)
     setError("")
     try {
-      let saved = await send<Character>(id ? "PUT" : "POST", id ? `${API}/characters/${id}` : `${API}/characters`, profile)
+      let saved = await send<Character>(id ? "PUT" : "POST", id ? `${API}/characters/${id}` : `${API}/characters`, id ? profile : { ...profile, chat: scene })
       const base = `${API}/characters/${saved.id}`
       try {
         if (picture) saved = await send<Character>("PUT", `${base}/avatar`, form({ image: picture }))
         else if (picture === null && character?.avatar) saved = await send<Character>("DELETE", `${base}/avatar`)
-        if (memories) {
-          const kept = new Map(memories.flatMap((m) => (m.id && m.text.trim() ? [[m.id, m.text.trim()] as const] : [])))
-          for (const m of known) {
-            if (!kept.has(m.id)) await request(`${base}/memories/${m.id}`, { method: "DELETE" })
-            else if (kept.get(m.id) !== m.text) await send("PUT", `${base}/memories/${m.id}`, { text: kept.get(m.id) })
-          }
-          for (const m of memories) if (!m.id && m.text.trim()) await send("POST", `${base}/memories`, { text: m.text })
-        }
+        await memories.save(saved.id, null)
       } catch (e) {
         // A new one is taken back, so that another Save doesn't make a second one.
         if (!id) await request(base, { method: "DELETE" }).catch(() => {})
@@ -107,7 +93,8 @@ function Fields({ subject: { character, start }, onClose, onSaved }: { subject: 
       <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
         <TabsList className="mx-6 w-auto">
           <TabsTrigger value="who">Character</TabsTrigger>
-          <TabsTrigger value="scene">Scene</TabsTrigger>
+          <TabsTrigger value="temperament">Temperament</TabsTrigger>
+          {!character && <TabsTrigger value="scene">First scene</TabsTrigger>}
           <TabsTrigger value="voice">Voice</TabsTrigger>
           <TabsTrigger value="memory">Memories</TabsTrigger>
         </TabsList>
@@ -124,30 +111,21 @@ function Fields({ subject: { character, start }, onClose, onSaved }: { subject: 
             <TextArea label="Backstory" maxLength={16000} placeholder="Where they grew up, what they do, what they lost, who matters to them" {...text("backstory")} />
             <ModelField value={profile.model} onChange={(model) => set({ model })} />
           </TabsContent>
-          <TabsContent value="scene" className="space-y-4">
-            <TextArea label="How they talk" maxLength={4000} placeholder="Short, dry sentences. Swears when nervous. Always answers in French." {...text("style")} />
-            <TextArea label="The situation" maxLength={8000} placeholder="Where you two are, and what is going on" {...text("situation")} />
-            <TextArea label="Who you are to them" maxLength={4000} placeholder="An old friend from school called Sam" {...text("user")} />
-            <TextArea label="First message" maxLength={4000} placeholder="Well, look who's still alive." hint="Opens the conversation. Without one, you write first." {...text("greeting")} />
+          <TabsContent value="temperament">
+            <TemperamentEditor value={profile.temperament} onChange={(temperament) => set({ temperament })} name={name} />
           </TabsContent>
+          {!character && (
+            <TabsContent value="scene" className="space-y-4">
+              <Hint>For your first chat with {name}. You can have more chats later, each with a scene of its own.</Hint>
+              <SceneFields value={scene} onChange={(patch) => setScene((now) => ({ ...now, ...patch }))} />
+            </TabsContent>
+          )}
           <TabsContent value="voice" className="min-w-0">
             <VoiceEditor value={profile.voice} onChange={(voice) => set({ voice })} name={profile.name} />
           </TabsContent>
           <TabsContent value="memory" className="space-y-3">
-            <Hint>What {name} knows for good. Characters add to this by themselves when you tell them something worth remembering. They never change what you write here.</Hint>
-            {memories === null && <Loader2 className="text-muted-foreground mx-auto size-5 animate-spin" />}
-            {memories?.map((m, i) => (
-              <div key={m.key} className="flex items-start gap-2">
-                <Textarea aria-label={`Memory ${i + 1}`} rows={1} maxLength={1000} className="min-h-9 resize-none py-1.5" value={m.text} onChange={(e) => setMemories(memories.with(i, { ...m, text: e.target.value }))} />
-                {m.learned && <Badge variant="secondary" className="mt-2">Learned</Badge>}
-                <Button type="button" variant="ghost" size="icon" aria-label={`Forget memory ${i + 1}`} title="Forget this" onClick={() => setMemories(memories.toSpliced(i, 1))}>
-                  <X />
-                </Button>
-              </div>
-            ))}
-            <Button type="button" variant="outline" size="sm" disabled={!memories} onClick={() => setMemories([...(memories ?? []), { key: uid(), text: "", learned: false }])}>
-              <Plus /> Add a memory
-            </Button>
+            <Hint>What {name} knows for good, in every chat. Characters add to this by themselves when you tell them something worth remembering. They never change what you write here. A chat can have memories of its own: see its settings.</Hint>
+            <MemoryList {...memories} />
           </TabsContent>
         </div>
       </Tabs>

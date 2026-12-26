@@ -17,6 +17,11 @@ TONES = {"joy": "joyful, happy", "excitement": "excited, enthusiastic", "tendern
          "sadness": "sad, sorrowful", "anger": "angry", "fear": "fearful, scared", "panic": "panicked, frantic", "surprise": "surprised",
          "incredulity": "incredulous, disbelieving", "disgust": "disgusted", "sarcasm": "sarcastic", "nervousness": "nervous, anxious",
          "pride": "proud, triumphant"}
+# The same moods as something that shines through another one.
+UNDERTONES = {"joy": "happiness", "excitement": "excitement", "tenderness": "tenderness", "calm": "calm", "sadness": "sadness", "anger": "anger",
+              "fear": "fear", "panic": "panic", "surprise": "surprise", "incredulity": "disbelief", "disgust": "disgust", "sarcasm": "sarcasm",
+              "nervousness": "nervousness", "pride": "pride"}
+HINTS = {"slight": "a hint", "moderate": "an undertone", "strong": "a strong undertone"}
 DEGREES = {"slight": "slightly ", "moderate": "", "strong": "very ", "extreme": "extremely "}
 DELIVERIES = {"whisper": "whispering", "soft": "speaking softly and quietly", "breathy": "with a breathy voice", "loud": "speaking loudly",
               "shouting": "shouting", "crying": "while crying, voice breaking", "laughing": "while laughing",
@@ -33,6 +38,7 @@ CHATTERBOX_PRESETS = {
 EXAGGERATION = {"neutral": 0.5, "happy": 0.65, "excited": 0.9, "playful": 0.8, "sad": 0.4, "calm": 0.3, "serious": 0.55, "nervous": 0.7,
                 "angry": 1.1, "dramatic": 1.0}
 SCALE = {"slight": 0.5, "moderate": 1.0, "strong": 1.35, "extreme": 1.7}
+SHINE = {"slight": 0.15, "moderate": 0.3, "strong": 0.45}  # how far an undertone moves the exaggeration towards its own
 LOUDNESS = {"loud": 1.15, "shouting": 1.35, "crying": 1.15, "laughing": 1.15, "soft": 0.85, "breathy": 0.85, "whisper": 0.75}
 
 EMOJI = re.compile("[\U0001F000-\U0001FAFF\U00002600-\U000027BF\U00002B00-\U00002BFF\U00002300-\U000023FF\U000E0020-\U000E007F\u200d\ufe0f\u20e3]+")
@@ -87,6 +93,8 @@ def _marked(part: Part, index: int) -> str:
     if tone := TONES.get(part.emotion):
         words = DEGREES[part.intensity] + tone
         how.append(f"in {'an' if words[0] in 'aeiou' else 'a'} {words} tone")
+    if undertone := UNDERTONES.get(part.undertone):
+        how.append(f"with {HINTS[part.undertone_intensity]} of {undertone}")
     how += [words for words in (DELIVERIES.get(part.delivery), PACES.get(part.pace)) if words]
     style = " ".join(filter(None, (f"Speak {', '.join(how)}." if how else "", re.sub(r"[\[\]\s]+", " ", part.direction).strip())))
     pause = _pause(part, index)
@@ -106,7 +114,13 @@ def chatterbox_requests(voice: Voice, parts: list[Part]) -> list[tuple[float, st
 def _chatterbox(voice: Voice, part: Part) -> tuple[str, dict[str, Any]]:
     preset = CHATTERBOX_PRESETS[part.emotion]
     even = EXAGGERATION["neutral"]
-    level = (even + (EXAGGERATION[preset] - even) * SCALE[part.intensity]) * LOUDNESS.get(part.delivery, 1.0)
+    level = even + (EXAGGERATION[preset] - even) * SCALE[part.intensity]
+    if part.undertone != "neutral":
+        other = CHATTERBOX_PRESETS[part.undertone]
+        level += (EXAGGERATION[other] - level) * SHINE[part.undertone_intensity]
+        if part.emotion == "neutral":  # it has the voice to itself
+            preset = other
+    level *= LOUDNESS.get(part.delivery, 1.0)
     fields = {"text": part.text, "voice_id": voice.id, "preset": preset, "generation": json.dumps({"exaggeration": round(min(1.6, max(0.25, level)), 2)})}
     language = voice.language or "en"
     if language.lower() in ("en", "english"):  # the English model follows the exaggeration best

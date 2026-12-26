@@ -1,36 +1,50 @@
 import { useCallback, useEffect, useRef, useState } from "react"
 import { getJson } from "@/lib/api"
 import { useLatest, usePolling, useVisible } from "@/lib/hooks"
-import { API, audioUrl, type Conversation, load, type Row } from "./api"
+import { API, audioUrl, type Character, type Conversation, load } from "./api"
 import type { Player } from "./player"
 
 const HASH = "#character"
-const idInHash = () => (location.hash.startsWith(`${HASH}/`) ? decodeURIComponent(location.hash.slice(HASH.length + 1)) : null)
+/** #character/<character>/<chat>, or without the chat, for the one last talked in */
+type Place = { character: string; chat: string | null }
+const inHash = (): Place | null => {
+  if (!location.hash.startsWith(`${HASH}/`)) return null
+  const [character, chat] = location.hash.slice(HASH.length + 1).split("/").map(decodeURIComponent)
+  return { character, chat: chat || null }
+}
+const address = ({ character, chat }: Place) => [HASH, character, ...(chat ? [chat] : [])].join("/")
 export const PAGE = 60
 
-/** The characters, and which one is open. The address has it, so that it survives a reload and Back works. */
-export function useCharacters(first: Row[]) {
+/** The characters, and which chat is open. The address has it, so that it survives a reload and Back works. */
+export function useCharacters(first: Character[]) {
   const [rows, setRows] = useState(first)
-  const [openId, setOpenId] = useState<string | null>(() => idInHash() ?? (matchMedia("(min-width: 48rem)").matches ? first[0]?.id : null) ?? null)
+  const [place, setPlace] = useState<Place | null>(() => inHash() ?? (first[0] && matchMedia("(min-width: 48rem)").matches ? { character: first[0].id, chat: null } : null))
   const visible = useVisible()
   const refresh = useCallback(async () => setRows(await load()), [])
-  usePolling(refresh, 1500, visible && rows.some((r) => r.state !== "idle"))
+  usePolling(refresh, 1500, visible && rows.some((r) => r.chats.some((c) => c.state !== "idle")))
   useEffect(() => {
     const read = () => {
-      if (location.hash.startsWith(HASH)) setOpenId((now) => idInHash() ?? now)
+      if (location.hash.startsWith(HASH)) setPlace((now) => inHash() ?? now)
     }
     addEventListener("hashchange", read)
     return () => removeEventListener("hashchange", read)
   }, [])
+  const open = rows.find((r) => r.id === place?.character)
+  const chat = open && (open.chats.find((c) => c.id === place?.chat) ?? open.chats[0])
+  const [character, chatId] = [open?.id, chat?.id ?? null]
+  // The chat that is open stays open, also when there is news in another one, which then comes first.
   useEffect(() => {
-    if (visible && openId && location.hash === HASH) history.replaceState(null, "", `${HASH}/${openId}`)
-  }, [visible, openId])
-  const go = useCallback((id: string | null) => {
-    if (id) location.hash = `${HASH}/${id}`
+    if (character && chatId) setPlace((now) => (now?.character === character && now.chat !== chatId ? { character, chat: chatId } : now))
+  }, [character, chatId])
+  useEffect(() => {
+    if (visible && character && (location.hash === HASH || inHash()?.character === character)) history.replaceState(null, "", address({ character, chat: chatId }))
+  }, [visible, character, chatId])
+  const go = useCallback((character: string | null, chat: string | null = null) => {
+    if (character) location.hash = address({ character, chat })
     else history.replaceState(null, "", HASH)
-    setOpenId(id)
+    setPlace(character ? { character, chat } : null)
   }, [])
-  return { rows, refresh, openId, go }
+  return { rows, refresh, open, chat, go }
 }
 
 /** The open conversation, asked for again and again while the character is busy. New voice messages play by themselves. */
@@ -43,9 +57,9 @@ export function useConversation(id: string, player: Player, voiceOn: boolean, on
   const heard = useRef<Set<number> | null>(null) // recordings that need not play by themselves
 
   const show = useCallback((next: Conversation) => {
-    const recorded = next.messages.filter((m) => m.audio && m.role === "character").map((m) => m.id)
-    if (heard.current && latest.current.voiceOn) for (const m of recorded) if (!heard.current.has(m)) player.add({ id: m, url: audioUrl(id, m) })
-    heard.current = new Set([...(heard.current ?? []), ...recorded])
+    const recorded = next.messages.filter((m) => m.audio && m.role === "character")
+    if (heard.current && latest.current.voiceOn) for (const m of recorded) if (!heard.current.has(m.id)) player.add({ id: m.id, url: audioUrl(id, m) })
+    heard.current = new Set([...(heard.current ?? []), ...recorded.map((m) => m.id)])
     setChat((now) => {
       if (now?.state !== next.state || now?.total !== next.total) latest.current.onChange()
       return next
@@ -56,7 +70,7 @@ export function useConversation(id: string, player: Player, voiceOn: boolean, on
   const refresh = useCallback(async (change?: () => Promise<unknown>) => {
     await change?.()
     const turn = ++newest.current
-    const next = await getJson<Conversation>(`${API}/characters/${id}/messages?limit=${latest.current.limit}`)
+    const next = await getJson<Conversation>(`${API}/chats/${id}/messages?limit=${latest.current.limit}`)
     if (turn === newest.current) show(next)
   }, [id, latest, show])
 

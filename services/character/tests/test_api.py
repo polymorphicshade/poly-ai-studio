@@ -8,27 +8,34 @@ VOICE = {"engine": "qwen-tts", "id": "ryan", "language": "English", "description
 
 
 def test_characters(client):
-    mara = client.make(personality=" Sarcastic. ", greeting="What do you want?")
+    made = client.post("/api/characters", json={"name": "Mara", "personality": " Sarcastic. ", "chat": {"greeting": "What do you want?"}}).json()
+    mara, [chat] = made["id"], made["chats"]
     got = client.get(f"/api/characters/{mara}").json()
-    assert got["personality"] == "Sarcastic." and got["voice"] is None and got["avatar"] is None
+    assert got["personality"] == "Sarcastic." and got["voice"] is None and got["avatar"] is None and got["temperament"] == {}
     [row] = client.get("/api/characters").json()
-    assert row["last"]["text"] == "What do you want?" and row["state"] == "idle"
-    assert client.put(f"/api/characters/{mara}", json={"name": "Mara", "greeting": "Yes?"}).json()["personality"] == ""
-    assert [m["text"] for m in client.get(f"/api/characters/{mara}/messages").json()["messages"]] == ["Yes?"]
-    for bad in ({"name": " "}, {"name": "x", "colour": "red"}, {"name": "x", "voice": {"engine": "other", "id": "a"}}):
-        assert client.post("/api/characters", json=bad).status_code == 422
+    assert row["chats"][0]["last"]["text"] == "What do you want?" and row["chats"][0]["state"] == "idle"
+    assert client.put(f"/api/characters/{mara}", json={"name": "Mara"}).json()["personality"] == ""
+    assert [m["text"] for m in client.get(f"/api/chats/{chat['id']}/messages").json()["messages"]] == ["What do you want?"]
+    for bad in ({"name": " "}, {"name": "x", "colour": "red"}, {"name": "x", "voice": {"engine": "other", "id": "a"}},
+                {"name": "x", "temperament": {"sarcasm": 101}}, {"name": "x", "temperament": {"wit": 10}}, {"name": "x", "situation": "This is up to the chat"}):
+        assert client.post("/api/characters", json=bad).status_code == 422, bad
     assert client.delete(f"/api/characters/{mara}").status_code == 204
     assert client.get("/api/characters").json() == [] and client.get(f"/api/characters/{mara}").status_code == 404
+    assert client.get(f"/api/chats/{chat['id']}").status_code == 404
 
 
 def test_everything_answers_404_for_someone_unknown(client):
-    for method, path in (("GET", "/messages"), ("GET", "/memories"), ("GET", "/avatar"), ("DELETE", ""), ("DELETE", "/messages"), ("POST", "/stop")):
+    for method, path in (("GET", "/memories"), ("GET", "/avatar"), ("DELETE", ""), ("GET", "")):
         assert client.request(method, "/api/characters/nobody" + path).status_code == 404, path
-    assert client.post("/api/characters/nobody/messages", json={"text": "Hi"}).status_code == 404
+    assert client.post("/api/characters/nobody/chats", json={}).status_code == 404
+    for method, path in (("GET", ""), ("DELETE", ""), ("GET", "/messages"), ("DELETE", "/messages"), ("POST", "/stop")):
+        assert client.request(method, "/api/chats/nowhere" + path).status_code == 404, path
+    assert client.put("/api/chats/nowhere", json={}).status_code == 404
+    assert client.post("/api/chats/nowhere/messages", json={"text": "Hi"}).status_code == 404
 
 
 def test_the_picture(client):
-    mara = client.make()
+    mara = client.owner(client.make())
     data = io.BytesIO()
     Image.new("RGBA", (2000, 1000), (200, 30, 30, 128)).save(data, "PNG")
     assert client.put(f"/api/characters/{mara}/avatar", files={"image": ("a.png", data.getvalue())}).json()["avatar"]
@@ -49,18 +56,18 @@ def test_a_reply_with_a_voice(client, gateway, settings):
     path, body = gateway.speech[0]
     assert path == "/api/qwen-tts/tts/control" and "tone.]Oh, how original.[/style][pause 1200ms][style: Hurt]Rude.[/style]" in body
     assert "Tired and husky" in body and "Tired and husky" in gateway.chats[0]["messages"][0]["content"]
-    assert client.get(f"/api/characters/{mara}/messages/{hers['id']}/audio").content == WAV
+    assert client.get(f"/api/chats/{mara}/messages/{hers['id']}/audio").content == WAV
     # Where the file manager looks, with the words next to it.
     [wav] = settings.outputs_dir.glob("*/*.wav")
     assert wav.parent.name.startswith("Mara-the-1st-") and wav.with_suffix(".txt").read_text(encoding="utf-8") == hers["text"]
 
     wav.unlink()  # in the file manager
-    assert client.get(f"/api/characters/{mara}/messages").json()["messages"][1]["audio"] is False
-    assert client.get(f"/api/characters/{mara}/messages/{hers['id']}/audio").status_code == 404
-    assert client.post(f"/api/characters/{mara}/messages/{hers['id']}/speak").json()["audio"] is True
-    assert client.post(f"/api/characters/{mara}/messages/{mine['id']}/speak").status_code == 409
+    assert client.get(f"/api/chats/{mara}/messages").json()["messages"][1]["audio"] is False
+    assert client.get(f"/api/chats/{mara}/messages/{hers['id']}/audio").status_code == 404
+    assert client.post(f"/api/chats/{mara}/messages/{hers['id']}/speak").json()["audio"] is True
+    assert client.post(f"/api/chats/{mara}/messages/{mine['id']}/speak").status_code == 409
 
-    client.delete(f"/api/characters/{mara}")
+    client.delete(f"/api/characters/{client.owner(mara)}")
     assert not list(settings.outputs_dir.iterdir())
 
 
@@ -84,12 +91,12 @@ def test_the_reply_stays_when_the_voice_fails(client, gateway):
 
 def test_an_error_can_be_tried_again(client, gateway):
     mara = client.make()
-    assert client.post(f"/api/characters/{mara}/reply", json={}).status_code == 409
+    assert client.post(f"/api/chats/{mara}/reply", json={}).status_code == 409
     gateway.down = {"qwen-chat"}
     chat = client.say(mara, "Hi")
     assert "not running" in chat["error"] and len(chat["messages"]) == 1
     gateway.down = set()
-    chat = client.post(f"/api/characters/{mara}/reply", json={"wait": True}).json()
+    chat = client.post(f"/api/chats/{mara}/reply", json={"wait": True}).json()
     assert chat["error"] is None and [m["role"] for m in chat["messages"]] == ["user", "character"]
 
 
@@ -110,9 +117,9 @@ def test_another_reply_forgets_what_the_first_one_learned(client, gateway):
     mara = client.make(greeting="Hello.")
     gateway.answers = [answer("Hi Sam", remember=[("The other person is called Sam.", 0)]), answer("Oh hi")]
     assert client.say(mara, "I'm Sam")["messages"][1]["learned"] == ["The other person is called Sam."]
-    chat = client.post(f"/api/characters/{mara}/reply", json={"wait": True}).json()
+    chat = client.post(f"/api/chats/{mara}/reply", json={"wait": True}).json()
     assert [m["text"] for m in chat["messages"]] == ["Hello.", "I'm Sam", "Oh hi"]
-    assert client.get(f"/api/characters/{mara}/memories").json() == []
+    assert client.memories(mara) == []
 
 
 def test_the_old_reply_stays_until_there_is_another(client, gateway):
@@ -122,18 +129,18 @@ def test_the_old_reply_stays_until_there_is_another(client, gateway):
     texts = lambda chat: [m["text"] for m in chat["messages"]]
     # It fails.
     gateway.answers = ['{"thought": "nothing else"}']
-    chat = client.post(f"/api/characters/{mara}/reply", json={"wait": True}).json()
+    chat = client.post(f"/api/chats/{mara}/reply", json={"wait": True}).json()
     assert "no reply in it" in chat["error"] and texts(chat) == ["I'm Sam", "Hi Sam"]
     # You stop it.
     gateway.hold = {"qwen-chat"}
-    assert client.post(f"/api/characters/{mara}/reply", json={}).json()["state"] == "thinking"
-    chat = client.post(f"/api/characters/{mara}/stop").json()
+    assert client.post(f"/api/chats/{mara}/reply", json={}).json()["state"] == "thinking"
+    chat = client.post(f"/api/chats/{mara}/stop").json()
     assert chat["state"] == "idle" and texts(chat) == ["I'm Sam", "Hi Sam"]
-    assert [m["text"] for m in client.get(f"/api/characters/{mara}/memories").json()] == ["The other person is called Sam."]
+    assert [m["text"] for m in client.memories(mara)] == ["The other person is called Sam."]
     # It works, and the new one is written without knowing the old one.
     gateway.hold = set()
     gateway.answers = [answer("Sam? Nice", remember=[("The other person is called Sam.", 0)])]
-    chat = client.post(f"/api/characters/{mara}/reply", json={"wait": True}).json()
+    chat = client.post(f"/api/chats/{mara}/reply", json={"wait": True}).json()
     assert texts(chat) == ["I'm Sam", "Sam? Nice"] and chat["messages"][1]["learned"] == ["The other person is called Sam."]
     sent = json.dumps(gateway.chats[-1]["messages"])
     assert "Hi Sam" not in sent and "is called Sam" not in sent
@@ -141,32 +148,33 @@ def test_the_old_reply_stays_until_there_is_another(client, gateway):
 
 def test_memories(client, gateway):
     mara = client.make()
-    [own] = client.post(f"/api/characters/{mara}/memories", json={"text": "They met in Lisbon."}).json()
+    owner = client.owner(mara)
+    [own] = client.post(f"/api/characters/{owner}/memories", json={"text": "They met in Lisbon."}).json()
     assert own["learned"] is False
     gateway.answers = [answer(remember=[("Sam has a cat.", own["id"]), ("they met in lisbon.", 0)])]
     client.say(mara, "I have a cat")
-    memories = client.get(f"/api/characters/{mara}/memories").json()
+    memories = client.memories(mara)
     assert [m["text"] for m in memories] == ["They met in Lisbon.", "Sam has a cat."]  # it can't replace yours, or repeat one
     gateway.answers = [answer(remember=[("Sam's cat died.", memories[1]["id"])])]
     client.say(mara, "It died")
     assert f"{memories[1]['id']}. Sam has a cat." in gateway.chats[-1]["messages"][0]["content"]
-    assert [m["text"] for m in client.get(f"/api/characters/{mara}/memories").json()] == ["They met in Lisbon.", "Sam's cat died."]
+    assert [m["text"] for m in client.memories(mara)] == ["They met in Lisbon.", "Sam's cat died."]
 
-    client.put(f"/api/characters/{mara}/memories/{own['id']}", json={"text": "They met in Porto."})
-    client.delete(f"/api/characters/{mara}/messages")
-    assert len(client.get(f"/api/characters/{mara}/memories").json()) == 2
-    client.delete(f"/api/characters/{mara}/messages", params={"memories": True})
-    assert [m["text"] for m in client.get(f"/api/characters/{mara}/memories").json()] == ["They met in Porto."]
-    assert client.delete(f"/api/characters/{mara}/memories/{own['id']}").json() == []
-    assert client.delete(f"/api/characters/{mara}/memories/{own['id']}").status_code == 404
+    client.put(f"/api/characters/{owner}/memories/{own['id']}", json={"text": "They met in Porto."})
+    client.delete(f"/api/chats/{mara}/messages")
+    assert len(client.memories(mara)) == 2
+    client.delete(f"/api/chats/{mara}/messages", params={"memories": True})
+    assert [m["text"] for m in client.memories(mara)] == ["They met in Porto."]
+    assert client.delete(f"/api/characters/{owner}/memories/{own['id']}").json() == []
+    assert client.delete(f"/api/characters/{owner}/memories/{own['id']}").status_code == 404
 
 
 def test_a_message_while_it_thinks_is_answered_together(client, gateway):
     mara = client.make()
     gateway.hold = {"qwen-chat"}
-    first = client.post(f"/api/characters/{mara}/messages", json={"text": "Hi"}).json()
+    first = client.post(f"/api/chats/{mara}/messages", json={"text": "Hi"}).json()
     assert first["state"] == "thinking" and len(first["messages"]) == 1
-    client.post(f"/api/characters/{mara}/messages", json={"text": "How are you?"})
+    client.post(f"/api/chats/{mara}/messages", json={"text": "How are you?"})
     gateway.hold = set()
     chat = client.until(mara, "idle")
     assert [m["text"] for m in chat["messages"]] == ["Hi", "How are you?", "Reply 1"] and len(gateway.chats) == 1
@@ -176,10 +184,10 @@ def test_a_message_while_it_thinks_is_answered_together(client, gateway):
 def test_a_message_while_it_speaks_is_answered_after(client, gateway):
     mara = client.make(voice=VOICE)
     gateway.hold = {"qwen-tts"}
-    client.post(f"/api/characters/{mara}/messages", json={"text": "Hi"})
+    client.post(f"/api/chats/{mara}/messages", json={"text": "Hi"})
     chat = client.until(mara, "speaking")
     assert chat["messages"][-1]["text"] == "Reply 1" and not chat["messages"][-1]["audio"]
-    client.post(f"/api/characters/{mara}/messages", json={"text": "Bye"})
+    client.post(f"/api/chats/{mara}/messages", json={"text": "Bye"})
     gateway.hold = set()
     chat = client.until(mara, "idle")
     assert [m["text"] for m in chat["messages"]] == ["Hi", "Reply 1", "Bye", "Reply 2"] and len(gateway.speech) == 2
@@ -188,34 +196,34 @@ def test_a_message_while_it_speaks_is_answered_after(client, gateway):
 def test_stop(client, gateway):
     mara = client.make(voice=VOICE)
     gateway.hold = {"qwen-chat"}
-    client.post(f"/api/characters/{mara}/messages", json={"text": "Hi"})
-    chat = client.post(f"/api/characters/{mara}/stop").json()
+    client.post(f"/api/chats/{mara}/messages", json={"text": "Hi"})
+    chat = client.post(f"/api/chats/{mara}/stop").json()
     assert chat["state"] == "idle" and chat["error"] is None and len(chat["messages"]) == 1
     gateway.hold = {"qwen-tts"}
-    client.post(f"/api/characters/{mara}/reply", json={})
+    client.post(f"/api/chats/{mara}/reply", json={})
     client.until(mara, "speaking")
-    chat = client.post(f"/api/characters/{mara}/stop").json()
+    chat = client.post(f"/api/chats/{mara}/stop").json()
     assert len(chat["messages"]) == 2 and not chat["messages"][1]["audio"] and gateway.speech == []
 
 
 def test_deleting_someone_who_is_writing(client, gateway):
     mara = client.make()
     gateway.hold = {"qwen-chat"}
-    client.post(f"/api/characters/{mara}/messages", json={"text": "Hi"})
-    assert client.delete(f"/api/characters/{mara}").status_code == 204 and client.get("/api/characters").json() == []
+    client.post(f"/api/chats/{mara}/messages", json={"text": "Hi"})
+    assert client.delete(f"/api/characters/{client.owner(mara)}").status_code == 204 and client.get("/api/characters").json() == []
 
 
 def test_messages(client):
     mara = client.make()
     for i in range(3):
         client.say(mara, f"Message {i}")
-    page = client.get(f"/api/characters/{mara}/messages", params={"limit": 2}).json()
+    page = client.get(f"/api/chats/{mara}/messages", params={"limit": 2}).json()
     assert page["total"] == 6 and [m["text"] for m in page["messages"]] == ["Message 2", "Reply 3"]
-    older = client.get(f"/api/characters/{mara}/messages", params={"before": page["messages"][0]["id"], "limit": 1}).json()
+    older = client.get(f"/api/chats/{mara}/messages", params={"before": page["messages"][0]["id"], "limit": 1}).json()
     assert [m["text"] for m in older["messages"]] == ["Reply 2"]
-    left = client.delete(f"/api/characters/{mara}/messages/{page['messages'][1]['id']}").json()
+    left = client.delete(f"/api/chats/{mara}/messages/{page['messages'][1]['id']}").json()
     assert left["total"] == 5 and left["messages"][-1]["text"] == "Message 2"
-    assert client.post(f"/api/characters/{mara}/messages", json={"text": "  "}).status_code == 422
+    assert client.post(f"/api/chats/{mara}/messages", json={"text": "  "}).status_code == 422
 
 
 def test_a_long_conversation_is_summarized(client, gateway):
@@ -247,7 +255,7 @@ def test_trying_a_voice(client, gateway):
 def test_speech_to_text(client, gateway):
     clip = {"audio": ("a.wav", WAV)}
     assert client.post("/api/transcribe", files=clip).json() == {"text": "Hello there."}
-    speaker = client.make(voice={"engine": "chatterbox", "id": "default"})
+    speaker = client.owner(client.make(voice={"engine": "chatterbox", "id": "default"}))
     client.post("/api/transcribe", files=clip, data={"character_id": speaker})
     gateway.loaded["qwen-tts"] = ["base"]
     client.post("/api/transcribe", files=clip, data={"character_id": speaker})
@@ -268,4 +276,4 @@ def test_conversations_survive_a_restart(client, gateway, settings):
     mara = client.make(voice=VOICE)
     client.say(mara, "Hi")
     with TestClient(create_app(settings, gateway)) as again:
-        assert [m["audio"] for m in again.get(f"/api/characters/{mara}/messages").json()["messages"]] == [False, True]
+        assert [m["audio"] for m in again.get(f"/api/chats/{mara}/messages").json()["messages"]] == [False, True]

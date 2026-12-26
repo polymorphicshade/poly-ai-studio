@@ -13,7 +13,7 @@ import { API, type CharacterVoice, type Engine, MOODS } from "./api"
 type Library = { voices: Voice[]; languages: Option[]; minSeconds: number }
 type Info = { languages: string[] | Record<string, string>; reference_audio?: { min_seconds: number } }
 
-const NAMES: Record<Engine, string> = { "qwen-tts": "Qwen TTS", chatterbox: "Chatterbox" }
+export const NAMES: Record<Engine, string> = { "qwen-tts": "Qwen TTS", chatterbox: "Chatterbox" }
 const NOTES: Record<Engine, string> = {
   "qwen-tts": "Follows your description, and changes with mood and moment: tone, tempo, pauses, whispering, laughing and more, also within one reply.",
   chatterbox: "Changes with the mood and pauses too, but only from calm to dramatic. It can't follow a description.",
@@ -47,8 +47,10 @@ function useLibrary(engine: Engine | undefined) {
   return { library, error, reload }
 }
 
+type VoiceEditorProps = { value: CharacterVoice | null; onChange: (voice: CharacterVoice | null) => void; name: string; /** For a message, which needs a voice and is heard as it is. */ message?: boolean }
+
 /** A voice file gives the sound; the description and the mood say how it is used. */
-export function VoiceEditor({ value, onChange, name }: { value: CharacterVoice | null; onChange: (voice: CharacterVoice | null) => void; name: string }) {
+export function VoiceEditor({ value, onChange, name, message = false }: VoiceEditorProps) {
   const [source, setSource] = useState<Source>("library")
   const engine = value?.engine
   const { library, error, reload } = useLibrary(engine)
@@ -79,7 +81,7 @@ export function VoiceEditor({ value, onChange, name }: { value: CharacterVoice |
             if (next === "none") onChange(null)
             else if (next !== engine) onChange({ ...DEFAULTS[next], description: value?.description ?? "" })
           }}
-          options={[{ value: "none", label: "No voice" }, { value: "qwen-tts", label: NAMES["qwen-tts"] }, { value: "chatterbox", label: NAMES.chatterbox }]}
+          options={[...(message ? [] : [{ value: "none" as const, label: "No voice" }]), { value: "qwen-tts", label: NAMES["qwen-tts"] }, { value: "chatterbox", label: NAMES.chatterbox }]}
         />
         <p className="text-muted-foreground text-xs">{engine ? NOTES[engine] : "Replies are text only."}</p>
       </div>
@@ -102,7 +104,7 @@ export function VoiceEditor({ value, onChange, name }: { value: CharacterVoice |
             {source === "make" && <Make name={name} description={value.description} language={value.language} onUse={use} />}
           </div>
           <SelectField label="Speaks" value={value.language} onChange={(language) => set({ language })} options={library.languages} />
-          {value.id && source === "library" && <Try voice={value} />}
+          {!message && value.id && source === "library" && <Try voice={value} />}
         </>
       )}
     </div>

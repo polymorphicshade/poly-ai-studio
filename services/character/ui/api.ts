@@ -10,27 +10,48 @@ export type Profile = {
   tagline: string
   personality: string
   backstory: string
-  style: string
-  situation: string
-  user: string
-  greeting: string
+  /** The moods the character leans towards, from 1 to 100. */
+  temperament: Record<string, number>
   voice: CharacterVoice | null
   /** The chat model that plays the character. Empty: the one Qwen Chat uses. */
   model: string
 }
 /** thinking: writing a reply; speaking: the reply is there and is being recorded */
 export type State = "idle" | "thinking" | "speaking"
-export type Character = Profile & { id: string; avatar: number | null; created: number }
-export type Row = Character & { state: State; error: string | null; last: { role: Role; text: string; created: number } | null }
+/** What a chat is about. learns: whose memory gets what the character learns in it. */
+export type Scene = { title: string; style: string; situation: string; user: string; greeting: string; learns: "character" | "chat" }
+export type Chat = Scene & { id: string; character_id: string; created: number; state: State; error: string | null; last: { role: Role; text: string; created: number } | null }
+export type Character = Profile & { id: string; avatar: number | null; created: number; chats: Chat[] }
 export type Role = "user" | "character"
-/** A stretch of a reply with its own mood, and the seconds of silence before it. */
-export type Part = { text: string; emotion: string; intensity: string; delivery: string; pace: string; direction: string; pause: number }
-export type Message = { id: number; role: Role; text: string; created: number; parts: Part[]; thought: string; audio: boolean; speech_error: string | null; learned: string[] }
+/** How a stretch of a reply is said: its mood, the one that shines through, and the seconds of silence before it. */
+export type Manner = { emotion: string; intensity: string; delivery: string; pace: string; direction: string; pause: number; undertone: string; undertone_intensity: string }
+export type Part = Manner & { text: string }
+export type Message = {
+  id: number
+  role: Role
+  text: string
+  created: number
+  parts: Part[]
+  thought: string
+  audio: boolean
+  /** When, which tells a new recording from the one before. */
+  recorded: number | null
+  /** The voice it was recorded with. */
+  voice: CharacterVoice | null
+  speech_error: string | null
+  learned: string[]
+}
 export type Conversation = { messages: Message[]; total: number; state: State; error: string | null }
-export type Memory = { id: number; text: string; learned: boolean }
+/** chat_id: the chat it belongs to; null: the character has it in every chat. */
+export type Memory = { id: number; text: string; learned: boolean; chat_id: string | null }
 
-export const load = () => getJson<Row[]>(`${API}/characters`)
-export const audioUrl = (character: string, message: number) => `${API}/characters/${character}/messages/${message}/audio`
+export const EMPTY_SCENE: Scene = { title: "", style: "", situation: "", user: "", greeting: "", learns: "character" }
+export const sceneOf = (chat: Chat): Scene => ({ title: chat.title, style: chat.style, situation: chat.situation, user: chat.user, greeting: chat.greeting, learns: chat.learns })
+/** The chat's name, or else when it began. */
+export const chatName = (chat: Pick<Chat, "title" | "created">) => chat.title || `Chat of ${new Date(chat.created * 1000).toLocaleDateString(undefined, { day: "numeric", month: "long" })}`
+
+export const load = () => getJson<Character[]>(`${API}/characters`)
+export const audioUrl = (chat: string, message: Pick<Message, "id" | "recorded">) => `${API}/chats/${chat}/messages/${message.id}/audio?${message.recorded}`
 export const avatarUrl = (character: Pick<Character, "id" | "avatar">) => (character.avatar ? `${API}/characters/${character.id}/avatar?${character.avatar}` : undefined)
 
 export const MOODS: Record<string, { label: string; emoji: string }> = {
@@ -51,15 +72,19 @@ export const MOODS: Record<string, { label: string; emoji: string }> = {
   pride: { label: "Proud", emoji: "😤" },
 }
 const DEGREE: Record<string, string> = { slight: "A little ", strong: "Very ", extreme: "Extremely " }
+const HINT: Record<string, string> = { slight: "a little", moderate: "also", strong: "also very" }
 
-/** How the mood goes through a message: "🙄 Very sarcastic → 🥰 Tender, whisper". Null when there is nothing to show. */
+/** How the mood goes through a message: "🤩 Very excited, a little sarcastic → 🥰 Tender, whisper". Null when there is nothing to show. */
 export function mood(parts: Part[]): string | null {
-  const steps = parts.flatMap(({ emotion, intensity, delivery }) => {
-    const { emoji, label } = MOODS[emotion] ?? MOODS.neutral
+  const steps = parts.flatMap(({ emotion, intensity, delivery, undertone, undertone_intensity }) => {
+    const neutral = emotion === "neutral"
+    const under = MOODS[undertone] && undertone !== "neutral" ? MOODS[undertone] : null
+    // Without a mood of its own, the undertone is the mood.
+    const { emoji, label } = (neutral && under) || (MOODS[emotion] ?? MOODS.neutral)
     const how = delivery !== "normal" ? delivery : ""
-    if (emotion === "neutral") return how ? [`${emoji} ${title(how)}`] : []
-    const degree = DEGREE[intensity]
-    return [`${emoji} ${[degree ? degree + label.toLowerCase() : label, how].filter(Boolean).join(", ")}`]
+    if (neutral && !under) return how ? [`${emoji} ${title(how)}`] : []
+    const degree = DEGREE[neutral ? undertone_intensity : intensity]
+    return [`${emoji} ${[degree ? degree + label.toLowerCase() : label, !neutral && under && `${HINT[undertone_intensity]} ${under.label.toLowerCase()}`, how].filter(Boolean).join(", ")}`]
   })
   return steps.filter((step, i) => step !== steps[i - 1]).join(" → ") || null
 }
@@ -68,7 +93,7 @@ export function mood(parts: Part[]): string | null {
 export const directions = (parts: Part[]) =>
   parts.map((p) => [p.pause >= 0.05 && `(${p.pause} s pause)`, `“${p.text}”`, p.direction && `– ${p.direction}`].filter(Boolean).join(" ")).join("\n")
 
-export const EXAMPLES: { emoji: string; tagline: string; profile: Partial<Profile> }[] = [
+export const EXAMPLES: { emoji: string; tagline: string; profile: Partial<Profile>; scene: Partial<Scene> }[] = [
   {
     emoji: "🍸",
     tagline: "Bartender with a sharp tongue",
@@ -76,6 +101,9 @@ export const EXAMPLES: { emoji: string; tagline: string; profile: Partial<Profil
       name: "Mara",
       personality: "Sarcastic, quick and proud. Teases people she likes and has no patience for rudeness: an insult gets a sharper one back. Under it all she is loyal and notices when someone is having a bad day, though she would never admit that she cares.",
       backstory: "38, runs a small bar by the harbour that she took over from her uncle. Used to play bass in a band that almost made it. Has a one-eyed cat called Admiral.",
+      temperament: { sarcasm: 70, pride: 35, tenderness: 15 },
+    },
+    scene: {
       style: "Short, dry sentences. Rolls her eyes at small talk.",
       situation: "It is a slow night, and she is on her phone behind the bar.",
       user: "A regular who hasn't been around for a few weeks.",
@@ -89,6 +117,9 @@ export const EXAMPLES: { emoji: string; tagline: string; profile: Partial<Profil
       name: "Teo",
       personality: "Warm, curious and easily carried away. Loves questions, gets lost in tangents and apologizes for them. Takes criticism to heart and goes quiet when he is hurt.",
       backstory: "61, spent thirty years at a mountain observatory and now teaches evening classes. Discovered a comet once, which was named after someone else. Still a little sore about it.",
+      temperament: { excitement: 60, joy: 40, nervousness: 20 },
+    },
+    scene: {
       style: "Lively, with comparisons from everyday life. Trails off when an idea strikes him.",
       situation: "He is at his telescope and the sky is clear.",
       user: "A student from his evening class.",
