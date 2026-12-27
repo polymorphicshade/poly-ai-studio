@@ -30,7 +30,11 @@ export type State = "idle" | "thinking" | "speaking"
 export type Me = { voice: CharacterVoice | null; speak: boolean }
 /** What a chat is about. learns: whose memory gets what the character learns in it. */
 export type Scene = { title: string; style: string; situation: string; user: string; greeting: string; learns: "character" | "chat" }
-export type Chat = Scene & { id: string; character_id: string; created: number; state: State; error: string | null; last: { role: Role; text: string; created: number } | null }
+/** What everyone in a chat is doing, by the id of the character, and by YOU. */
+export type Actions = Record<string, string>
+export const YOU = "user"
+/** characters: everyone in it. The first one, which is character_id too, says the first message. */
+export type Chat = Scene & { id: string; character_id: string; characters: string[]; actions: Actions; created: number; state: State; error: string | null; last: { role: Role; text: string; created: number; character_id: string | null } | null }
 export type Character = Profile & { id: string; avatar: number | null; created: number; chats: Chat[] }
 export type Role = "user" | "character"
 /** How a stretch of a reply is said: its mood, the one that shines through, and the seconds of silence before it. */
@@ -39,6 +43,11 @@ export type Part = Manner & { text: string }
 export type Message = {
   id: number
   role: Role
+  /** Who said it, and the name, which is still there when the character isn't. null: you. */
+  character_id: string | null
+  name: string | null
+  /** What whoever said it was doing. */
+  action: string
   text: string
   created: number
   parts: Part[]
@@ -56,15 +65,31 @@ export type Message = {
 /** arguments: JSON, as the model wrote it. */
 export type ToolCall = { name: string; arguments: string }
 export type ToolUse = ToolCall & { result: string; error: boolean }
-/** recording: the message that is being recorded, while speaking. using: the tool that an agent uses at the moment, while thinking. */
-export type Conversation = { messages: Message[]; total: number; state: State; recording: number | null; using: ToolCall | null; error: string | null }
+/** speaker: who writes, or was the last one to be asked. replacing: the message that makes way for the new one. recording: the message that is being
+ * recorded, while speaking. using: the tool that an agent uses at the moment, while thinking. */
+export type Conversation = { messages: Message[]; total: number; actions: Actions; state: State; speaker: string | null; replacing: number | null; recording: number | null; using: ToolCall | null; error: string | null }
 /** chat_id: the chat it belongs to; null: the character has it in every chat. */
 export type Memory = { id: number; text: string; learned: boolean; chat_id: string | null }
 
+export const EMPTY_PROFILE: Profile = { name: "", tagline: "", personality: "", backstory: "", temperament: {}, voice: null, model: "", system_message: "", agent: false }
 export const EMPTY_SCENE: Scene = { title: "", style: "", situation: "", user: "", greeting: "", learns: "character" }
 export const sceneOf = (chat: Chat): Scene => ({ title: chat.title, style: chat.style, situation: chat.situation, user: chat.user, greeting: chat.greeting, learns: chat.learns })
 /** The chat's name, or else when it began. */
 export const chatName = (chat: Pick<Chat, "title" | "created">) => chat.title || `Chat of ${new Date(chat.created * 1000).toLocaleDateString(undefined, { day: "numeric", month: "long" })}`
+
+/** "Mara, Teo and Ann" */
+export const names = (people: { name: string }[]) => people.map((p) => p.name).join(", ").replace(/, ([^,]*)$/, " and $1")
+
+/** What to show of the actions: only where someone does something else than in the message before. */
+export function newActions(messages: Pick<Message, "character_id" | "action">[]): string[] {
+  const before: Actions = {}
+  return messages.map(({ character_id, action }) => {
+    const who = character_id ?? YOU
+    const same = action === (before[who] ?? "")
+    before[who] = action
+    return same ? "" : action
+  })
+}
 
 export const load = () => getJson<Character[]>(`${API}/characters`)
 export const audioUrl = (chat: string, message: Pick<Message, "id" | "recorded">) => `${API}/chats/${chat}/messages/${message.id}/audio?${message.recorded}`

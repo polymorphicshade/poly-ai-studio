@@ -1,5 +1,6 @@
 import { expect, test } from "vitest"
-import { chatName, mood, type Part, toolText, unusedPlaces } from "./api"
+import { chatName, mood, names, newActions, type Part, toolText, unusedPlaces } from "./api"
+import { readSaved } from "./saved"
 
 const part = (more: Partial<Part>): Part => ({ text: "Hm.", emotion: "neutral", intensity: "moderate", delivery: "normal", pace: "normal", direction: "", pause: 0, undertone: "neutral", undertone_intensity: "slight", ...more })
 
@@ -29,6 +30,22 @@ test("what a tool was used for", () => {
 test("a chat without a name", () => {
   expect(chatName({ title: "At sea", created: 0 })).toBe("At sea")
   expect(chatName({ title: "", created: 1e9 })).toContain("Chat of")
+})
+
+test("actions show where they change", () => {
+  const did = (character_id: string | null, action: string) => ({ character_id, action })
+  expect(newActions([did(null, "standing"), did("m", ""), did(null, "standing"), did("m", "standing"), did(null, ""), did(null, "standing")])).toEqual(["standing", "", "", "standing", "", "standing"])
+})
+
+test("a list of names", () => {
+  expect([["Mara"], ["Mara", "Teo"], ["Mara", "Teo", "Ann"]].map((all) => names(all.map((name) => ({ name }))))).toEqual(["Mara", "Mara and Teo", "Mara, Teo and Ann"])
+})
+
+test("what is in a file", () => {
+  expect(readSaved("a.json", '\ufeff{"type": "character", "name": "Mara"}').type).toBe("character")
+  expect(readSaved("a.json", '{"type": "scenario"}').type).toBe("scenario")
+  expect(() => readSaved("a.json", "{")).toThrow("a.json can't be read")
+  for (const other of ["null", "[]", '{"type": "song"}']) expect(() => readSaved("a.json", other)).toThrow("a.json is neither a character nor a scenario")
 })
 
 test("what a system message leaves out", () => {

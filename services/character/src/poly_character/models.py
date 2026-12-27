@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal, Optional
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 # The moods Qwen TTS can act out. Chatterbox gets the nearest of its presets.
 Emotion = Literal["neutral", "joy", "excitement", "tenderness", "calm", "sadness", "anger", "fear", "panic",
@@ -12,6 +12,10 @@ Emotion = Literal["neutral", "joy", "excitement", "tenderness", "calm", "sadness
 Intensity = Literal["slight", "moderate", "strong", "extreme"]
 Delivery = Literal["normal", "whisper", "soft", "breathy", "loud", "shouting", "crying", "laughing", "trembling"]
 Pace = Literal["very_slow", "slow", "normal", "fast", "very_fast"]
+
+YOU = "user"      # the key of what you do, next to the ids of the characters
+MOST_IN_CHAT = 8  # characters
+Action = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 
 
 class Manner(BaseModel):
@@ -130,3 +134,59 @@ class NewCharacter(Profile):
     @property
     def profile(self) -> Profile:
         return Profile(**self.model_dump(exclude={"chat"}))
+
+
+class NewChat(Scene):
+    characters: Optional[list[str]] = Field(None, min_length=1, max_length=MOST_IN_CHAT, description="The ids of all characters in the chat. The first one "
+                                            "says the first message. Left out: a new chat has the one character, and a chat that there is keeps those it has")
+
+    @property
+    def scene(self) -> Scene:
+        return Scene(**self.model_dump(exclude={"characters"}))
+
+
+# ------------------------------------------------------------------ files
+
+
+class SavedMemory(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    text: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    learned: bool = Field(False, description="The character noted it itself, and may correct it")
+
+
+class CharacterFile(Profile):
+    """A character to keep: the profile, the picture and the memories it has in every chat. The voice is only named, because its file belongs to the
+    speech service. Chats are not part of it."""
+
+    type: Literal["character"]
+    version: Literal[1] = 1
+    avatar: str = Field("", description="The picture, in Base64")
+    memories: list[SavedMemory] = []
+
+    @property
+    def profile(self) -> Profile:
+        return Profile(**self.model_dump(include=set(Profile.model_fields)))
+
+
+class Cast(BaseModel):
+    """Someone in a scenario, who is looked for by the id, and then by the name."""
+
+    model_config = ConfigDict(extra="forbid")
+    id: str = ""
+    name: str = Field(min_length=1, max_length=80)
+    action: Action = Field("", description="What the character is doing at the start")
+    memories: list[SavedMemory] = Field([], description="What the character only knows in this chat")
+
+
+class ScenarioFile(Scene):
+    """The settings of a chat to keep: the scene, who is in it and what everyone is doing. The characters are only named: they have files of their own.
+    Messages, and what was learned from them, are not part of it."""
+
+    type: Literal["scenario"]
+    version: Literal[1] = 1
+    action: Action = Field("", description="What you are doing at the start")
+    characters: list[Cast] = Field(min_length=1, max_length=MOST_IN_CHAT)
+
+    @property
+    def scene(self) -> Scene:
+        return Scene(**self.model_dump(include=set(Scene.model_fields)))

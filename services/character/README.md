@@ -6,6 +6,9 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 
 - Each character has a personality, a temperament, a backstory, a picture and a voice. Only the name is needed.
 - You can have any number of chats with a character. Each has its own scene: how the character talks, the situation, who you are, and the first message.
+- You can say what you are doing apart from what you say, and what the characters are doing. It counts until you change it.
+- Several characters can be in one chat, and answer each other instead of you.
+- Characters and scenarios (the settings of a chat) can be saved as JSON files and loaded again.
 - Characters remember. They note what is worth knowing, for good or only for one chat, and you can add, change and delete memories.
 - They know what time it is and how long you were away.
 - Their voice changes with their mood, with the moment, and within a reply, with the pauses of someone who thinks while talking.
@@ -17,9 +20,41 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 - A character can be an agent, which searches the web, reads pages and calculates when it needs to.
 - Replies go on when you close the page. You can stop one, or ask for another one: the old reply stays until the new one is there.
 
+## Actions
+
+The line above the message box is for what someone is doing: "leaning on the bar", "asleep", "holding a letter". Choose whose action it is on the left: yours, or that of a character in the chat.
+
+- An action is not a message. Everyone in the chat knows it from the next reply on, until you change or clear it. "Start over" keeps it too.
+- It is stored when you leave the box, press Enter or send a message.
+- The chat shows an action above the first message that was said while it lasted.
+- To get a reaction to an action without saying anything, let the character speak with the button under the message box.
+- Characters don't change their actions by themselves. They only say things.
+
+## Several characters in a chat
+
+"Add a character" in the menu of a chat, or "Characters" in its settings, says who is in it: up to 8. The chat then appears in the list under each of them.
+
+- **Speaks next** lets a character say something without a message from you. That way characters talk to each other: click them in turns. While a voice message is being recorded, you can already click the next one.
+- **Answers you** says who answers your messages. With "Nobody", your message is only added, and you decide with "Speaks next" how it goes on.
+- "Another reply" under the last message writes only that one again.
+- Everyone hears what is said and knows what everyone is doing. Nobody knows another one's thoughts, personality, backstory or memories: only the name and the few words under it. What else they know about each other belongs in the situation, or in the memories.
+- Each character notes its own memories, and has its own voice and chat model. Different chat models take time to load, so a conversation goes faster if the characters use the same one.
+- "How they talk" and the rest of the scene is for all of them.
+- When you take a character out of a chat or delete it, what it said there stays. A chat is deleted with the last character in it.
+
+## Saving and loading
+
+The menu of a chat saves to JSON files, and "Load" above the list of the characters loads them, any number at once.
+
+| | A character | A scenario |
+|---|---|---|
+| In the file | All settings, the picture, and the memories for every chat | The scene, who is in it, what everyone is doing, and the memories that you wrote for this chat |
+| Not in it | Its chats. The voice file: the voice is only named, and has to be in the library of the speech service | The characters themselves, which have files of their own. The messages, and what was learned from them |
+| Loading it | Always makes a new character, also if there is one with that name | Starts a new chat. The characters are found by their id, or else by their name. If one is missing, load it first, or together with the scenario |
+
 ## How a reply is made
 
-1. The chat model gets the character, the scene, the memories and the conversation. An agent first uses tools, if it needs any. It answers with JSON: what the character thinks, then the message in up to six parts, then what to remember. Each part has a mood, a direction for the voice ("almost to herself, voice drops") and the seconds of silence before it.
+1. The chat model gets the character, the scene, the memories, the conversation and what everyone is doing. An agent first uses tools, if it needs any. It answers with JSON: what the character thinks, then the message in up to six parts, then what to remember. Each part has a mood, a direction for the voice ("almost to herself, voice drops") and the seconds of silence before it.
 2. Each part gets an undertone from the character's temperament.
 3. The text appears in the chat.
 4. The speech service records it.
@@ -58,7 +93,7 @@ A character with a temperament hardly ever sounds neutral, so with Qwen TTS and 
 
 - Places in curly brackets are filled in for each reply: `{name}` is the name, and `{personality}`, `{memories}` and the others are sections with a heading, or nothing if there is nothing to say. A click on one under the text adds it.
 - What has no place in it isn't sent. Without `{memories}`, for example, the character doesn't know what it remembers, and without `{summary}` it forgets the start of a long conversation.
-- `{format}` explains the form of the answer, with a thought, parts and memories, and lists the moods that the voice has. It can't be left out, because the voice would have no moods without it: if it has no place, it comes at the end.
+- `{format}` explains the form of the answer, with a thought, parts and memories, and lists the moods that the voice has. It can't be left out, because the voice would have no moods without it: if it has no place, it comes at the end. The same goes for `{others}`, the other characters in the chat, if there are any.
 - A character without a message of its own always has the usual one, also when a new version improves it. "Use the usual one" goes back to it.
 - The summaries of long conversations are written without it.
 
@@ -95,6 +130,21 @@ curl $S/chats/<chat id>/messages/<message id>/audio -o reply.wav
 
 # Another chat, which keeps what the character learns to itself
 curl $S/characters/<id>/chats -H 'Content-Type: application/json' -d '{"title": "At sea", "situation": "On a pirate ship.", "learns": "chat"}'
+
+# What you are doing from now on, together with a message or without one
+curl $S/chats/<chat id>/messages -H 'Content-Type: application/json' -d '{"text": "Down here!", "action": "sitting on the floor", "wait": true}'
+curl -X PUT $S/chats/<chat id>/action -H 'Content-Type: application/json' -d '{"character_id": "<id>", "action": "pouring a drink"}'
+
+# Two characters who talk to each other
+curl $S/characters/<id>/chats -H 'Content-Type: application/json' -d '{"characters": ["<id>", "<other id>"], "situation": "Two guards at a gate, at night."}'
+curl $S/chats/<chat id>/turn -H 'Content-Type: application/json' -d '{"character_id": "<other id>", "wait": true}'
+curl $S/chats/<chat id>/turn -H 'Content-Type: application/json' -d '{"wait": true}'   # the next one in the order of "characters"
+
+# To files and back
+curl $S/characters/<id>/export -o mara.character.json
+curl $S/chats/<chat id>/export -o bar.scenario.json
+curl $S/characters/import -H 'Content-Type: application/json' -d @mara.character.json
+curl $S/chats/import -H 'Content-Type: application/json' -d @bar.scenario.json
 
 # The same words in another way: one entry for each part of the message
 curl -X PUT $S/chats/<chat id>/messages/<message id>/speech -H 'Content-Type: application/json' \

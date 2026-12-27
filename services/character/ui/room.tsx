@@ -1,10 +1,10 @@
 import { cn } from "cn"
-import { ArrowUp, AudioLines, Brain, Clapperboard, Loader2, MessageSquarePlus, Mic, MoreHorizontal, PanelLeft, Pencil, Play, RotateCcw, RotateCw, Square, Trash2, Volume2, VolumeX } from "lucide-react"
+import { ArrowUp, AudioLines, Brain, Clapperboard, Download, Loader2, MessageSquarePlus, Mic, MoreHorizontal, PanelLeft, Pencil, PersonStanding, Play, RotateCcw, RotateCw, Square, Trash2, Users, Volume2, VolumeX, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Elapsed } from "@/components/audio-input"
 import { CopyButton } from "@/components/common"
 import { confirm } from "@/components/dialogs"
-import { Notice } from "@/components/fields"
+import { Notice, Picker } from "@/components/fields"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
@@ -13,10 +13,12 @@ import { record } from "@/lib/audio"
 import { usePolling, useStored, useVisible } from "@/lib/hooks"
 import { type ServiceStatus, useStatus } from "@/lib/status"
 import { ToolList } from "./agent"
-import { API, audioUrl, avatarUrl, type Character, type Chat, chatName, directions, type Me, type Message, mood, toolText } from "./api"
+import { type Actions, API, audioUrl, avatarUrl, type Character, type Chat, chatName, directions, EMPTY_PROFILE, type Me, type Message, mood, names, newActions, toolText, YOU } from "./api"
 import { Avatar } from "./avatar"
 import { usePlayer } from "./player"
 import { useConversation } from "./rooms"
+import { characterFile, scenarioFile } from "./saved"
+import type { SceneTab } from "./scene"
 import { SpeechEditor } from "./speech"
 
 const TIME: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit" }
@@ -35,25 +37,39 @@ function delay(row: ServiceStatus | undefined, what: string): string | null {
   return row.running && row.loaded?.length === 0 ? `Loading the ${what} model` : null
 }
 
-type RoomProps = { character: Character; room: Chat; me: Me; /** To choose your own voice. */ onVoice: () => void; onEdit: () => void; onScene: () => void; onNewChat: () => void; onDelete: () => void; onDeleteChat: () => void; onMenu: () => void; onChange: () => void }
+/** Whether two messages are by the same speaker. */
+const sameSpeaker = (a: Message, b: Message) => a.role === b.role && a.character_id === b.character_id
 
-/** One chat with a character. Mounted anew for each. */
-export function Room({ character, room, me, onVoice, onEdit, onScene, onNewChat, onDelete, onDeleteChat, onMenu, onChange }: RoomProps) {
+/** character: the one whose list of chats this was opened from. people: everyone there is. */
+type RoomProps = { character: Character; people: Character[]; room: Chat; me: Me; /** To choose your own voice. */ onVoice: () => void; onEdit: (character: Character) => void; onScene: (tab?: SceneTab) => void; onNewChat: () => void; onDelete: () => void; onDeleteChat: () => void; onMenu: () => void; onChange: () => void }
+
+/** One chat with a character, or with several. Mounted anew for each. */
+export function Room({ character, people, room, me, onVoice, onEdit, onScene, onNewChat, onDelete, onDeleteChat, onMenu, onChange }: RoomProps) {
   const visible = useVisible()
   const { status } = useStatus()
   const [voiceOn, setVoiceOn] = useStored("character.voice", true)
   const [recording, setRecording] = useState(false) // the microphone would hear the character
   const player = usePlayer(visible && !recording)
   const { chat, refresh, more, heardIt } = useConversation(room.id, player, voiceOn, onChange)
-  const { voice, name } = character
+  const cast = room.characters.flatMap((id) => people.find((p) => p.id === id) ?? [])
+  const group = cast.length > 1
+  const everyone = names(cast)
+  /** Who says a message. Someone who was deleted still has a name. */
+  const speakerOf = (m: Message): Character => people.find((p) => p.id === m.character_id) ?? (m.role === "user" ? character : { ...EMPTY_PROFILE, id: m.character_id ?? "", name: m.name ?? "", avatar: null, created: 0, chats: [] })
   const how = { speak: voiceOn, utc_offset: -new Date().getTimezoneOffset() }
   const base = `${API}/chats/${room.id}`
   const [tuning, setTuning] = useState<number | null>(null) // the message whose voice settings are open
 
-  const say = (text: string) => {
+  const say = (text: string, answer: Answer) => {
     player.unlock()
-    return attempt(() => refresh(() => send("POST", `${base}/messages`, { text, ...how })))
+    return attempt(() => refresh(() => send("POST", `${base}/messages`, { text, ...answer, ...how })))
   }
+  /** Lets a character speak next, without a message from you. */
+  const turn = (id: string) => {
+    player.unlock()
+    return attempt(() => refresh(() => send("POST", `${base}/turn`, { character_id: id, ...how })))
+  }
+  const act = (who: string, action: string) => attempt(() => refresh(() => send("PUT", `${base}/action`, { character_id: who === YOU ? null : who, action })))
   const again = () => {
     player.stop()
     player.unlock()
@@ -73,15 +89,20 @@ export function Room({ character, room, me, onVoice, onEdit, onScene, onNewChat,
       player.add({ id: message.id, url: audioUrl(room.id, spoken) })
     })
   const startOver = async (memories: boolean) => {
-    const description = memories ? `The messages are deleted, and ${name} forgets what this chat has taught them, also in the general memories. The memories you wrote stay, and so does what ${name} learned in other chats.` : `The messages of this chat are deleted. What ${name} has learned stays.`
+    const description = memories ? `The messages are deleted, and what ${everyone} learned from this chat is forgotten, also in the general memories. The memories you wrote stay, and so does what was learned in other chats.` : `The messages of this chat are deleted. What ${everyone} learned stays.`
     if (!(await confirm({ title: "Start the conversation over?", description, action: "Start over", destructive: true }))) return
     player.stop()
     await attempt(() => refresh(() => request(`${base}/messages?memories=${memories}`, { method: "DELETE" })))
   }
 
   const messages = chat?.messages ?? []
+  const tuned = messages.find((m) => m.id === tuning)
   const last = messages.at(-1)
-  const feeling = mood(messages.findLast((m) => m.role === "character")?.parts.slice(-1) ?? [])
+  const actions = newActions(messages)
+  const writer = cast.find((c) => c.id === chat?.speaker) ?? cast[0] ?? character
+  const feeling = group ? null : mood(messages.findLast((m) => m.role === "character")?.parts.slice(-1) ?? [])
+  /** What failed, once more: another reply, one to you, or a character's turn. */
+  const retry = () => (chat?.speaker && !chat.replacing && last?.role !== "user" ? turn(chat.speaker) : again())
   const box = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   // biome-ignore lint: follows your own message, wherever you were reading
@@ -97,7 +118,7 @@ export function Room({ character, room, me, onVoice, onEdit, onScene, onNewChat,
   usePolling(async () => setEngine((await getJson<{ status?: string }>("/api/qwen-chat/health")).status ?? ""), 1500, chat?.state === "thinking")
   const chatWait = (chat?.using && toolText(chat.using, true).text) || engine.replace(/…$/, "") || delay(status?.services.find((s) => s.id === "qwen-chat"), "chat")
   const recorded = messages.find((m) => m.id === chat?.recording)
-  const recorder = (recorded?.role === "user" ? me.voice : voice)?.engine
+  const recorder = recorded && (recorded.role === "user" ? me.voice : speakerOf(recorded).voice)?.engine
   const speechWait = recorder && delay(status?.services.find((s) => s.id === recorder), "speech")
   return (
     <div className="flex h-full min-w-0 flex-col">
@@ -105,19 +126,19 @@ export function Room({ character, room, me, onVoice, onEdit, onScene, onNewChat,
         <Button variant="ghost" size="icon" className="md:hidden" aria-label="Show the characters" onClick={onMenu}>
           <PanelLeft />
         </Button>
-        <Avatar name={name} src={avatarUrl(character)} className="size-10" />
+        <Avatars cast={cast} className="size-10" />
         <div className="min-w-0 flex-1">
           <h1 className="flex items-baseline gap-2 font-medium">
-            <span className="shrink truncate">{name}</span>
+            <span className="shrink truncate">{(group && room.title) || everyone}</span>
             {feeling && (
-              <span className="text-muted-foreground shrink-[9] truncate text-xs font-normal" title={`${name}'s mood`}>
+              <span className="text-muted-foreground shrink-[9] truncate text-xs font-normal" title={`${everyone}'s mood`}>
                 {feeling}
               </span>
             )}
           </h1>
-          <p className="text-muted-foreground truncate text-xs">{chat?.state === "thinking" ? "typing…" : recorded?.role === "character" ? "recording a voice message…" : [character.chats.length > 1 || room.title ? chatName(room) : "", character.tagline].filter(Boolean).join(" · ") || "Online"}</p>
+          <p className="text-muted-foreground truncate text-xs">{chat?.state === "thinking" ? `${group ? `${writer.name} is ` : ""}typing…` : recorded?.role === "character" ? `${group ? `${recorded.name} is ` : ""}recording a voice message…` : group ? (room.title ? everyone : chatName(room)) : [character.chats.length > 1 || room.title ? chatName(room) : "", character.tagline].filter(Boolean).join(" · ") || "Online"}</p>
         </div>
-        {(voice || (me.voice && me.speak)) && (
+        {(cast.some((c) => c.voice) || (me.voice && me.speak)) && (
           <Button variant="ghost" size="icon" aria-pressed={voiceOn} aria-label={voiceOn ? "Turn the voice off" : "Turn the voice on"} title={voiceOn ? "Messages are spoken. Click for text only, which is faster." : "Messages are text only. Click to have them spoken."} onClick={() => {
             if (voiceOn) player.stop()
             setVoiceOn(!voiceOn)
@@ -125,22 +146,33 @@ export function Room({ character, room, me, onVoice, onEdit, onScene, onNewChat,
             {voiceOn ? <Volume2 /> : <VolumeX className="text-muted-foreground" />}
           </Button>
         )}
-        <Button variant="ghost" size="icon" className="hidden sm:inline-flex" aria-label="Edit the scene" title="This chat: scene and its own memories" onClick={onScene}>
+        <Button variant="ghost" size="icon" className="hidden sm:inline-flex" aria-label="Edit the scene" title="This chat: scene, characters and its own memories" onClick={() => onScene()}>
           <Clapperboard />
         </Button>
-        <Button variant="ghost" size="icon" aria-label={`Edit ${name}`} title={`${name}: personality, temperament, voice, memories, picture`} onClick={onEdit}>
-          <Pencil />
-        </Button>
+        {!group && (
+          <Button variant="ghost" size="icon" aria-label={`Edit ${character.name}`} title={`${character.name}: personality, temperament, voice, memories, picture`} onClick={() => onEdit(character)}>
+            <Pencil />
+          </Button>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="icon" aria-label={`More for ${name}`}>
+            <Button variant="ghost" size="icon" aria-label="More for this chat">
               <MoreHorizontal />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <DropdownMenuItem className="sm:hidden" onSelect={onScene}>
+            <DropdownMenuItem className="sm:hidden" onSelect={() => onScene()}>
               <Clapperboard /> Scene and memories of this chat
             </DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => onScene("cast")}>
+              <Users /> {group ? "Characters in this chat" : "Add a character"}
+            </DropdownMenuItem>
+            {group &&
+              cast.map((c) => (
+                <DropdownMenuItem key={c.id} onSelect={() => onEdit(c)}>
+                  <Pencil /> Edit {c.name}
+                </DropdownMenuItem>
+              ))}
             <DropdownMenuItem onSelect={onNewChat}>
               <MessageSquarePlus /> New chat
             </DropdownMenuItem>
@@ -151,11 +183,24 @@ export function Room({ character, room, me, onVoice, onEdit, onScene, onNewChat,
               <Brain /> Start over and forget
             </DropdownMenuItem>
             <DropdownMenuSeparator />
+            <DropdownMenuItem asChild>
+              <a href={scenarioFile(room.id)} download title="The settings of this chat, without the messages">
+                <Download /> Save this scenario
+              </a>
+            </DropdownMenuItem>
+            {cast.map((c) => (
+              <DropdownMenuItem key={c.id} asChild>
+                <a href={characterFile(c.id)} download title="The settings, the picture and the general memories">
+                  <Download /> Save {c.name}
+                </a>
+              </DropdownMenuItem>
+            ))}
+            <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onSelect={onDeleteChat}>
               <Trash2 /> Delete this chat
             </DropdownMenuItem>
             <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-              <Trash2 /> Delete {name}
+              <Trash2 /> Delete {character.name}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -169,13 +214,13 @@ export function Room({ character, room, me, onVoice, onEdit, onScene, onNewChat,
           following.current = at.scrollHeight - at.scrollTop - at.clientHeight < 60
         }}
       >
-        <div role="log" aria-label={`Chat with ${name}`} className="mx-auto flex min-h-full max-w-3xl flex-col justify-end gap-1 px-4 py-6">
+        <div role="log" aria-label={`Chat with ${everyone}`} className="mx-auto flex min-h-full max-w-3xl flex-col justify-end gap-1 px-4 py-6">
           {!chat && <Loader2 className="text-muted-foreground m-auto size-6 animate-spin" />}
           {chat && !messages.length && (
             <div className="m-auto max-w-sm space-y-3 text-center">
-              <Avatar name={name} src={avatarUrl(character)} className="mx-auto size-24 text-3xl" />
-              <p className="text-lg font-medium">{name}</p>
-              <p className="text-muted-foreground">{character.tagline || `Say something to ${name}.`}</p>
+              <Avatars cast={cast} className="mx-auto size-24 text-3xl" />
+              <p className="text-lg font-medium">{everyone}</p>
+              <p className="text-muted-foreground">{group ? "Say something, or let one of them begin." : character.tagline || `Say something to ${everyone}.`}</p>
             </div>
           )}
           {chat && chat.total > messages.length && (
@@ -188,13 +233,15 @@ export function Room({ character, room, me, onVoice, onEdit, onScene, onNewChat,
           )}
           {messages.map((m, i) => (
             // While another reply is written, the one it will replace is faded.
-            <div key={m.id} className={cn("space-y-3 transition-opacity", i > 0 && messages[i - 1].role !== m.role && "mt-4", chat?.state === "thinking" && m === last && m.role === "character" && "opacity-50")}>
+            <div key={m.id} className={cn("space-y-3 transition-opacity", i > 0 && !sameSpeaker(messages[i - 1], m) && "mt-4", chat?.state === "thinking" && m.id === chat.replacing && "opacity-50")}>
               {(i === 0 || dayOf(messages[i - 1].created) !== dayOf(m.created)) && <p className="text-muted-foreground py-2 text-center text-xs">{dayName(m.created)}</p>}
               <Bubble
                 message={m}
-                character={character}
-                voiced={!!(m.role === "user" ? me.voice : voice)}
-                first={i === 0 || messages[i - 1].role !== m.role}
+                character={speakerOf(m)}
+                named={m.role === "character" && (group || m.character_id !== character.id)}
+                action={actions[i]}
+                voiced={!!(m.role === "user" ? me.voice : speakerOf(m).voice)}
+                first={i === 0 || !sameSpeaker(messages[i - 1], m)}
                 playing={player.playing === m.id}
                 recording={m === recorded ? (speechWait || "Recording") : null}
                 onPlay={() => play(m)}
@@ -203,16 +250,16 @@ export function Room({ character, room, me, onVoice, onEdit, onScene, onNewChat,
                   player.stop()
                   setTuning(m.id)
                 }}
-                onAgain={m === last && m.role === "character" && messages.some((x) => x.role === "user") ? again : undefined}
+                onAgain={m === last && m.role === "character" && !(chat?.total === 1 && m.text === room.greeting) ? again : undefined}
                 onRemove={() => remove(m)}
               />
             </div>
           ))}
           {chat?.state === "thinking" && (
             <div className="mt-4 flex items-end gap-2.5">
-              <Avatar name={name} src={avatarUrl(character)} className="size-8 text-xs" />
+              <Avatar name={writer.name} src={avatarUrl(writer)} className="size-8 text-xs" />
               <div role="status" className="bg-card flex h-10 items-center gap-1 rounded-2xl rounded-bl-md border px-4">
-                <span className="sr-only">{name} is typing</span>
+                <span className="sr-only">{writer.name} is typing</span>
                 {[0, 150, 300].map((ms) => (
                   <span key={ms} className="bg-muted-foreground size-1.5 animate-bounce rounded-full" style={{ animationDelay: `${ms}ms` }} />
                 ))}
@@ -220,25 +267,37 @@ export function Room({ character, room, me, onVoice, onEdit, onScene, onNewChat,
               {chatWait && <span className="text-muted-foreground min-w-0 self-center text-xs">{chatWait}…</span>}
             </div>
           )}
-          {chat?.state === "idle" && last && (last.role === "user" || chat.error) && (
+          {chat?.state === "idle" && (chat.error || (last?.role === "user" && !group)) && (
             <div className="mt-4 space-y-2">
               <Notice>{chat.error}</Notice>
-              <Button variant="outline" size="sm" onClick={again}>
-                <RotateCw /> {chat.error ? "Try again" : `Let ${name} answer`}
+              <Button variant="outline" size="sm" onClick={retry}>
+                <RotateCw /> {chat.error ? "Try again" : `Let ${everyone} answer`}
               </Button>
             </div>
           )}
         </div>
       </div>
-      <SpeechEditor chat={room.id} character={character} me={me} message={messages.find((m) => m.id === tuning) ?? null} onClose={() => setTuning(null)} onRecorded={() => {
+      <SpeechEditor chat={room.id} character={tuned ? speakerOf(tuned) : character} me={me} message={tuned ?? null} onClose={() => setTuning(null)} onRecorded={() => {
         if (tuning) heardIt(tuning)
         return refresh()
       }} />
-      <Composer character={character} chat={room.id} busy={chat !== null && chat.state !== "idle"} onSend={say} onStop={stop} onRecording={(on) => {
+      <Composer cast={cast} chat={room.id} actions={chat?.actions ?? room.actions} busy={chat !== null && chat.state !== "idle"} thinking={chat?.state === "thinking"} onSend={say} onAct={act} onTurn={turn} onStop={stop} onRecording={(on) => {
         if (on) player.stop()
         setRecording(on)
       }} />
     </div>
+  )
+}
+
+/** The picture of a character, or of the first few. */
+function Avatars({ cast, className }: { cast: Character[]; className: string }) {
+  if (cast.length === 1) return <Avatar name={cast[0].name} src={avatarUrl(cast[0])} className={className} />
+  return (
+    <span className={cn("grid shrink-0 grid-cols-2 place-content-center place-items-center gap-0.5 text-[0.6rem]", className)}>
+      {cast.slice(0, 4).map((c) => (
+        <Avatar key={c.id} name={c.name} src={avatarUrl(c)} className="aspect-square w-full" />
+      ))}
+    </span>
   )
 }
 
@@ -249,10 +308,10 @@ const emphasized = (text: string) => text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/)
   return part
 })
 
-/** voiced: whoever says it has a voice. */
-type BubbleProps = { message: Message; character: Character; voiced: boolean; first: boolean; playing: boolean; recording: string | null; onPlay: () => void; onSpeak: () => Promise<unknown>; onTune: () => void; onAgain?: () => void; onRemove: () => void }
+/** character: who says it, if it isn't you. named: show the name. action: what the speaker does from here on. voiced: whoever says it has a voice. */
+type BubbleProps = { message: Message; character: Character; named: boolean; action: string; voiced: boolean; first: boolean; playing: boolean; recording: string | null; onPlay: () => void; onSpeak: () => Promise<unknown>; onTune: () => void; onAgain?: () => void; onRemove: () => void }
 
-function Bubble({ message, character, voiced, first, playing, recording, onPlay, onSpeak, onTune, onAgain, onRemove }: BubbleProps) {
+function Bubble({ message, character, named, action, voiced, first, playing, recording, onPlay, onSpeak, onTune, onAgain, onRemove }: BubbleProps) {
   const [speaking, setSpeaking] = useState(false)
   const mine = message.role === "user"
   const feeling = mood(message.parts)
@@ -268,6 +327,13 @@ function Bubble({ message, character, voiced, first, playing, recording, onPlay,
     <div className={cn("group flex items-start gap-2.5", mine && "flex-row-reverse")}>
       {!mine && (first ? <Avatar name={character.name} src={avatarUrl(character)} className="size-8 text-xs" /> : <span className="w-8 shrink-0" />)}
       <div className={cn("flex max-w-[85%] min-w-0 flex-col gap-1", mine ? "items-end" : "items-start")}>
+        {((named && first) || action) && (
+          <p className="text-muted-foreground px-1 text-xs break-words">
+            {named && first && <span className="text-foreground font-medium">{character.name}</span>}
+            {named && first && action && " · "}
+            {action && <em>{action}</em>}
+          </p>
+        )}
         <div className={cn("rounded-2xl px-4 py-2.5 leading-relaxed break-words whitespace-pre-wrap", mine ? "bg-accent rounded-tr-md" : "bg-card rounded-tl-md border", playing && "border-primary")}>{emphasized(message.text)}</div>
         <div className="text-muted-foreground flex min-h-7 flex-wrap items-center gap-x-2 text-xs">
           {(mine || voiced) && (message.audio || busy) && (
@@ -317,8 +383,22 @@ function Bubble({ message, character, voiced, first, playing, recording, onPlay,
 /** Enter sends, but on a phone it is the only way to start a new line. */
 const isSend = (e: React.KeyboardEvent) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches
 
-function Composer({ character, chat, busy, onSend, onStop, onRecording }: { character: Character; chat: string; busy: boolean; onSend: (text: string) => Promise<boolean>; onStop: () => Promise<unknown>; onRecording: (on: boolean) => void }) {
+/** Who answers a message of yours. In a chat with one character there is nothing to choose. */
+type Answer = { character_id?: string; reply?: boolean }
+const NOBODY = "nobody"
+
+type ComposerProps = { cast: Character[]; chat: string; actions: Actions; busy: boolean; thinking: boolean; onSend: (text: string, answer: Answer) => Promise<boolean>; onAct: (who: string, action: string) => Promise<boolean>; onTurn: (character: string) => Promise<unknown>; onStop: () => Promise<unknown>; onRecording: (on: boolean) => void }
+
+/** What you say, what everyone is doing, and who speaks next. */
+function Composer({ cast, chat, actions, busy, thinking, onSend, onAct, onTurn, onStop, onRecording }: ComposerProps) {
+  const group = cast.length > 1
   const [text, setText] = useStored(`character.draft.${chat}`, "")
+  const [chosen, setChosen] = useStored(`character.answers.${chat}`, "")
+  const answers = chosen === NOBODY || cast.some((c) => c.id === chosen) ? chosen : (cast[0]?.id ?? NOBODY)
+  const [picked, setPicked] = useState(YOU)
+  const who = cast.some((c) => c.id === picked) ? picked : YOU // whose action is shown
+  const [doing, setDoing] = useState<string | null>(null) // the action as you type it. null: as it is stored
+  const storing = useRef<Promise<boolean> | null>(null)
   const [sending, setSending] = useState(false)
   const [since, setSince] = useState<number | null>(null)
   const [hearing, setHearing] = useState(false)
@@ -331,14 +411,37 @@ function Composer({ character, chat, busy, onSend, onStop, onRecording }: { char
   }, [visible])
   useEffect(() => () => void recorder.current?.stop().catch(() => {}), [])
 
+  /** Stores the action, if you changed it. It counts from the next reply on. */
+  const act = async (action = doing) => {
+    if (action === null) return true
+    // Leaving the box stores it, and so does the button you left it for: one after the other, so that the newest counts.
+    const before = storing.current
+    await before
+    if (before || action.trim() !== (actions[who] ?? "")) {
+      const work = onAct(who, action.trim())
+      storing.current = work
+      const done = await work
+      if (storing.current === work) storing.current = null
+      if (!done) return false
+    }
+    setDoing((now) => (now === action ? null : now))
+    return true
+  }
   const submit = async () => {
     const said = text.trim()
     if (!said || sending) return
     setSending(true)
-    setText("")
-    if (!(await onSend(said))) setText((now) => now || said)
+    if (await act()) {
+      setText("")
+      if (!(await onSend(said, !group ? {} : answers === NOBODY ? { reply: false } : { character_id: answers }))) setText((now) => now || said)
+    }
     setSending(false)
   }
+  const show = async (other: string) => {
+    if (await act()) setPicked(other)
+  }
+  const nameOf = (id: string) => (id === YOU ? "You" : cast.find((c) => c.id === id)?.name)
+  const others = [YOU, ...cast.map((c) => c.id)].filter((id) => id !== who && actions[id])
   const talk = async () => {
     setError("")
     try {
@@ -354,7 +457,7 @@ function Composer({ character, chat, busy, onSend, onStop, onRecording }: { char
       setHearing(true)
       const { file } = await stop()
       onRecording(false)
-      const heard = await send<{ text: string }>("POST", `${API}/transcribe`, form({ audio: file, character_id: character.id }))
+      const heard = await send<{ text: string }>("POST", `${API}/transcribe`, form({ audio: file, character_id: cast[0]?.id }))
       if (heard.text) setText((now) => [now.trim(), heard.text].filter(Boolean).join(" "))
       else setError("Nothing was said, or it couldn't be understood")
       box.current?.focus({ preventScroll: true })
@@ -375,6 +478,38 @@ function Composer({ character, chat, busy, onSend, onStop, onRecording }: { char
       }}
     >
       <Notice tone="warning">{error}</Notice>
+      <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
+        <PersonStanding className="text-muted-foreground size-4 shrink-0" aria-hidden />
+        <Picker size="sm" className="h-7 w-auto max-w-36 text-xs" aria-label="Whose action" value={who} onChange={show} options={[{ value: YOU, label: "You" }, ...cast.map((c) => ({ value: c.id, label: c.name }))]} />
+        <input
+          aria-label={who === YOU ? "What you are doing" : `What ${nameOf(who)} is doing`}
+          title="Counts for everything that follows, until you change or clear it"
+          placeholder={who === YOU ? "What you are doing, such as leaning on the bar" : `What ${nameOf(who)} is doing`}
+          maxLength={500}
+          className="placeholder:text-muted-foreground focus-visible:border-ring h-7 min-w-32 flex-1 border-b border-transparent bg-transparent px-1 text-xs italic outline-none"
+          value={doing ?? actions[who] ?? ""}
+          onChange={(e) => setDoing(e.target.value)}
+          onBlur={() => act()}
+          onKeyDown={async (e) => {
+            if (e.key !== "Enter" || e.nativeEvent.isComposing) return
+            e.preventDefault()
+            if (await act()) box.current?.focus({ preventScroll: true })
+          }}
+        />
+        {(doing ?? actions[who]) && (
+          <Button type="button" variant="ghost" size="icon-xs" aria-label="Clear this action" title="Not doing this any more" onClick={() => {
+            setDoing("")
+            act("")
+          }}>
+            <X />
+          </Button>
+        )}
+        {others.map((id) => (
+          <button key={id} type="button" title={`${nameOf(id)}: ${actions[id]}`} onClick={() => show(id)} className="bg-muted text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 max-w-56 truncate rounded-full px-2.5 py-1 text-xs outline-none focus-visible:ring-[3px]">
+            {nameOf(id)}: <em>{actions[id]}</em>
+          </button>
+        ))}
+      </div>
       <div className="bg-card focus-within:border-ring flex items-end gap-1 rounded-3xl border p-1.5 shadow-sm transition-colors">
         <Button type="button" variant={since ? "destructive" : "ghost"} size={since ? "sm" : "icon"} className={cn("h-9 rounded-full", !since && "w-9")} disabled={hearing} aria-label={since ? "Stop recording" : "Speak instead of typing"} title={since ? "Stop, and turn it into text" : "Speak instead of typing"} onClick={talk}>
           {hearing ? <Loader2 className="animate-spin" /> : since ? <Square className="fill-current" /> : <Mic />}
@@ -383,7 +518,7 @@ function Composer({ character, chat, busy, onSend, onStop, onRecording }: { char
         <Textarea
           ref={box}
           aria-label="Message"
-          placeholder={since ? "Listening…" : hearing ? "Turning speech into text…" : `Message ${character.name}`}
+          placeholder={since ? "Listening…" : hearing ? "Turning speech into text…" : group ? "Message everyone" : `Message ${names(cast)}`}
           rows={1}
           maxLength={8000}
           className="max-h-[40dvh] min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-1.5 text-[0.925rem] shadow-none focus-visible:ring-0 dark:bg-transparent"
@@ -403,6 +538,22 @@ function Composer({ character, chat, busy, onSend, onStop, onRecording }: { char
         <Button type="submit" size="icon" className="size-9 rounded-full" aria-label="Send" title="Send (Enter)" disabled={!text.trim() || sending}>
           <ArrowUp />
         </Button>
+      </div>
+      <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
+        {group && <span>Speaks next:</span>}
+        {cast.map((c) => (
+          <Button key={c.id} type="button" variant="outline" size="sm" className="h-7 rounded-full pr-3 pl-1 text-xs" disabled={thinking} aria-label={`Let ${c.name} speak`} title={`Let ${c.name} say something now, without a message from you`} onClick={async () => {
+            if (await act()) await onTurn(c.id)
+          }}>
+            <Avatar name={c.name} src={avatarUrl(c)} className="size-5 text-[0.55rem]" /> {group ? c.name : `Let ${c.name} speak`}
+          </Button>
+        ))}
+        {group && (
+          <span className="ml-auto flex items-center gap-1.5">
+            Answers you:
+            <Picker size="sm" className="h-7 w-auto max-w-40 text-xs" aria-label="Who answers your messages" value={answers} onChange={setChosen} options={[...cast.map((c) => ({ value: c.id, label: c.name })), { value: NOBODY, label: "Nobody" }]} />
+          </span>
+        )}
       </div>
     </form>
   )

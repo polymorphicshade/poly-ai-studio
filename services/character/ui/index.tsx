@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { AudioLines, Loader2, MessageSquarePlus, Plus, UserRound } from "lucide-react"
+import { AudioLines, Loader2, MessageSquarePlus, Plus, UserRound, Users } from "lucide-react"
 import { useState } from "react"
 import { confirm } from "@/components/dialogs"
 import { ServiceGate } from "@/components/service"
@@ -13,6 +13,7 @@ import { MeEditor, useMe } from "./me"
 import { toast } from "sonner"
 import { Room } from "./room"
 import { useCharacters } from "./rooms"
+import { LoadButton } from "./saved"
 import { SceneEditor, type SceneSubject } from "./scene"
 
 export default function Character() {
@@ -32,7 +33,7 @@ function CharacterPage({ first }: { first: CharacterType[] }) {
   const [choosing, setChoosing] = useState(false) // your own voice
 
   const remove = async (character: CharacterType) => {
-    if (!(await confirm({ title: `Delete ${character.name}?`, description: "All chats, the memories and the voice messages are deleted too. This can't be undone.", action: "Delete", destructive: true }))) return
+    if (!(await confirm({ title: `Delete ${character.name}?`, description: "Its chats, memories and voice messages are deleted too. Chats with other characters go on without it. This can't be undone.", action: "Delete", destructive: true }))) return
     await attempt(async () => {
       await request(`${API}/characters/${character.id}`, { method: "DELETE" })
       go(rows.find((r) => r.id !== character.id)?.id ?? null)
@@ -40,12 +41,16 @@ function CharacterPage({ first }: { first: CharacterType[] }) {
     })
   }
   const removeChat = async (character: CharacterType, gone: Chat) => {
-    if (!(await confirm({ title: `Delete "${chatName(gone)}"?`, description: `The messages and the memories of this chat are deleted. ${character.name}'s own memories stay. This can't be undone.`, action: "Delete", destructive: true }))) return
+    if (!(await confirm({ title: `Delete "${chatName(gone)}"?`, description: "The messages and the memories of this chat are deleted. What the characters remember in every chat stays. This can't be undone.", action: "Delete", destructive: true }))) return
     await attempt(async () => {
       await request(`${API}/chats/${gone.id}`, { method: "DELETE" })
       go(character.id)
       await refresh()
     })
+  }
+  const loaded = async (character: string, chat: string) => {
+    await refresh()
+    go(character, chat)
   }
   const list = (onOpen?: () => void) => (
     <Contacts rows={rows} openId={open?.id} chatId={chat?.id} onNew={() => {
@@ -59,6 +64,9 @@ function CharacterPage({ first }: { first: CharacterType[] }) {
       setScene({ character })
     }} onOpen={(id, chat) => {
       go(id, chat)
+      onOpen?.()
+    }} onLoaded={async (character, chat) => {
+      await loaded(character, chat)
       onOpen?.()
     }} />
   )
@@ -77,11 +85,11 @@ function CharacterPage({ first }: { first: CharacterType[] }) {
       </Sheet>
       <div className={cn("min-w-0 flex-1", !open && rows.length > 0 && "hidden md:block")}>
         {open && chat ? (
-          <Room key={chat.id} character={open} room={chat} me={me} onVoice={() => setChoosing(true)} onEdit={() => setEditing({ character: open })} onScene={() => setScene({ character: open, chat })} onNewChat={() => setScene({ character: open })} onDelete={() => remove(open)} onDeleteChat={() => removeChat(open, chat)} onMenu={() => setMenuOpen(true)} onChange={() => void refresh().catch((e) => toast.error(message(e)))} />
+          <Room key={chat.id} character={open} people={rows} room={chat} me={me} onVoice={() => setChoosing(true)} onEdit={(character) => setEditing({ character })} onScene={(tab) => setScene({ character: open, chat, tab })} onNewChat={() => setScene({ character: open })} onDelete={() => remove(open)} onDeleteChat={() => removeChat(open, chat)} onMenu={() => setMenuOpen(true)} onChange={() => void refresh().catch((e) => toast.error(message(e)))} />
         ) : open ? (
           <NoChat character={open} onNewChat={() => setScene({ character: open })} onEdit={() => setEditing({ character: open })} onDelete={() => remove(open)} onBack={() => go(null)} />
         ) : (
-          <Welcome onStart={setEditing} />
+          <Welcome onStart={setEditing} onLoaded={loaded} />
         )}
       </div>
       <Editor subject={editing} onClose={() => setEditing(null)} onSaved={async (character) => {
@@ -89,9 +97,9 @@ function CharacterPage({ first }: { first: CharacterType[] }) {
         if (character.id !== open?.id) go(character.id)
       }} />
       <MeEditor open={choosing} onClose={() => setChoosing(false)} onSaved={reload} />
-      <SceneEditor subject={scene} onClose={() => setScene(null)} onSaved={async (saved) => {
+      <SceneEditor subject={scene} people={rows} onClose={() => setScene(null)} onSaved={async (saved) => {
         await refresh()
-        go(saved.character_id, saved.id)
+        go(open && saved.characters.includes(open.id) ? open.id : saved.character_id, saved.id)
       }} />
     </div>
   )
@@ -103,21 +111,23 @@ function when(seconds: number): string {
 }
 
 /** What a chat looks like in the list: what happens in it, or else its last message. */
-function preview({ last, state }: Chat): string | null {
+function preview({ last, state, characters }: Chat, rows: CharacterType[]): string | null {
   if (state === "thinking") return "typing…"
-  return last && `${last.role === "user" ? "You: " : ""}${last.text.replaceAll("*", "")}`
+  const speaker = last?.role === "user" ? "You" : characters.length > 1 && rows.find((r) => r.id === last?.character_id)?.name
+  return last && `${speaker ? `${speaker}: ` : ""}${last.text.replaceAll("*", "")}`
 }
 
-type ContactsProps = { rows: CharacterType[]; openId?: string; chatId?: string; onOpen: (id: string, chat?: string) => void; onNew: () => void; onVoice: () => void; onNewChat: (character: CharacterType) => void }
+type ContactsProps = { rows: CharacterType[]; openId?: string; chatId?: string; onOpen: (id: string, chat?: string) => void; onNew: () => void; onVoice: () => void; onNewChat: (character: CharacterType) => void; onLoaded: (character: string, chat: string) => Promise<void> }
 
 /** Everyone, and the chats with the one that is open. */
-function Contacts({ rows, openId, chatId, onOpen, onNew, onVoice, onNewChat }: ContactsProps) {
+function Contacts({ rows, openId, chatId, onOpen, onNew, onVoice, onNewChat, onLoaded }: ContactsProps) {
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="p-3">
-        <Button variant="outline" className="w-full justify-start" onClick={onNew}>
+      <div className="flex gap-2 p-3">
+        <Button variant="outline" className="flex-1 justify-start" onClick={onNew}>
           <Plus /> New character
         </Button>
+        <LoadButton onLoaded={onLoaded} />
       </div>
       <nav aria-label="Characters" className="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-2 pb-3">
         {rows.map((row) => {
@@ -135,14 +145,15 @@ function Contacts({ rows, openId, chatId, onOpen, onNew, onVoice, onNewChat }: C
                   </span>
                   <span className="text-muted-foreground flex items-center gap-1.5 text-xs">
                     {busy && <Loader2 className="text-primary size-3 shrink-0 animate-spin" />}
-                    <span className="truncate">{(latest && preview(busy ?? latest)) || row.tagline || "No messages yet"}</span>
+                    <span className="truncate">{(latest && preview(busy ?? latest, rows)) || row.tagline || "No messages yet"}</span>
                   </span>
                 </span>
               </button>
               {isOpen && (
                 <div role="group" aria-label={`Chats with ${row.name}`} className="mt-0.5 mb-2 ml-6 space-y-0.5 border-l pl-2">
                   {row.chats.map((c) => (
-                    <button key={c.id} type="button" aria-current={c.id === chatId ? "true" : undefined} title={preview(c) ?? undefined} onClick={() => onOpen(row.id, c.id)} className={cn("focus-visible:ring-ring/50 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs outline-none focus-visible:ring-[3px]", c.id === chatId ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted")}>
+                    <button key={c.id} type="button" aria-current={c.id === chatId ? "true" : undefined} title={preview(c, rows) ?? undefined} onClick={() => onOpen(row.id, c.id)} className={cn("focus-visible:ring-ring/50 flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-left text-xs outline-none focus-visible:ring-[3px]", c.id === chatId ? "bg-muted font-medium" : "text-muted-foreground hover:bg-muted")}>
+                      {c.characters.length > 1 && <Users className="size-3 shrink-0" aria-label="Several characters" />}
                       <span className="truncate">{chatName(c)}</span>
                       {c.state !== "idle" ? <Loader2 className="text-primary ml-auto size-3 shrink-0 animate-spin" /> : <span className="text-muted-foreground ml-auto shrink-0 font-normal">{when(c.last?.created ?? c.created)}</span>}
                     </button>
@@ -195,7 +206,7 @@ function NoChat({ character, onNewChat, onEdit, onDelete, onBack }: { character:
   )
 }
 
-function Welcome({ onStart }: { onStart: (subject: Subject) => void }) {
+function Welcome({ onStart, onLoaded }: { onStart: (subject: Subject) => void; onLoaded: (character: string, chat: string) => Promise<void> }) {
   return (
     <div className="grid h-full place-items-center overflow-y-auto p-6">
       <div className="max-w-lg space-y-6 text-center">
@@ -204,9 +215,12 @@ function Welcome({ onStart }: { onStart: (subject: Subject) => void }) {
           <h1 className="text-2xl font-semibold tracking-tight">Who do you want to talk to?</h1>
           <p className="text-muted-foreground">Make a character with a personality, a past and a voice. They remember what you tell them, and you can hear their mood.</p>
         </div>
-        <Button onClick={() => onStart({})}>
-          <Plus /> New character
-        </Button>
+        <div className="flex justify-center gap-2">
+          <Button onClick={() => onStart({})}>
+            <Plus /> New character
+          </Button>
+          <LoadButton onLoaded={onLoaded} />
+        </div>
         <div className="space-y-2">
           <p className="text-muted-foreground text-xs">Or start from an example and change what you like</p>
           <div className="grid gap-3 sm:grid-cols-2">

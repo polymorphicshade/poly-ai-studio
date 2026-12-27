@@ -9,7 +9,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { form, message as reason, request, send } from "@/lib/api"
 import { useObjectUrl } from "@/lib/hooks"
 import { AgentField } from "./agent"
-import { API, avatarUrl, type Character, EMPTY_SCENE, type Profile, type Scene } from "./api"
+import { API, avatarUrl, type Character, EMPTY_PROFILE, EMPTY_SCENE, type Profile, type Scene } from "./api"
 import { Avatar } from "./avatar"
 import { MemoryList, useMemories } from "./memories"
 import { ModelField } from "./model"
@@ -18,8 +18,7 @@ import { SystemMessageEditor } from "./system-message"
 import { TemperamentEditor } from "./temperament"
 import { VoiceEditor } from "./voice"
 
-const EMPTY: Profile = { name: "", tagline: "", personality: "", backstory: "", temperament: {}, voice: null, model: "", system_message: "", agent: false }
-const KEYS = Object.keys(EMPTY) as (keyof Profile)[]
+const KEYS = Object.keys(EMPTY_PROFILE) as (keyof Profile)[]
 
 /** start and scene: what a new character and its first chat begin with. */
 export type Subject = { character?: Character; start?: Partial<Profile>; scene?: Partial<Scene> }
@@ -36,7 +35,7 @@ export function Editor({ subject, onClose, onSaved }: { subject: Subject | null;
 }
 
 function Fields({ subject: { character, start, scene: begin }, onClose, onSaved }: { subject: Subject; onClose: () => void; onSaved: (character: Character) => Promise<void> }) {
-  const [profile, setProfile] = useState<Profile>(() => ({ ...EMPTY, ...(character ? Object.fromEntries(KEYS.map((k) => [k, character[k]])) : start) }))
+  const [profile, setProfile] = useState<Profile>(() => ({ ...EMPTY_PROFILE, ...(character ? Object.fromEntries(KEYS.map((k) => [k, character[k]])) : start) }))
   const [picture, setPicture] = useState<File | null | undefined>() // undefined: as it was
   const [scene, setScene] = useState<Scene>({ ...EMPTY_SCENE, ...begin })
   const [busy, setBusy] = useState(false)

@@ -7,13 +7,14 @@ from poly_character import mind
 from poly_character.mind import Unreadable, conversation, read_answer, reply_request, system_prompt, to_summarize
 from poly_character.models import Profile, Scene
 
-MARA = Profile(name="Mara", personality="Sarcastic.",
+MARA = {"id": "mara"} | Profile(name="Mara", personality="Sarcastic.",
                voice={"engine": "qwen-tts", "id": "me", "description": "Husky."}).model_dump()
-BAR = Scene(title="Friday", style="Short sentences.").model_dump()
+BAR = Scene(title="Friday", style="Short sentences.").model_dump() | {"actions": {}}
 
 
-def msg(i, role, text, at=0.0, parts=(), thought=""):
-    return {"id": i, "role": role, "text": text, "created": at, "parts": list(parts), "thought": thought, "tools": []}
+def msg(i, role, text, at=0.0, parts=(), thought="", by="mara", action=""):
+    return {"id": i, "role": role, "character_id": by if role == "character" else None, "name": by.title() if role == "character" else None, "action": action,
+            "text": text, "created": at, "parts": list(parts), "thought": thought, "tools": []}
 
 
 def test_the_prompt_has_what_is_known_and_nothing_else():
@@ -56,7 +57,7 @@ def test_a_system_message_of_its_own():
 def test_turns():
     turns = conversation([msg(1, "character", "Hello."), msg(2, "user", "You're ugly", 60), msg(3, "user", "Sorry", 70),
                           msg(4, "character", "Charming.", 80, [part("Charming.", "sarcasm", direction="Slow clap.", pause=0.8)], "Rude."),
-                          msg(5, "user", "Hi again", 80 + 3 * 86400)], utc_offset=120)
+                          msg(5, "user", "Hi again", 80 + 3 * 86400)], MARA, utc_offset=120)
     assert [t["role"] for t in turns] == ["user", "assistant", "user", "assistant", "user"]
     assert json.loads(turns[1]["content"])["parts"][0]["text"] == "Hello."
     assert turns[2]["content"] == "You're ugly\nSorry"
@@ -68,7 +69,7 @@ def test_turns():
 
 
 def test_the_first_message_says_what_time_it_is():
-    assert conversation([msg(1, "user", "Hi")], 60) == [{"role": "user", "content": "(Thursday, 01 January 1970, 01:00)\nHi"}]
+    assert conversation([msg(1, "user", "Hi")], MARA, 60) == [{"role": "user", "content": "(Thursday, 01 January 1970, 01:00)\nHi"}]
 
 
 def test_a_request_is_held_to_the_schema():
@@ -112,23 +113,23 @@ def test_joining_parts():
 
 def test_summarizing_keeps_the_newest_messages():
     messages = [msg(i, "user", "x" * 2950) for i in range(1, 60)]  # about 1000 tokens each, with the time
-    old = to_summarize(messages, 20_000)
+    old = to_summarize(messages, MARA, 20_000)
     assert old == messages[:20]  # as many as fit in one request
     rest = messages[len(old):]
-    while more := to_summarize(rest, 20_000):
+    while more := to_summarize(rest, MARA, 20_000):
         assert more == rest[:len(more)]
         rest = rest[len(more):]
     assert rest == messages[40:]  # these fit
-    assert to_summarize(messages[:21], 20_000) == messages[:13]  # down to a good third
+    assert to_summarize(messages[:21], MARA, 20_000) == messages[:13]  # down to a good third
     for huge in ([msg(1, "user", "a"), msg(2, "user", "y" * 80_000)], [msg(1, "user", "y" * 80_000), msg(2, "user", "a")]):
-        assert to_summarize(huge) == huge[:1] and to_summarize(huge[1:]) == []
+        assert to_summarize(huge, MARA) == huge[:1] and to_summarize(huge[1:], MARA) == []
 
 
 def test_what_counts_is_what_is_sent():
     """Short replies are mostly directions."""
     said = [part("Oh.", "sarcasm", direction="Dry and slow, with a breath before the word and a hint of a smile.")] * 6
     messages = [msg(i, "character", "Oh. " * 6, parts=said, thought="Not this again.") for i in range(1, 80)]
-    assert sum(len(m["text"]) for m in messages) < 2000 and to_summarize(messages)
+    assert sum(len(m["text"]) for m in messages) < 2000 and to_summarize(messages, MARA)
     assert mind.tokens("你好" * 50) > 100
 
 
