@@ -8,7 +8,7 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 - You can have any number of chats with a character. Each has its own scene: how the character talks, the situation, who you are, and the first message.
 - You can say what you are doing apart from what you say, and what the characters are doing. It counts until you change it.
 - You can say what is happening right now, and the conversation goes on from there.
-- Several characters can be in one chat, and answer each other instead of you. When you say something, the one you are talking to answers.
+- Several characters can be in one chat, and answer each other instead of you. When you say something, the one you are talking to answers, or all of those you are talking to.
 - Characters and scenarios (the settings of a chat) can be saved as JSON files and loaded again.
 - Characters remember. They note what is worth knowing, for good or only for one chat, and you can add, change and delete memories.
 - They know what time it is and how long you were away.
@@ -49,7 +49,7 @@ The line with the figure is for what someone is doing: "leaning on the bar", "as
 "Add a character" in the menu of a chat, or "Characters" in its settings, says who is in it: up to 8. The chat then appears in the list under each of them.
 
 - **Speaks next** lets a character say something without a message from you. That way characters talk to each other: click them in turns. While a voice message is being recorded, you can already click the next one.
-- **Answers you** says who answers your messages. With "Auto", the chat model first finds out whom you are talking to: after "Hey Bob, …" it is Bob. Without a name, it goes by what the message is about and who you were talking to, and if it can't tell, whoever spoke last answers. That is one more short request to the model before the reply; choose a character to do without it. With "Nobody", your message is only added, and you decide with "Speaks next" how it goes on.
+- **Answers you** says who answers your messages. With "Auto", the chat model first finds out whom you are talking to: after "Hey Bob, …" it is Bob. If you talk to several ("Ann, Bob, are you coming?", "everyone but Ann") or to all of them ("Hi everyone"), they answer one after the other, and each hears those before. Those who haven't answered yet don't if you press stop or send another message. Without a name, it goes by what the message is about and who you were talking to, and if it can't tell, whoever spoke last answers. That is one more short request to the model before the reply; choose a character to do without it. With "Nobody", your message is only added, and you decide with "Speaks next" how it goes on.
 - "Another reply" under the last message writes only that one again.
 - Everyone hears what is said and knows what everyone is doing. Nobody knows another one's thoughts, personality, backstory or memories: only the name and the few words under it. What else they know about each other belongs in the situation, or in the memories.
 - Each character notes its own memories, and has its own voice and chat model. Different chat models take time to load, so a conversation goes faster if the characters use the same one.
@@ -155,7 +155,7 @@ curl $S/chats/<chat id>/action -H 'Content-Type: application/json' -d '{"charact
 # What is happening around everyone, alone or as "context" of a message
 curl -X PUT $S/chats/<chat id>/context -H 'Content-Type: application/json' -d '{"context": "The lights just went out."}'
 
-# Two characters who talk to each other. Without "character_id", a message is answered by whoever it is for
+# Two characters who talk to each other. Without "character_id", a message is answered by whoever it is for, which can be several
 curl $S/characters/<id>/chats -H 'Content-Type: application/json' -d '{"characters": ["<id>", "<other id>"], "situation": "Two guards at a gate, at night."}'
 curl $S/chats/<chat id>/turn -H 'Content-Type: application/json' -d '{"character_id": "<other id>", "wait": true}'
 curl $S/chats/<chat id>/turn -H 'Content-Type: application/json' -d '{"wait": true}'   # the next one in the order of "characters"

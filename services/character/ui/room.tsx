@@ -108,6 +108,8 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
   const actions = newActions(messages)
   // null: it is still to be found out who answers
   const writer = cast.find((c) => c.id === chat?.speaker) ?? (group ? null : (cast[0] ?? character))
+  const waiting = cast.filter((c) => chat?.next.includes(c.id)).sort((a, b) => (chat ? chat.next.indexOf(a.id) - chat.next.indexOf(b.id) : 0))
+  const then = chat?.state !== "idle" && waiting.length ? ` Then ${names(waiting)}` : ""
   const newest = new Map(messages.map((m) => [m.character_id, m.id])) // the last message of each character
   const feeling = group ? null : mood(messages.findLast((m) => m.role === "character")?.parts.slice(-1) ?? [])
   /** What failed, once more: another reply, one to you, or a character's turn. */
@@ -145,7 +147,7 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
               </span>
             )}
           </h1>
-          <p className="text-muted-foreground truncate text-xs">{chat?.state === "thinking" ? writer ? `${group ? `${writer.name} is ` : ""}typing…` : "Someone is about to answer…" : recorded?.role === "character" ? `${group ? `${recorded.name} is ` : ""}recording a voice message…` : group ? (room.title ? everyone : chatName(room)) : [character.chats.length > 1 || room.title ? chatName(room) : "", character.tagline].filter(Boolean).join(" · ") || "Online"}</p>
+          <p className="text-muted-foreground truncate text-xs">{chat?.state === "thinking" ? writer ? `${group ? `${writer.name} is ` : ""}typing…${then}` : "Someone is about to answer…" : recorded?.role === "character" ? `${group ? `${recorded.name} is ` : ""}recording a voice message…${then}` : group ? (room.title ? everyone : chatName(room)) : [character.chats.length > 1 || room.title ? chatName(room) : "", character.tagline].filter(Boolean).join(" · ") || "Online"}</p>
         </div>
         {(cast.some((c) => c.voice) || (me.voice && me.speak)) && (
           <Button variant="ghost" size="icon" aria-pressed={voiceOn} aria-label={voiceOn ? "Turn the voice off" : "Turn the voice on"} title={voiceOn ? "Messages are spoken. Click for text only, which is faster." : "Messages are text only. Click to have them spoken."} onClick={() => {
@@ -616,7 +618,7 @@ function Composer({ cast, chat, actions, context, busy, thinking, onSend, onAct,
           </Button>
         ))}
         {group && (
-          <span className="ml-auto flex items-center gap-1.5" title="Auto: whoever you are talking to">
+          <span className="ml-auto flex items-center gap-1.5" title="Auto: whoever you are talking to, one or several">
             Answers you:
             <Picker size="sm" className="h-7 w-auto max-w-40 text-xs" aria-label="Who answers your messages" value={answers} onChange={setChosen} options={[{ value: AUTO, label: "Auto" }, ...cast.map((c) => ({ value: c.id, label: c.name })), { value: NOBODY, label: "Nobody" }]} />
           </span>

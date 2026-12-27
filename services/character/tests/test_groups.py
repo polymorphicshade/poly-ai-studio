@@ -252,7 +252,7 @@ def test_the_model_finds_out_whom_you_mean(client, gateway, group):
     assert client.say(chat, "Hey Teo, seen any stars?")["messages"][-1]["name"] == "Teo"
     assert "You are Teo" in prompt(gateway) and len(gateway.chats) == 1
     asked = gateway.choosing[-1]
-    assert asked["response_format"]["json_schema"]["schema"]["properties"]["character"]["enum"] == ["Mara", "Teo"]
+    assert asked["response_format"]["json_schema"]["schema"]["properties"]["characters"]["items"]["enum"] == ["Mara", "Teo", mind.EVERYONE]
     rules, question = (m["content"] for m in asked["messages"])
     assert "- Mara: Bartender\n- Teo: Astronomer" in rules
     assert "The other person: Hey Teo, seen any stars?" in question and "The power is out." in question and "- Mara: lighting a candle" in question
@@ -289,10 +289,78 @@ def test_finding_out_whom_you_mean_after_it_failed(client, gateway, group):
 
 def test_reading_who_is_meant():
     cast = [{"id": i, "name": n, "tagline": ""} for i, n in (("a", "Mara"), ("b", "Teo"), ("c", "Mara"))]
-    read = lambda text: mind.read_addressee(text, cast)
-    assert read('{"character": "Mara (2)"}') == "c" and read('{"character": "Mara (1)"}') == "a"
-    assert read("<think>Hm</think> teo.") == "b" and read('```json\n{"character": "Teo"}\n```') == "b"
-    assert read("") is None and read('{"character": 1}') is None and read("[]") is None and read("I can't say") is None
+    read = lambda text: "".join(mind.read_addressees(text, cast))
+    assert read('{"characters": ["Mara (2)"]}') == "c" and read('{"characters": ["teo", "Mara (1)", "Teo", "Ann"]}') == "ba"
+    assert read('{"characters": ["(everyone)"]}') == "abc" and read('{"characters": ["Teo", "(everyone)"]}') == "bac"
+    assert read("<think>Hm</think> teo.") == "b" and read('```json\n{"characters": "Teo"}\n```') == "b"
+    assert all(read(text) == "" for text in ("", '{"characters": [1]}', '{"characters": null}', "[]", "I can't say"))
+
+
+@pytest.fixture()
+def three(client, group):
+    chat, mara, teo = group
+    ann = person(client, "Ann")
+    client.put(f"/api/chats/{chat}", json={"characters": [mara, teo, ann]})
+    return chat, mara, teo, ann
+
+
+def test_several_answer_when_you_mean_several(client, gateway, three):
+    chat, mara, teo, ann = three
+    gateway.addressed = [["Ann", "Mara"], [mind.EVERYONE], "Teo"]
+    now = client.say(chat, "Ann, Mara, are you coming?")
+    assert [m["name"] for m in now["messages"]] == [None, "Ann", "Mara"] and now["next"] == [] and now["state"] == "idle"
+    assert "You are Mara" in prompt(gateway) and "Ann: Reply 1" in heard(gateway)  # who comes later has heard the others
+    assert [m["name"] for m in client.say(chat, "What do you all think?")["messages"]] == [None, "Mara", "Teo", "Ann"]
+    assert [m["name"] for m in client.say(chat, "Teo?")["messages"]] == [None, "Teo"]
+    assert len(gateway.choosing) == 3 and len(gateway.chats) == 6
+
+
+def test_going_on_after_one_of_several_failed(client, gateway, three):
+    chat, mara, teo, ann = three
+    gateway.addressed, gateway.answers = [[mind.EVERYONE]], [answer("One"), "cut"]
+    now = client.say(chat, "Hi all")
+    assert now["error"] and (now["speaker"], now["next"], now["total"]) == (teo, [ann], 2)
+    now = client.post(f"/api/chats/{chat}/turn", json={"character_id": now["speaker"], "wait": True}).json()
+    assert [m["name"] for m in now["messages"]] == [None, "Mara", "Teo", "Ann"] and now["error"] is None
+    # The first one fails, and is asked again as the answer to you.
+    gateway.addressed, gateway.answers = [["Teo", "Ann"]], ["cut"]
+    assert client.say(chat, "And you two?")["next"] == [ann]
+    now = client.post(f"/api/chats/{chat}/reply", json={"wait": True}).json()
+    assert [m["name"] for m in now["messages"][-3:]] == [None, "Teo", "Ann"]
+    # After a message for nobody, nobody goes on.
+    gateway.addressed, gateway.answers = [["Teo", "Ann"]], ["cut"]
+    client.say(chat, "Well?")
+    assert client.say(chat, "Never mind", reply=False)["next"] == []
+
+
+def test_interrupting_several(client, gateway, three):
+    chat, mara, teo, ann = three
+    for i, name in ((mara, "Mara"), (teo, "Teo"), (ann, "Ann")):
+        client.put(f"/api/characters/{i}", json={"name": name, "voice": VOICE})
+    say = lambda text, **more: client.post(f"/api/chats/{chat}/messages", json={"text": text, **more})
+    everyone = lambda now: [m["name"] or m["text"] for m in now["messages"]]
+    gateway.hold, gateway.addressed = {"qwen-tts"}, [[mind.EVERYONE]]
+    say("Hi all")
+    assert client.until(chat, "speaking")["next"] == [teo, ann]
+    client.post(f"/api/chats/{chat}/turn", json={"character_id": ann})  # comes first, and only once
+    assert client.get(f"/api/chats/{chat}/messages").json()["next"] == [teo]
+    gateway.hold = set()
+    assert everyone(client.until(chat, "idle")) == ["Hi all", "Mara", "Ann", "Teo"]
+
+    client.delete(f"/api/chats/{chat}/messages")
+    gateway.hold, gateway.addressed = {"qwen-tts"}, [[mind.EVERYONE], "Ann"]
+    say("Hi all")
+    client.until(chat, "speaking")
+    say("Only you, Ann")  # what you said last is what counts
+    gateway.hold = set()
+    assert everyone(client.until(chat, "idle")) == ["Hi all", "Mara", "Only you, Ann", "Ann"]
+
+    client.delete(f"/api/chats/{chat}/messages")
+    gateway.hold, gateway.addressed = {"qwen-tts"}, [[mind.EVERYONE]]
+    say("Hi all")
+    client.until(chat, "speaking")
+    now = client.post(f"/api/chats/{chat}/stop").json()
+    assert now["state"] == "idle" and now["next"] == [] and everyone(now) == ["Hi all", "Mara"]
 
 
 # ---------------------------------------------------------------------- actions that the model thinks up

@@ -121,11 +121,13 @@ ACT = """(Nobody speaks now. Instead of a message, write what {name} is doing fr
 - Only what the others could see: no words, no thoughts, and not what anyone else does.
 {tried}Answer with JSON that has nothing but this "action".)"""
 
-ADDRESSEE = """You follow a chat between a person, called "{person}", and several characters. Decide which character answers the last message of "{person}": the one it is meant for.
+EVERYONE = "(everyone)"
+ADDRESSEE = """You follow a chat between a person, called "{person}", and several characters. Decide who answers the last message of "{person}": the one it is meant for, or all of those it is meant for.
 - Someone who is called by name, by a nickname or by what they are ("bartender!") is meant. Speech recognition may have spelled a name wrong.
-- Someone who is only talked about is not meant: "Ann, what did Ben say?" is for Ann.
-- Without a name, go by what the message is about: it answers a question that a character asked, or goes on with the one "{person}" was talking to. What everyone is doing and what is happening can tell too.
-- If it is for everyone, choose the character who has most reason to answer first.
+- Someone who is only talked about is not meant: "Ann, what did Ben say?" is for Ann alone.
+- Several are meant when the message speaks to them together: "Ann, Ben, are you coming?", "you two", or one question for Ann and another for Ben. Name them in the order in which they should answer.
+- "{everyone}" is for a message to all of them: "Hi everyone", "What do you all think?", "Anybody hungry?". If someone is left out ("everyone but Ann", "the rest of you"), name the others.
+- Without any of that, it is for a single one, even if others might have something to say. Go by what the message is about: it answers a question that a character asked, or goes on with the one "{person}" was talking to. What everyone is doing and what is happening can tell too.
 
 The characters:
 {cast}"""
@@ -386,7 +388,7 @@ def _ends(text: str, most: int = 600) -> str:
 
 
 def addressee_request(cast: Sequence[dict[str, Any]], chat: dict[str, Any], messages: list[dict[str, Any]], usual: dict[str, Any]) -> dict[str, Any]:
-    """Asks who is to answer your last message. ``usual``: who wrote last, whose chat model is the one most likely to be loaded."""
+    """Asks who is to answer your last message, which can be several. ``usual``: who wrote last, whose chat model is the one most likely to be loaded."""
     labels = {YOU: PERSON} | {c["id"]: label for c, label in zip(cast, _labels(cast))}
     about = "\n".join(f"- {labels[c['id']]}{': ' if c['tagline'] else ''}{c['tagline']}" for c in cast)
     said = "\n".join(f"{labels[YOU] if m['role'] == 'user' else labels.get(m['character_id'], m['name'])}: {_ends(m['text'])}" for m in messages[-SEEN_BY_CHOOSER:])
@@ -398,19 +400,24 @@ def addressee_request(cast: Sequence[dict[str, Any]], chat: dict[str, Any], mess
     now.append(f'Who answers the last message of "{PERSON}"?')
     return {
         **_model(usual),
-        "messages": [{"role": "system", "content": ADDRESSEE.format(person=PERSON, cast=about)}, {"role": "user", "content": "\n\n".join(now)}],
-        "reasoning_effort": "off", "max_tokens": 100, "temperature": 0,
-        "response_format": _form("addressee", character={"type": "string", "enum": _labels(cast)}),
+        "messages": [{"role": "system", "content": ADDRESSEE.format(person=PERSON, everyone=EVERYONE, cast=about)}, {"role": "user", "content": "\n\n".join(now)}],
+        "reasoning_effort": "off", "max_tokens": 300, "temperature": 0,
+        "response_format": _form("addressee", characters={"type": "array", "minItems": 1, "maxItems": len(cast),
+                                                          "items": {"type": "string", "enum": [*_labels(cast), EVERYONE]}}),
     }
 
 
-def read_addressee(text: str, cast: Sequence[dict[str, Any]]) -> Optional[str]:
-    """The id of who is to answer. None: the model didn't name anyone who is there."""
+def read_addressees(text: str, cast: Sequence[dict[str, Any]]) -> list[str]:
+    """The ids of those who are to answer, in that order. Empty: the model didn't name anyone who is there."""
     text = _bare(text)
     data = _load(text)
-    name = data.get("character") if isinstance(data, dict) else text
-    name = name.strip(' ".').casefold() if isinstance(name, str) else ""
-    return next((c["id"] for c, label in zip(cast, _labels(cast)) if label.casefold() == name), None)
+    named = data.get("characters") if isinstance(data, dict) else text
+    ids = {label.casefold(): c["id"] for c, label in zip(cast, _labels(cast))}
+    found: list[str] = []
+    for name in named if isinstance(named, list) else [named]:
+        name = name.strip(' ".').casefold() if isinstance(name, str) else ""
+        found += ids.values() if name == EVERYONE else [ids[name]] if name in ids else []
+    return list(dict.fromkeys(found))
 
 
 def tool_request(request: dict[str, Any], tools: list[dict[str, Any]], rounds: list[list[ToolUse]], context: int, last: bool = False) -> dict[str, Any]:

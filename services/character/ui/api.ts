@@ -67,9 +67,9 @@ export type Message = {
 /** arguments: JSON, as the model wrote it. */
 export type ToolCall = { name: string; arguments: string }
 export type ToolUse = ToolCall & { result: string; error: boolean }
-/** speaker: who writes, or was the last one to be asked. null: it is still to be found out whom you mean. replacing: the message that makes way for the new one. recording: the message that is being
+/** speaker: who writes, or was the last one to be asked. null: it is still to be found out whom you mean. next: who else answers you after that. replacing: the message that makes way for the new one. recording: the message that is being
  * recorded, while speaking. using: the tool that an agent uses at the moment, while thinking. */
-export type Conversation = { messages: Message[]; total: number; actions: Actions; context: string; state: State; speaker: string | null; replacing: number | null; recording: number | null; using: ToolCall | null; error: string | null }
+export type Conversation = { messages: Message[]; total: number; actions: Actions; context: string; state: State; speaker: string | null; next: string[]; replacing: number | null; recording: number | null; using: ToolCall | null; error: string | null }
 /** chat_id: the chat it belongs to; null: the character has it in every chat. */
 export type Memory = { id: number; text: string; learned: boolean; chat_id: string | null }
 

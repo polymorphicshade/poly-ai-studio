@@ -43,7 +43,8 @@ class How(BaseModel):
 
 class Answer(How):
     character_id: Optional[str] = Field(None, description="Who answers, if several characters are in the chat. null: whoever you are talking "
-                                                          "to, which the chat model finds out; for another reply, the one it is by")
+                                                          "to, which the chat model finds out. If that is several, or everyone, they answer one after the other. For another reply, "
+                                                          "the one it is by")
 
 
 class Turn(How):
@@ -382,7 +383,7 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
     async def messages(chat_id: str, limit: int = Query(100, ge=1, le=1000), before: Optional[int] = Query(None, description="Only messages older than this one")):
         """The newest messages, oldest first. ``state`` is ``thinking`` while a character writes, ``speaking`` while a message that is
         already there is being recorded (``recording`` says which), else ``idle``. ``speaker`` is who writes, or was the last one to be asked, null while the
-        chat model finds out whom you are talking to, and ``replacing`` the message that makes way for the new one. ``context`` of a message is what was
+        chat model finds out whom you are talking to, ``next`` who else is going to answer you after that, and ``replacing`` the message that makes way for the new one. ``context`` of a message is what was
         happening from there on, or null if that was the same as before. ``using`` is
         the tool that an agent uses at this moment, and ``tools`` of a message those it used for it. ``error`` says why there is no reply."""
         return conversation(chat_id, limit, before)

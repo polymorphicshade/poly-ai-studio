@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional, Sequence
 
 from .mind import (KEPT_RESULT, MAX_ROUNDS, SEEN_BY_CHOOSER, Answer, Unreadable, action_request, addressee_request, finished, read_action,
-                   read_addressee, read_answer, reply_request, room_for_chat, summary_request, to_summarize, tool_request)
+                   read_addressees, read_answer, reply_request, room_for_chat, summary_request, to_summarize, tool_request)
 from .models import YOU, Manner, Part, ToolUse, Voice
 from .speech import speakable
 from .store import NotFound, Store
@@ -34,6 +34,7 @@ class Room:
     speaker: Optional[str] = None   # the character who writes, or was the last one to be asked. None while it is still to be found out whom you mean
     replacing: Optional[int] = None  # the message that makes way for what is being written. After an error, both say what to try again
     due: bool = False               # the speaker is still to write something
+    next: list[str] = field(default_factory=list)  # who else you were talking to, and answers after that. Still there after an error, to go on with
     task: Optional[asyncio.Task] = None
     speak: bool = True
     utc_offset: int = 0
@@ -54,7 +55,7 @@ class Rooms:
 
     def status(self, chat_id: str) -> dict[str, Any]:
         room = self._rooms.get(chat_id) or Room()
-        return {"state": room.state, "speaker": room.speaker, "replacing": room.replacing, "recording": room.recording,
+        return {"state": room.state, "speaker": room.speaker, "next": room.next, "replacing": room.replacing, "recording": room.recording,
                 "using": room.using and room.using.model_dump(include={"name", "arguments"}), "error": room.error}
 
     async def close(self) -> None:
@@ -65,7 +66,7 @@ class Rooms:
     async def say(self, chat_id: str, text: str, speak: bool, utc_offset: int, action: Optional[str] = None, speaker: Optional[str] = None,
                   reply: bool = True, context: Optional[str] = None) -> int:
         """Adds your message. A reply that is still being thought about starts over, to answer both. ``action``: what you are doing from now
-        on, and ``context``: what is happening; None: the same as before. ``speaker``: who answers. None: whoever you mean. Without ``reply``,
+        on, and ``context``: what is happening; None: the same as before. ``speaker``: who answers. None: whoever you mean, one or several. Without ``reply``,
         nobody does."""
         room = self._room(chat_id)
         async with room.lock:
@@ -76,15 +77,19 @@ class Rooms:
             if context is not None:
                 self.store.set_context(chat_id, context)
             message_id = self.store.add_message(chat_id, None, text)
+            waiting: list[str] = []
             if room.state == "thinking":
                 if not reply:
-                    speaker, reply = room.speaker, True  # who was about to say something has heard this too
+                    speaker, reply, waiting = room.speaker, True, room.next  # who was about to say something has heard this too
                 await self._cancel(room)
             if reply:
+                room.next = waiting
                 self._start(chat_id, room, speak, utc_offset, speaker)
             else:
                 if not room.due:
                     room.speaker = None  # whoever was asked before isn't asked now
+                if room.task is None:
+                    room.next = []
                 if room.task is None and speak and self._unspoken(chat_id):
                     self._start(chat_id, room, speak, utc_offset, due=False)
         return message_id
@@ -101,13 +106,15 @@ class Rooms:
                 speaker = speaker or last["character_id"]
             if speaker or room.speaker or last["role"] == "character":
                 speaker = self._speaker(chat_id, room, speaker)
+            waiting = [] if room.state == "thinking" else [i for i in room.next if i != speaker]
             await self._cancel(room)
+            room.next = waiting
             last = self.store.last(chat_id)  # it may have been done just now
             self._start(chat_id, room, speak, utc_offset, speaker, last["id"] if last and last["role"] == "character" else None)
 
     async def go_on(self, chat_id: str, speak: bool, utc_offset: int, speaker: Optional[str] = None) -> None:
         """Lets a character say something, whoever spoke last. While another one is being recorded, it is the next. ``speaker`` None: the one
-        after the character who spoke last."""
+        after the character who spoke last. Others who are still to answer you do so after that."""
         room = self._room(chat_id)
         async with room.lock:
             characters, last = self.store.chat(chat_id)["characters"], self.store.last(chat_id)
@@ -116,6 +123,7 @@ class Rooms:
             speaker = self._speaker(chat_id, room, speaker)
             if room.state == "thinking":
                 await self._cancel(room)
+            room.next = [i for i in room.next if i != speaker]
             self._start(chat_id, room, speak, utc_offset, speaker)
 
     def _speaker(self, chat_id: str, room: Room, wanted: Optional[str]) -> str:
@@ -207,7 +215,7 @@ class Rooms:
             task.cancel()
             await asyncio.wait({task})
             room.state, room.recording, room.using, room.task = "idle", None, None, None  # one that hadn't begun yet didn't do it itself
-        room.replacing, room.due = None, False
+        room.replacing, room.due, room.next = None, False, []
 
     def _start(self, chat_id: str, room: Room, speak: bool, utc_offset: int, speaker: Optional[str] = None, replacing: Optional[int] = None,
                due: bool = True) -> None:
@@ -224,11 +232,13 @@ class Rooms:
             while True:
                 while room.speak and not room.replacing and (mine := self._unspoken(chat_id)):
                     await self._say_out_loud(chat_id, room, mine)
+                if not room.due and room.next:
+                    room.speaker, room.next, room.due = room.next[0], room.next[1:], True
                 if not room.due:
                     break
                 room.state, room.due = "thinking", False
                 if room.speaker is None:
-                    room.speaker = await self._addressee(chat_id, room)
+                    room.speaker, *room.next = await self._addressees(chat_id, room)
                 message_id = await self._reply(chat_id, room)
                 room.replacing = None
                 # Whoever is asked while this is being recorded comes after that.
@@ -267,16 +277,16 @@ class Rooms:
                 found = message["id"]
         return found
 
-    async def _addressee(self, chat_id: str, room: Room) -> str:
-        """Who is to answer your last message. If the chat model can't tell, it is whoever spoke last."""
+    async def _addressees(self, chat_id: str, room: Room) -> list[str]:
+        """Who is to answer your last message, one after the other. If the chat model can't tell, it is whoever spoke last."""
         chat = self.store.chat(chat_id)
         usual = self._speaker(chat_id, room, None)
         if len(chat["characters"]) == 1:
-            return usual
+            return [usual]
         cast = [self.store.get(i) for i in chat["characters"]]
         spoke = next(c for c in cast if c["id"] == usual)
         request = addressee_request(cast, chat, self.store.messages(chat_id, SEEN_BY_CHOOSER), spoke)
-        return read_addressee(await self.studio.chat(request, self._speech(room.speak, spoke, *cast)), cast) or usual
+        return read_addressees(await self.studio.chat(request, self._speech(room.speak, spoke, *cast)), cast) or [usual]
 
     def _speech(self, speak: bool, *characters: dict[str, Any]) -> Optional[str]:
         """The speech service that stays loaded next to the chat model, if one is about to be needed."""
