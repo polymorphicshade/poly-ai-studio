@@ -10,7 +10,7 @@ import pytest
 from conftest import gguf, qwen
 from poly_chat import models
 from poly_chat.config import DEFAULT_MODEL, Settings
-from poly_chat.engine import build_command, still_to_leave
+from poly_chat.engine import build_command, prompt_cache, read_free_ram, still_to_leave
 from poly_chat.models import HubRef, LocalRef, ModelError, ModelFiles, Resolver, on_disk, parse_chosen, parse_ref
 from poly_chat.replies import build_request
 
@@ -314,6 +314,16 @@ def test_room_for_others(settings):
     assert "--fit-target" not in build_command(settings, files, 1234)
     settings.engine_args = ["--fit-target", "2048"]
     assert build_command(settings, files, 1234, 7680)[-2:] == ["--fit-target", "8704"]  # llama.cpp's own margin comes on top
+
+
+def test_what_was_read_before_stays_within_the_ram(settings, tmp_path):
+    assert [prompt_cache(free) for free in (None, 4_000, 26_000, 200_000)] == [2048, 1024, 3250, 8192]
+    (tmp_path / "meminfo").write_text("MemTotal:       32768000 kB\nMemAvailable:   26624000 kB\n")
+    assert read_free_ram(str(tmp_path / "meminfo")) == 26000 and read_free_ram(str(tmp_path / "nothing")) is None
+    args = build_command(settings, ModelFiles("m", Path("m.gguf")), 1234, ram=26_000)
+    assert args[args.index("--cache-ram") + 1] == "3250"
+    settings.engine_args = ["-cram", "512"]
+    assert "--cache-ram" not in build_command(settings, ModelFiles("m", Path("m.gguf")), 1234)
 
 
 def test_engine_command(settings):

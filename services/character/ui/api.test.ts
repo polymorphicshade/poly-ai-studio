@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { chatName, mood, names, newActions, type Part, toolText, unusedPlaces } from "./api"
+import { type Chat, chatName, EMPTY_SCENE, findRooms, mood, names, newActions, type Part, roomLabels, roomsOf, toolText, unusedPlaces } from "./api"
 import { readSaved } from "./saved"
 
 const part = (more: Partial<Part>): Part => ({ text: "Hm.", emotion: "neutral", intensity: "moderate", delivery: "normal", pace: "normal", direction: "", pause: 0, undertone: "neutral", undertone_intensity: "slight", ...more })
@@ -41,6 +41,20 @@ test("actions show where they change", () => {
 
 test("a list of names", () => {
   expect([["Mara"], ["Mara", "Teo"], ["Mara", "Teo", "Ann"]].map((all) => names(all.map((name) => ({ name }))))).toEqual(["Mara", "Mara and Teo", "Mara, Teo and Ann"])
+})
+
+test("the chat rooms", () => {
+  const chat = (id: string, characters: string[], created: number, title = "", said?: string): Chat => ({ ...EMPTY_SCENE, id, title, characters, character_id: characters[0], actions: {}, context: "", created, state: "idle", error: null, last: said ? { role: "user", text: said, created: created + 1000, character_id: null } : null })
+  const [bar, sea, old] = [chat("bar", ["m", "t"], 100, "At the bar", "Another round?"), chat("sea", ["m"], 500), chat("old", ["m"], 50)]
+  const people = [{ id: "m", name: "Mara", chats: [bar, sea, old] }, { id: "t", name: "Teo", chats: [bar] }]
+  const rooms = roomsOf(people)
+  expect(rooms.map((r) => r.id)).toEqual(["bar", "sea", "old"]) // each once, by what happened last
+  const labels = roomLabels(rooms, people)
+  expect(labels.get("bar")).toBe("At the bar")
+  expect(labels.get("sea")).toMatch(/^Mara · /)
+  expect(roomLabels([bar, sea], people).get("sea")).toBe("Mara")
+  const found = (query: string) => findRooms(rooms, people, query).map((r) => r.id)
+  expect([found(" "), found("teo"), found("mara ROUND"), found("mara nobody")]).toEqual([["bar", "sea", "old"], ["bar"], ["bar"], []])
 })
 
 test("what is in a file", () => {

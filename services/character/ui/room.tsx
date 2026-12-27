@@ -12,8 +12,8 @@ import { attempt, getJson, request, send } from "@/lib/api"
 import { usePolling, useStored, useVisible } from "@/lib/hooks"
 import { type ServiceStatus, useStatus } from "@/lib/status"
 import { ToolList } from "./agent"
-import { type Actions, API, audioUrl, avatarUrl, type Character, type Chat, chatName, directions, EMPTY_PROFILE, type Me, type Message, mood, NARRATOR, names, newActions, toolText, YOU } from "./api"
-import { Avatar } from "./avatar"
+import { type Actions, API, audioUrl, avatarUrl, castOf, type Character, type Chat, chatName, directions, EMPTY_PROFILE, type Me, type Message, mood, NARRATOR, names, newActions, toolText, YOU } from "./api"
+import { Avatar, Avatars } from "./avatar"
 import { usePlayer } from "./player"
 import { useConversation } from "./rooms"
 import { characterFile, scenarioFile } from "./saved"
@@ -39,18 +39,18 @@ function delay(row: ServiceStatus | undefined, what: string): string | null {
 /** Whether two messages are by the same speaker. */
 const sameSpeaker = (a: Message, b: Message) => a.role === b.role && a.character_id === b.character_id
 
-/** character: the one whose list of chats this was opened from. people: everyone there is. */
-type RoomProps = { character: Character; people: Character[]; room: Chat; me: Me; /** To choose your own voice. */ onVoice: () => void; onEdit: (character: Character) => void; onScene: (tab?: SceneTab) => void; onNewChat: () => void; onDelete: () => void; onDeleteChat: () => void; onMenu: () => void; onChange: () => void }
+/** character: the first one in the chat. people: everyone there is. */
+type RoomProps = { character: Character; people: Character[]; room: Chat; me: Me; /** To choose your own voice. */ onVoice: () => void; onEdit: (character: Character) => void; onScene: (tab?: SceneTab) => void; /** Another one like this. */ onNewChat: () => void; onDeleteChat: () => void; onMenu: () => void; onChange: () => void }
 
 /** One chat with a character, or with several. Mounted anew for each. */
-export function Room({ character, people, room, me, onVoice, onEdit, onScene, onNewChat, onDelete, onDeleteChat, onMenu, onChange }: RoomProps) {
+export function Room({ character, people, room, me, onVoice, onEdit, onScene, onNewChat, onDeleteChat, onMenu, onChange }: RoomProps) {
   const visible = useVisible()
   const { status } = useStatus()
   const [voiceOn, setVoiceOn] = useStored("character.voice", true)
   const [recording, setRecording] = useState(false) // the microphone would hear the character
   const player = usePlayer(visible && !recording)
   const { chat, refresh, more, heardIt } = useConversation(room.id, player, voiceOn, onChange)
-  const cast = room.characters.flatMap((id) => people.find((p) => p.id === id) ?? [])
+  const cast = castOf(room, people)
   const group = cast.length > 1
   const everyone = names(cast)
   /** Who says a message. Someone who was deleted still has a name. */
@@ -133,20 +133,20 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
   return (
     <div className="flex h-full min-w-0 flex-col">
       <header className="flex items-center gap-3 border-b px-3 py-2">
-        <Button variant="ghost" size="icon" className="md:hidden" aria-label="Show the characters" onClick={onMenu}>
+        <Button variant="ghost" size="icon" className="md:hidden" aria-label="Show the chats" onClick={onMenu}>
           <PanelLeft />
         </Button>
         <Avatars cast={cast} className="size-10" />
         <div className="min-w-0 flex-1">
           <h1 className="flex items-baseline gap-2 font-medium">
-            <span className="shrink truncate">{(group && room.title) || everyone}</span>
+            <span className="shrink truncate">{room.title || everyone}</span>
             {feeling && (
               <span className="text-muted-foreground shrink-[9] truncate text-xs font-normal" title={`${everyone}'s mood`}>
                 {feeling}
               </span>
             )}
           </h1>
-          <p className="text-muted-foreground truncate text-xs">{chat?.state === "thinking" ? writer ? `${group ? `${writer.name} is ` : ""}typing…${then}` : "Someone is about to answer…" : recorded?.role === "character" ? `${group ? `${recorded.name} is ` : ""}recording a voice message…${then}` : group ? (room.title ? everyone : chatName(room)) : [character.chats.length > 1 || room.title ? chatName(room) : "", character.tagline].filter(Boolean).join(" · ") || "Online"}</p>
+          <p className="text-muted-foreground truncate text-xs">{chat?.state === "thinking" ? writer ? `${group ? `${writer.name} is ` : ""}typing…${then}` : "Someone is about to answer…" : recorded?.role === "character" ? `${group ? `${recorded.name} is ` : ""}recording a voice message…${then}` : [room.title && everyone, group ? !room.title && chatName(room) : character.tagline].filter(Boolean).join(" · ") || "Online"}</p>
         </div>
         {(cast.some((c) => c.voice) || (me.voice && me.speak)) && (
           <Button variant="ghost" size="icon" aria-pressed={voiceOn} aria-label={voiceOn ? "Turn the voice off" : "Turn the voice on"} title={voiceOn ? "Messages are spoken. Click for text only, which is faster." : "Messages are text only. Click to have them spoken."} onClick={() => {
@@ -184,7 +184,7 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
                 </DropdownMenuItem>
               ))}
             <DropdownMenuItem onSelect={onNewChat}>
-              <MessageSquarePlus /> New chat
+              <MessageSquarePlus /> New chat like this one
             </DropdownMenuItem>
             <DropdownMenuItem onSelect={() => startOver(false)}>
               <RotateCcw /> Start over
@@ -208,9 +208,6 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
             <DropdownMenuSeparator />
             <DropdownMenuItem variant="destructive" onSelect={onDeleteChat}>
               <Trash2 /> Delete this chat
-            </DropdownMenuItem>
-            <DropdownMenuItem variant="destructive" onSelect={onDelete}>
-              <Trash2 /> Delete {character.name}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -308,18 +305,6 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
         setRecording(on)
       }} />
     </div>
-  )
-}
-
-/** The picture of a character, or of the first few. */
-function Avatars({ cast, className }: { cast: Character[]; className: string }) {
-  if (cast.length === 1) return <Avatar name={cast[0].name} src={avatarUrl(cast[0])} className={className} />
-  return (
-    <span className={cn("grid shrink-0 grid-cols-2 place-content-center place-items-center gap-0.5 text-[0.6rem]", className)}>
-      {cast.slice(0, 4).map((c) => (
-        <Avatar key={c.id} name={c.name} src={avatarUrl(c)} className="aspect-square w-full" />
-      ))}
-    </span>
   )
 }
 
@@ -436,8 +421,9 @@ function Bubble({ message, character, named, action, doing, voiced, first, playi
 const isSend = (e: React.KeyboardEvent) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches
 
 /** Who says a message that you write, and who answers it. Without a character, it is found out whom you mean. In a chat with one character there is nothing to choose. */
-type Answer = { sender: string; character_id?: string; reply?: boolean }
+type Answer = { sender: string; character_id?: string; everyone?: boolean; reply?: boolean }
 const AUTO = "auto"
+const ALL = "all"
 const NOBODY = "nobody"
 
 /** A line that is stored when you leave it, and with the next message. ``stored``: as it is in the chat. */
@@ -474,7 +460,7 @@ function Composer({ cast, chat, actions, context, busy, thinking, onSend, onAct,
   const group = cast.length > 1
   const [text, setText] = useStored(`character.draft.${chat}`, "")
   const [chosen, setChosen] = useStored(`character.answers.${chat}`, AUTO)
-  const answers = chosen === NOBODY || cast.some((c) => c.id === chosen) ? chosen : AUTO
+  const answers = chosen === ALL || chosen === NOBODY || cast.some((c) => c.id === chosen) ? chosen : AUTO
   const [as, setAs] = useState(YOU)
   const sender = as === NARRATOR || cast.some((c) => c.id === as) ? as : YOU // whom you write for
   const [picked, setPicked] = useState(YOU)
@@ -496,7 +482,7 @@ function Composer({ cast, chat, actions, context, busy, thinking, onSend, onAct,
     setSending(true)
     if (await settle()) {
       setText("")
-      if (!(await onSend(said, { sender, ...(!group || answers === AUTO || answers === sender ? {} : answers === NOBODY ? { reply: false } : { character_id: answers }) }))) setText((now) => now || said)
+      if (!(await onSend(said, { sender, ...(!group || answers === AUTO || answers === sender ? {} : answers === ALL ? { everyone: true } : answers === NOBODY ? { reply: false } : { character_id: answers }) }))) setText((now) => now || said)
     }
     setSending(false)
   }
@@ -627,9 +613,9 @@ function Composer({ cast, chat, actions, context, busy, thinking, onSend, onAct,
           </Button>
         ))}
         {group && (
-          <span className="ml-auto flex items-center gap-1.5" title="Auto: whoever you are talking to, one or several">
+          <span className="ml-auto flex items-center gap-1.5" title="Auto: whoever you are talking to, one or several. All: everyone in the chat, one after the other">
             Answers you:
-            <Picker size="sm" className="h-7 w-auto max-w-40 text-xs" aria-label="Who answers your messages" value={answers} onChange={setChosen} options={[{ value: AUTO, label: "Auto" }, ...cast.map((c) => ({ value: c.id, label: c.name })), { value: NOBODY, label: "Nobody" }]} />
+            <Picker size="sm" className="h-7 w-auto max-w-40 text-xs" aria-label="Who answers your messages" value={answers} onChange={setChosen} options={[{ value: AUTO, label: "Auto" }, { value: ALL, label: "All" }, ...cast.map((c) => ({ value: c.id, label: c.name })), { value: NOBODY, label: "Nobody" }]} />
           </span>
         )}
       </div>

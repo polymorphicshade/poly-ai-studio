@@ -1,50 +1,46 @@
-import { useCallback, useEffect, useRef, useState } from "react"
+import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { getJson } from "@/lib/api"
 import { useLatest, usePolling, useVisible } from "@/lib/hooks"
-import { API, audioUrl, type Character, type Conversation, load } from "./api"
+import { API, audioUrl, type Character, type Conversation, load, roomsOf } from "./api"
 import type { Player } from "./player"
 
 const HASH = "#character"
-/** #character/<character>/<chat>, or without the chat, for the one last talked in */
-type Place = { character: string; chat: string | null }
-const inHash = (): Place | null => {
-  if (!location.hash.startsWith(`${HASH}/`)) return null
-  const [character, chat] = location.hash.slice(HASH.length + 1).split("/").map(decodeURIComponent)
-  return { character, chat: chat || null }
-}
-const address = ({ character, chat }: Place) => [HASH, character, ...(chat ? [chat] : [])].join("/")
+/** #character/<chat>. It used to be #character/<character>/<chat>, or only the character. */
+const inHash = () => (location.hash.startsWith(`${HASH}/`) ? decodeURIComponent(location.hash.split("/").at(-1) ?? "") : "") || null
 export const PAGE = 60
+/** Whether the list is next to the chat, and not in its place. */
+export const wide = () => matchMedia("(min-width: 48rem)").matches
 
-/** The characters, and which chat is open. The address has it, so that it survives a reload and Back works. */
-export function useCharacters(first: Character[]) {
-  const [rows, setRows] = useState(first)
-  const [place, setPlace] = useState<Place | null>(() => inHash() ?? (first[0] && matchMedia("(min-width: 48rem)").matches ? { character: first[0].id, chat: null } : null))
+/** The chat rooms, everyone who can be in them, and which one is open. The address has it, so that it survives a reload and Back works. */
+export function useRooms(first: Character[]) {
+  const [people, setPeople] = useState(first)
+  const rooms = useMemo(() => roomsOf(people), [people])
+  const [openId, setOpenId] = useState<string | null>(() => inHash() ?? (wide() ? (rooms[0]?.id ?? null) : null))
   const visible = useVisible()
-  const refresh = useCallback(async () => setRows(await load()), [])
-  usePolling(refresh, 1500, visible && rows.some((r) => r.chats.some((c) => c.state !== "idle")))
+  const refresh = useCallback(async () => setPeople(await load()), [])
+  usePolling(refresh, 1500, visible && rooms.some((r) => r.state !== "idle"))
   useEffect(() => {
     const read = () => {
-      if (location.hash.startsWith(HASH)) setPlace((now) => inHash() ?? now)
+      if (location.hash.startsWith(HASH)) setOpenId((now) => inHash() ?? now)
     }
     addEventListener("hashchange", read)
     return () => removeEventListener("hashchange", read)
   }, [])
-  const open = rows.find((r) => r.id === place?.character)
-  const chat = open && (open.chats.find((c) => c.id === place?.chat) ?? open.chats[0])
-  const [character, chatId] = [open?.id, chat?.id ?? null]
-  // The chat that is open stays open, also when there is news in another one, which then comes first.
+  const room = rooms.find((r) => r.id === openId) ?? people.find((p) => p.id === openId)?.chats[0]
+  const roomId = room?.id
+  // An old address with a character: from now on it is that chat.
   useEffect(() => {
-    if (character && chatId) setPlace((now) => (now?.character === character && now.chat !== chatId ? { character, chat: chatId } : now))
-  }, [character, chatId])
+    if (roomId) setOpenId(roomId)
+  }, [roomId])
   useEffect(() => {
-    if (visible && character && (location.hash === HASH || inHash()?.character === character)) history.replaceState(null, "", address({ character, chat: chatId }))
-  }, [visible, character, chatId])
-  const go = useCallback((character: string | null, chat: string | null = null) => {
-    if (character) location.hash = address({ character, chat })
+    if (visible && roomId && (location.hash === HASH || inHash() === openId)) history.replaceState(null, "", `${HASH}/${roomId}`)
+  }, [visible, roomId, openId])
+  const go = useCallback((chat: string | null) => {
+    if (chat) location.hash = `${HASH}/${chat}`
     else history.replaceState(null, "", HASH)
-    setPlace(character ? { character, chat } : null)
+    setOpenId(chat)
   }, [])
-  return { rows, refresh, open, chat, go }
+  return { people, rooms, refresh, room, go }
 }
 
 /** The open conversation, asked for again and again while the character is busy. New voice messages play by themselves. */
@@ -55,11 +51,13 @@ export function useConversation(id: string, player: Player, voiceOn: boolean, on
   const latest = useLatest({ limit, voiceOn, onChange })
   const newest = useRef(0) // answers can overtake each other
   const heard = useRef<Set<number> | null>(null) // recordings that need not play by themselves
+  const oldest = useRef(0) // the first message that was there. Those from before it, which you ask for later, are no news
 
   const show = useCallback((next: Conversation) => {
     const recorded = next.messages.filter((m) => m.audio)
-    if (heard.current && latest.current.voiceOn) for (const m of recorded) if (!heard.current.has(m.id)) player.add({ id: m.id, url: audioUrl(id, m) })
+    if (heard.current && latest.current.voiceOn) for (const m of recorded) if (m.id >= oldest.current && !heard.current.has(m.id)) player.add({ id: m.id, url: audioUrl(id, m) })
     heard.current = new Set([...(heard.current ?? []), ...recorded.map((m) => m.id)])
+    oldest.current = next.messages[0]?.id ?? 0
     setChat((now) => {
       if (now?.state !== next.state || now?.total !== next.total) latest.current.onChange()
       return next

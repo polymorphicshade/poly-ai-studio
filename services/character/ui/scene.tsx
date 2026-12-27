@@ -7,7 +7,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Label } from "@/components/ui/label"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { message as reason, request, send } from "@/lib/api"
-import { API, avatarUrl, type Character, type Chat, chatName, EMPTY_SCENE, names, type Scene, sceneOf } from "./api"
+import { API, avatarUrl, type Character, type Chat, EMPTY_SCENE, names, type Scene, sceneOf } from "./api"
 import { Avatar } from "./avatar"
 import { MemoryList, useMemories } from "./memories"
 
@@ -46,7 +46,7 @@ function LearnsField({ value, onChange, name, group }: SceneProps & { name: stri
 const MOST = 8 // characters in a chat
 
 /** Who is in the chat. */
-function CastField({ people, value, onChange }: { people: Character[]; value: string[]; onChange: (value: string[]) => void }) {
+function CastField({ people, value, least, onChange }: { people: Character[]; value: string[]; /** How many have to stay. */ least: number; onChange: (value: string[]) => void }) {
   const cast = value.flatMap((id) => people.find((p) => p.id === id) ?? [])
   return (
     <div className="space-y-4">
@@ -56,7 +56,7 @@ function CastField({ people, value, onChange }: { people: Character[]; value: st
           const isIn = value.includes(p.id)
           return (
             <label key={p.id} className="hover:bg-muted flex cursor-pointer items-center gap-3 p-2.5 first:rounded-t-lg last:rounded-b-lg has-disabled:cursor-default has-disabled:opacity-60">
-              <Checkbox checked={isIn} disabled={isIn ? value.length === 1 : value.length >= MOST} onCheckedChange={(on) => onChange(on ? [...value, p.id] : value.filter((id) => id !== p.id))} />
+              <Checkbox checked={isIn} disabled={isIn ? value.length <= least : value.length >= MOST} onCheckedChange={(on) => onChange(on ? [...value, p.id] : value.filter((id) => id !== p.id))} />
               <Avatar name={p.name} src={avatarUrl(p)} className="size-8 text-xs" />
               <span className="min-w-0">
                 <span className="block truncate font-medium">{p.name}</span>
@@ -93,8 +93,9 @@ function ChatMemories({ character, chat, savers, onError }: { character: Charact
 }
 
 export type SceneTab = "scene" | "cast" | "memory"
-/** Which chat of a character to change. Without one, a new chat begins. */
-export type SceneSubject = { character: Character; chat?: Chat; tab?: SceneTab }
+/** Which chat to change. Without one, a new chat begins: with the scene and the characters of the one it is to be ``like``, with these ``characters``, or
+ * with nothing chosen yet. */
+export type SceneSubject = { chat?: Chat; like?: Chat; characters?: string[]; tab?: SceneTab }
 type EditorProps = { /** Everyone there is. */ people: Character[]; onClose: () => void; onSaved: (chat: Chat) => Promise<void> }
 
 export function SceneEditor({ subject, ...props }: EditorProps & { subject: SceneSubject | null }) {
@@ -107,21 +108,30 @@ export function SceneEditor({ subject, ...props }: EditorProps & { subject: Scen
   )
 }
 
-function Fields({ subject: { character, chat, tab }, people, onClose, onSaved }: EditorProps & { subject: SceneSubject }) {
-  // A new chat starts out like the last one, which is easier to change than an empty page.
-  const [scene, setScene] = useState<Scene>(() => (chat ? sceneOf(chat) : character.chats[0] ? { ...sceneOf(character.chats[0]), title: "" } : EMPTY_SCENE))
+function Fields({ subject: { chat, like, characters, tab: first }, people, onClose, onSaved }: EditorProps & { subject: SceneSubject }) {
+  const [ids, setIds] = useState(() => (chat ?? like)?.characters ?? characters ?? (people.length === 1 ? [people[0].id] : []))
+  const [tab, setTab] = useState<string>(first ?? (ids.length ? "scene" : "cast"))
+  const [scene, setScene] = useState<Scene>(() => {
+    if (chat) return sceneOf(chat)
+    // A new chat with someone starts out like the last one, which is easier to change than an empty page.
+    const before = like ?? people.find((p) => p.id === characters?.[0])?.chats[0]
+    return before ? { ...sceneOf(before), title: "" } : EMPTY_SCENE
+  })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
-  const [ids, setIds] = useState(chat?.characters ?? [character.id])
   const cast = ids.flatMap((id) => people.find((p) => p.id === id) ?? [])
   const savers = useRef<Savers>(new Map()).current
   const props = { value: scene, onChange: (patch: Partial<Scene>) => setScene((now) => ({ ...now, ...patch })) }
 
   const save = async () => {
+    if (!ids.length) {
+      setTab("cast")
+      return setError("Choose who is in the chat")
+    }
     setBusy(true)
     setError("")
     try {
-      const saved = await send<Chat>(chat ? "PUT" : "POST", chat ? `${API}/chats/${chat.id}` : `${API}/characters/${character.id}/chats`, { ...scene, characters: ids })
+      const saved = await send<Chat>(chat ? "PUT" : "POST", chat ? `${API}/chats/${chat.id}` : `${API}/characters/${ids[0]}/chats`, { ...scene, characters: ids })
       try {
         for (const [id, saveMemories] of savers) await saveMemories(id, saved.id)
       } catch (e) {
@@ -147,10 +157,10 @@ function Fields({ subject: { character, chat, tab }, people, onClose, onSaved }:
       }}
     >
       <DialogHeader className="p-6 pb-3">
-        <DialogTitle>{chat ? chatName(chat) : `New chat with ${names(cast)}`}</DialogTitle>
-        <DialogDescription>{chat ? "This only concerns this chat, from the next reply on. Other chats stay as they are." : "The same character in another scene, alone or with others. Everything here is optional."}</DialogDescription>
+        <DialogTitle>{chat ? chat.title || names(cast) : cast.length ? `New chat with ${names(cast)}` : "New chat"}</DialogTitle>
+        <DialogDescription>{chat ? "This only concerns this chat, from the next reply on. Other chats stay as they are." : "Any of your characters, alone or together, in a scene of their own. Only who is in it is needed."}</DialogDescription>
       </DialogHeader>
-      <Tabs defaultValue={tab ?? "scene"} className="min-h-0 flex-1 gap-0">
+      <Tabs value={tab} onValueChange={setTab} className="min-h-0 flex-1 gap-0">
         <TabsList className="mx-6 w-auto">
           <TabsTrigger value="scene">Scene</TabsTrigger>
           <TabsTrigger value="cast">Characters</TabsTrigger>
@@ -161,11 +171,12 @@ function Fields({ subject: { character, chat, tab }, people, onClose, onSaved }:
             <SceneFields {...props} />
           </TabsContent>
           <TabsContent value="cast">
-            <CastField people={people} value={ids} onChange={setIds} />
+            <CastField people={people} value={ids} least={chat ? 1 : 0} onChange={setIds} />
           </TabsContent>
           {/* Always there, because what was changed in it is saved with the rest. */}
           <TabsContent value="memory" forceMount className="space-y-6 data-[state=inactive]:hidden">
-            <LearnsField {...props} name={cast.length > 1 ? "everyone" : names(cast)} group={cast.length > 1} />
+            {!cast.length && <Hint>Choose who is in the chat first, under Characters.</Hint>}
+            {cast.length > 0 && <LearnsField {...props} name={cast.length > 1 ? "everyone" : names(cast)} group={cast.length > 1} />}
             {cast.map((c) => (
               <ChatMemories key={c.id} character={c} chat={chat?.id ?? ""} savers={savers} onError={setError} />
             ))}

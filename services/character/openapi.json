@@ -539,7 +539,7 @@
      "memory"
     ],
     "summary": "What the character remembers",
-    "description": "``chat_id``: the chat that a memory belongs to; null for those the character has in every chat. ``learned``: the character noted it\nduring a conversation. The others are yours, and it never changes those.",
+    "description": "``chat_id``: the chat that a memory belongs to; null for those the character has in every chat. ``learned``: the character noted it\nduring a conversation, with the message ``message_id`` if that is still there. The others are yours, and it never changes those.",
     "operationId": "memories_api_characters__character_id__memories_get",
     "parameters": [
      {
@@ -2507,6 +2507,12 @@
       ],
       "title": "Context",
       "description": "What is happening from now on, e.g. 'The lights just went out'. It counts until you change it. Empty: nothing any more. null: the same as before"
+     },
+     "everyone": {
+      "type": "boolean",
+      "title": "Everyone",
+      "description": "All characters in the chat answer, one after the other, and each hears those before. They do so in the order of the chat's ``characters``, or first the one of ``character_id``. Quicker than letting the chat model find out that you mean all of them",
+      "default": false
      },
      "reply": {
       "type": "boolean",

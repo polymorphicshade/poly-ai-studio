@@ -31,6 +31,14 @@ def test_only_when_there_is_something_to_say(client, gateway):
     assert all("leave_gb" not in c for c in gateway.chats)
 
 
+def test_someone_without_a_voice_among_others(client, gateway):
+    mara, teo = (client.owner(client.make(**more)) for more in ({"voice": VOICE}, {"name": "Teo"}))
+    chat = client.post(f"/api/characters/{mara}/chats", json={"characters": [mara, teo]}).json()["id"]
+    client.say(chat, "Hi", everyone=True)
+    # The model doesn't load again to give Teo the whole GPU.
+    assert gateway.gpu == [*TOGETHER, ("qwen-chat", "qwen-tts")] and [c["leave_gb"] for c in gateway.chats] == [8, 8]
+
+
 def test_the_microphone_and_trying_a_voice(client, gateway):
     assert client.post("/api/transcribe", files={"audio": ("a.wav", b"x")}).json()["text"] == "Hello there."
     assert client.post("/api/speak", json={"voice": VOICE, "parts": [{"text": "Hi"}]}).status_code == 200

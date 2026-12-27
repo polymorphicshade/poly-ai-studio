@@ -56,6 +56,8 @@ class NewMessage(Answer):
                                                        "Empty: nothing any more. null: the same as before")
     context: Optional[Context] = Field(None, description="What is happening from now on, e.g. 'The lights just went out'. It counts until you change it. "
                                                          "Empty: nothing any more. null: the same as before")
+    everyone: bool = Field(False, description="All characters in the chat answer, one after the other, and each hears those before. They do so in the order of "
+                                              "the chat's ``characters``, or first the one of ``character_id``. Quicker than letting the chat model find out that you mean all of them")
     reply: bool = Field(True, description="false: nobody answers. The message is only added, and you can ask for a turn later")
 
 
@@ -250,7 +252,7 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
     @app.get("/api/characters/{character_id}/memories", tags=["memory"], summary="What the character remembers")
     async def memories(character_id: str, chat_id: Optional[str] = Query(None, description="Only what the character remembers in this chat: its own memories, and the chat's")):
         """``chat_id``: the chat that a memory belongs to; null for those the character has in every chat. ``learned``: the character noted it
-        during a conversation. The others are yours, and it never changes those."""
+        during a conversation, with the message ``message_id`` if that is still there. The others are yours, and it never changes those."""
         store.get(character_id)
         return store.memories(character_id, chat_id)
 
@@ -368,7 +370,7 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
         if message.sender == NARRATOR and message.action is not None:
             raise HTTPException(422, "The narrator isn't doing anything. Tell in the text what happens, or set the action of someone in the chat")
         message_id = await rooms.say(chat_id, message.text, message.speak, message.utc_offset, message.action, message.character_id, message.reply,
-                                     message.context, message.sender)
+                                     message.context, message.sender, message.everyone)
         if message.wait:
             await rooms.settled(chat_id)
         return conversation(chat_id, after=message_id - 1)

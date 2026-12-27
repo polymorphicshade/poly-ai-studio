@@ -25,7 +25,7 @@ export function readSaved(name: string, text: string): Saved {
 }
 
 /** Loads saved characters and scenarios, any number at once. The characters come first, because the scenarios need them. */
-export function LoadButton({ onLoaded, ...props }: { onLoaded: (character: string, chat: string) => Promise<void> } & Omit<React.ComponentProps<typeof Button>, "onClick" | "children">) {
+export function LoadButton({ onLoaded, ...props }: { onLoaded: (chat: string) => Promise<void> } & Omit<React.ComponentProps<typeof Button>, "onClick" | "children">) {
   const input = useRef<HTMLInputElement>(null)
   const [busy, setBusy] = useState(false)
 
@@ -34,16 +34,16 @@ export function LoadButton({ onLoaded, ...props }: { onLoaded: (character: strin
     const failed = (e: unknown) => void toast.error(reason(e))
     const read = await Promise.all(files.map((f) => f.text().then((text) => readSaved(f.name, text)).catch(failed)))
     const saved = read.filter((s) => s !== undefined)
-    const done: { name: string; character: string; chat: string }[] = []
+    const done: { name: string; chat: string }[] = []
     for (const one of saved.filter((s) => s.type === "character")) {
-      await send<Character>("POST", `${API}/characters/import`, one).then((c) => done.push({ name: c.name, character: c.id, chat: c.chats[0].id }), failed)
+      await send<Character>("POST", `${API}/characters/import`, one).then((c) => done.push({ name: c.name, chat: c.chats[0].id }), failed)
     }
     for (const one of saved.filter((s) => s.type === "scenario")) {
-      await send<Chat>("POST", `${API}/chats/import`, one).then((c) => done.push({ name: chatName(c), character: c.character_id, chat: c.id }), failed)
+      await send<Chat>("POST", `${API}/chats/import`, one).then((c) => done.push({ name: chatName(c), chat: c.id }), failed)
     }
     const last = done.at(-1)
     if (last) {
-      await onLoaded(last.character, last.chat).catch(failed)
+      await onLoaded(last.chat).catch(failed)
       toast.success(`Loaded ${names(done)}`)
     }
     setBusy(false)

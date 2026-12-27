@@ -170,7 +170,9 @@ def test_memories(client, gateway):
     assert [m["text"] for m in memories] == ["They met in Lisbon.", "Sam has a cat."]  # it can't replace yours, or repeat one
     gateway.answers = [answer(remember=[("Sam's cat died.", memories[1]["id"])])]
     client.say(mara, "It died")
-    assert f"{memories[1]['id']}. Sam has a cat." in gateway.chats[-1]["messages"][0]["content"]
+    # At the end, because it comes from this conversation, and the model would read all of it again if the start had changed.
+    first, *_, last = (m["content"] for m in gateway.chats[-1]["messages"])
+    assert f"{memories[1]['id']}. Sam has a cat." in last and "They met in Lisbon." in first and "Sam has a cat." not in first
     assert [m["text"] for m in client.memories(mara)] == ["They met in Lisbon.", "Sam's cat died."]
 
     client.put(f"/api/characters/{owner}/memories/{own['id']}", json={"text": "They met in Porto."})

@@ -23,6 +23,7 @@ MAX_LEARNED = 3             # new memories per reply
 MAX_TOKENS = 2000           # of a reply
 FULL_TOKENS = 24_000        # with more conversation than this, or than the model has room for, the oldest part is summarized ...
 KEEP = 0.4                  # ... down to this much of it
+MEMORY_TOKENS = 6000        # of memories. When there are more, the oldest ones that the character learned are left out
 PAUSE = 45 * 60             # seconds of silence after which the character is told what time it is
 
 MAX_ROUNDS = 8              # of using tools for one reply
@@ -123,6 +124,9 @@ DOING = """(What people are doing at this moment, each for themselves. It lasts 
 {actions}
 {name} takes it into account, but doesn't describe it.)"""
 
+NOTED = """(What {name} has noted so far during this conversation, and doesn't have to note again:
+{memories})"""
+
 ACT = """(Nobody speaks now. Instead of a message, write what {name} is doing from this moment on: a gesture, a movement, something with what is at hand, or the next step of what {name} was doing. It follows from what was said last and from what is happening, and it is what {name} of all people would do.
 - At most 15 words, in the language of the conversation, like a stage direction and without the name, such as "leaning over the bar, squinting at the label".
 - Only what the others could see: no words, no thoughts, and not what anyone else does.
@@ -191,6 +195,22 @@ class Unreadable(ValueError):
 
 def numbered(memories: list[dict[str, Any]]) -> str:
     return "\n".join(f"{m['id']}. {m['text']}" for m in memories)
+
+
+def recalled(memories: Sequence[dict[str, Any]], messages: Sequence[dict[str, Any]] = ()) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """The memories for the system message, and those from the ``messages`` that the model reads anyway, which come after them. A new memory
+    in the system message would make the model read the whole conversation again. Those that you wrote always count; of the others, the newest,
+    as far as there is room."""
+    here = {m["id"] for m in messages}
+    noted = [m for m in memories if m.get("message_id") in here]
+    others = [m for m in memories if m.get("message_id") not in here]
+    room = MEMORY_TOKENS - sum(tokens(m["text"]) for m in others if not m.get("learned"))
+    dropped = set()
+    for m in sorted((m for m in others if m.get("learned")), key=lambda m: -m["id"]):
+        room -= tokens(m["text"])
+        if room < 0:
+            dropped.add(m["id"])
+    return [m for m in others if m["id"] not in dropped], noted
 
 
 def system_prompt(character: dict[str, Any], chat: dict[str, Any], memories: list[dict[str, Any]], summary: str, others: Sequence[dict[str, Any]] = (),
@@ -357,11 +377,14 @@ def reply_request(character: dict[str, Any], chat: dict[str, Any], memories: lis
         elif passed:
             turns[-1]["content"] += "\n" + passed.strip()
     # At the end, where a model minds it most, and where a change leaves what it has read of the conversation as it was.
+    known, noted = recalled(memories, messages)
+    if noted and "{memories}" in (character["system_message"] or SYSTEM_MESSAGE):
+        turns[-1]["content"] += "\n\n" + NOTED.format(name=character["name"], memories=numbered(noted))
     if doing := going_on(character, chat, others):
         turns[-1]["content"] += "\n\n" + doing
     return {
         **_model(character),
-        "messages": [{"role": "system", "content": system_prompt(character, chat, memories, summary, others,
+        "messages": [{"role": "system", "content": system_prompt(character, chat, known, summary, others,
                                                                  any(m["role"] == "narrator" for m in messages))}, *turns],
         "reasoning_effort": "off", "max_tokens": MAX_TOKENS, "temperature": 0.9, "top_p": 0.95,
         "response_format": {"type": "json_schema", "json_schema": {"name": "message", "strict": True, "schema": SCHEMA}},
@@ -566,7 +589,7 @@ def tokens(text: str) -> int:
 def room_for_chat(context: int, character: dict[str, Any], chat: dict[str, Any], memories: list[dict[str, Any]], summary: str,
                   others: Sequence[dict[str, Any]] = ()) -> int:
     """How many tokens of conversation fit next to the instructions and the reply. An agent needs the same again for what its tools find."""
-    room = context - MAX_TOKENS - tokens(system_prompt(character, chat, memories, summary, others, narrated=True) + going_on(character, chat, others))
+    room = context - MAX_TOKENS - tokens(system_prompt(character, chat, recalled(memories)[0], summary, others, narrated=True) + going_on(character, chat, others))
     return max(500, min(FULL_TOKENS, room // 2 if character["agent"] else room * 9 // 10))
 
 

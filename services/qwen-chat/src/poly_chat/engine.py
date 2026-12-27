@@ -82,10 +82,27 @@ def still_to_leave(leave_gb: float, vram: Optional[dict[str, float]]) -> int:
     return max(0, round((leave_gb - used) * 1024))
 
 
-def build_command(settings: Settings, files: ModelFiles, port: int, leave: int = 0) -> list[str]:
+def read_free_ram(file: str = "/proc/meminfo") -> Optional[int]:
+    """MiB of the computer's memory that programs can still get. None where there is no such file (Windows)."""
+    try:
+        with open(file, encoding="ascii") as f:
+            return next(int(line.split()[1]) // 1024 for line in f if line.startswith("MemAvailable:"))
+    except (OSError, ValueError, IndexError, StopIteration):
+        return None
+
+
+def prompt_cache(free: Optional[int]) -> int:
+    """MiB of RAM for what llama.cpp has read before, which it can go back to without reading it again.
+
+    By itself it takes up to 8 GB, which a long chat fills. Next to a model that is partly in RAM, that is more than many computers have,
+    and then they slow down to a crawl or stop programs."""
+    return 2048 if free is None else min(8192, max(1024, free // 8))
+
+
+def build_command(settings: Settings, files: ModelFiles, port: int, leave: int = 0, ram: Optional[int] = None) -> list[str]:
     """The llama-server command. A flag given in CHAT_ENGINE_ARGS replaces the one set here.
 
-    ``leave``: MiB of GPU memory to keep free for others."""
+    ``leave``: MiB of GPU memory to keep free for others. ``ram``: MiB of RAM that are free."""
     given = {a.split("=", 1)[0] for a in settings.engine_args}
     # Absolute paths, because the server runs in its own folder.
     server = str(Path(settings.tool("llama-server") or "llama-server").resolve())
@@ -103,6 +120,7 @@ def build_command(settings: Settings, files: ModelFiles, port: int, leave: int =
     # 8-bit context memory takes half the space of the default 16-bit.
     default("--cache-type-k -ctk", "q8_0")
     default("--cache-type-v -ctv", "q8_0")
+    default("--cache-ram -cram", str(prompt_cache(ram)))
     # Everything on the GPU if it fits. If not, the experts stay in RAM and the GPU caches the busiest ones.
     # Not next to flags that place the experts by hand: llama.cpp then picks wrong and runs out of memory.
     default("--moe-cache-fit --moe-cache-mib --n-cpu-moe -ncmoe --cpu-moe -cmoe --override-tensor -ot")
@@ -255,7 +273,7 @@ class Engine:
             command = [sys.executable, "-m", "poly_chat.mock_server", "--port", str(port), "--ctx-size", str(self.settings.context)]
         else:
             leave = still_to_leave(self.leave_gb, await asyncio.to_thread(read_vram)) if self.leave_gb else 0
-            command = build_command(self.settings, files, port, leave)
+            command = build_command(self.settings, files, port, leave, read_free_ram())
             # llama.cpp looks for its libraries and GPU backends next to the program.
             cwd = str(Path(command[0]).parent)
             env["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, [cwd, env.get("LD_LIBRARY_PATH")]))

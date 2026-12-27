@@ -22,6 +22,14 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 - A character can be an agent, which searches the web, reads pages and calculates when it needs to.
 - Replies go on when you close the page. You can stop one, or ask for another one: the old reply stays until the new one is there.
 
+## The chat rooms
+
+The panel on the left lists every chat once, whoever is in it, with the one last talked in first. The search finds chats by their name, their characters and their last message.
+
+- **New chat** asks who is in it and what the scene is. A chat without a name goes by its characters.
+- **The menu of a chat** (the three dots) renames it, opens its scene, characters and memories, starts another one like it, saves its scenario and deletes it.
+- **Characters**, at the bottom, is where you make, change, save and delete characters, or start a chat with one. A character stays when its chats are deleted.
+
 ## What is happening, and what everyone is doing
 
 Two lines above the message box say more than the messages do. Both count from the next reply on, until you change or clear them. "Start over" keeps them. They are stored when you leave the box, press Enter or send a message.
@@ -63,10 +71,10 @@ What the narrator says is part of the conversation, at its place, and the charac
 
 ## Several characters in a chat
 
-"Add a character" in the menu of a chat, or "Characters" in its settings, says who is in it: up to 8. The chat then appears in the list under each of them.
+"Add a character" in the menu of a chat, or "Characters" in its settings, says who is in it: up to 8.
 
 - **Speaks next** lets a character say something without a message from you. That way characters talk to each other: click them in turns. While a voice message is being recorded, you can already click the next one.
-- **Answers you** says who answers your messages. With "Auto", the chat model first finds out whom you are talking to: after "Hey Bob, …" it is Bob. If you talk to several ("Ann, Bob, are you coming?", "everyone but Ann") or to all of them ("Hi everyone"), they answer one after the other, and each hears those before. Those who haven't answered yet don't if you press stop or send another message. Without a name, it goes by what the message is about and who you were talking to, and if it can't tell, whoever spoke last answers. That is one more short request to the model before the reply; choose a character to do without it. With "Nobody", your message is only added, and you decide with "Speaks next" how it goes on.
+- **Answers you** says who answers your messages. With "Auto", the chat model first finds out whom you are talking to: after "Hey Bob, …" it is Bob. If you talk to several ("Ann, Bob, are you coming?", "everyone but Ann") or to all of them ("Hi everyone"), they answer one after the other, and each hears those before. Those who haven't answered yet don't if you press stop or send another message. Without a name, it goes by what the message is about and who you were talking to, and if it can't tell, whoever spoke last answers. That is one more short request to the model before the reply; choose a character or "All" to do without it. With "All", everyone in the chat answers every message, one after the other in the order of the chat. With "Nobody", your message is only added, and you decide with "Speaks next" how it goes on.
 - "Another reply" under the last message writes only that one again.
 - Everyone hears what is said and knows what everyone is doing. Nobody knows another one's thoughts, personality, backstory or memories: only the name and the few words under it. What else they know about each other belongs in the situation, or in the memories.
 - Each character notes its own memories, and has its own voice and chat model. Different chat models take time to load, so a conversation goes faster if the characters use the same one.
@@ -75,7 +83,7 @@ What the narrator says is part of the conversation, at its place, and the charac
 
 ## Saving and loading
 
-The menu of a chat saves to JSON files, and "Load" above the list of the characters loads them, any number at once.
+The menu of a chat saves its scenario and its characters to JSON files, and "Load" above the list of the chats loads them, any number at once.
 
 | | A character | A scenario |
 |---|---|---|
@@ -107,7 +115,7 @@ With Qwen TTS, the native speakers follow directions directly. For any other voi
 
 A character with a temperament hardly ever sounds neutral, so with Qwen TTS and a voice that isn't a native speaker, almost every reply takes the longer way through Styled Clone (see above).
 
-**Memories** belong to the character, which has them in every chat, or to one chat. Those are only known there, and are deleted with it. The settings of a chat say where the character puts what it learns in it. If it stays in the chat, nothing said there changes the general memories; where the two differ, the chat's count. The globe next to a chat's memory makes it a general one.
+**Memories** belong to the character, which has them in every chat, or to one chat. Those are only known there, and are deleted with it. The settings of a chat say where the character puts what it learns in it. If it stays in the chat, nothing said there changes the general memories; where the two differ, the chat's count. The globe next to a chat's memory makes it a general one. When a character has more than about 6000 tokens of memories, the model no longer gets the oldest that it noted itself. Those that you wrote always count.
 
 **How a message sounds.** The button with the sound waves under a message shows the mood, undertone, tempo, direction and pause of each part, and the voice. Change them and record the message again; the old recording stays until the new one is there. A different voice is only for that message. The next replies go on from the mood that you chose.
 
@@ -128,7 +136,7 @@ A character with a temperament hardly ever sounds neutral, so with Qwen TTS and 
 - A character without a message of its own always has the usual one, also when a new version improves it. "Use the usual one" goes back to it.
 - The summaries of long conversations are written without it.
 
-**Your own voice** is the same in every chat: choose it with "Your voice" under the list of the characters. The speaker button under a message of yours then records it. If you turn on "Speak my messages when I send them", that happens by itself, before the character answers, which makes you wait longer for the reply. The sound waves give a message a mood or another voice. This is only for your ears: the character reads your words. It is fastest when you and the character use the same speech service, because only one stays loaded next to the chat model.
+**Your own voice** is the same in every chat: choose it with "Your voice" under the list of the chats. The speaker button under a message of yours then records it. If you turn on "Speak my messages when I send them", that happens by itself, before the character answers, which makes you wait longer for the reply. The sound waves give a message a mood or another voice. This is only for your ears: the character reads your words. It is fastest when you and the character use the same speech service, because only one stays loaded next to the chat model.
 
 **Long conversations.** When a conversation takes more than about 24,000 tokens, or more than fits in Qwen Chat's context (`CHAT_CONTEXT`), the oldest part is replaced with a summary for the model. The character's thoughts and directions count too. You still see all of it.
 
@@ -141,6 +149,7 @@ The chat model of the default setup fills most of a 24 GB card. For a character 
 - If the room isn't enough, the speech service first drops what it loaded for other voices. If that doesn't help, it gets the GPU to itself for that reply, and the chat model leaves 4 GB more from then on, until this service starts again. The log says so. To start with more, raise `CHARACTER_SPEECH_GB`.
 - With `CHARACTER_SPEECH_GB=0`, the models take turns: each spoken reply loads the chat model, then the speech model.
 - The fastest is no voice at all.
+- What the model has read once, it doesn't read again as long as only the end changes. So a long conversation is read as a whole only when its start is summarized, when the model loads again, or when you change a character, the scene or a memory from outside of this conversation. With several characters, the model goes back to what it kept in RAM for each of them: see [RAM](../qwen-chat/README.md#ram).
 
 ## API
 
@@ -175,6 +184,9 @@ curl -X PUT $S/chats/<chat id>/context -H 'Content-Type: application/json' -d '{
 # Speak for a character, or as the narrator. Without "reply": false, it is answered like a message of yours
 curl $S/chats/<chat id>/messages -H 'Content-Type: application/json' -d '{"sender": "<character id>", "text": "I never liked this town.", "wait": true}'
 curl $S/chats/<chat id>/messages -H 'Content-Type: application/json' -d '{"sender": "narrator", "text": "The door flies open. Mara reaches for the bat.", "wait": true}'
+
+# Everyone in the chat answers, one after the other
+curl $S/chats/<chat id>/messages -H 'Content-Type: application/json' -d '{"text": "Who is in?", "everyone": true, "wait": true}'
 
 # Two characters who talk to each other. Without "character_id", a message is answered by whoever it is for, which can be several
 curl $S/characters/<id>/chats -H 'Content-Type: application/json' -d '{"characters": ["<id>", "<other id>"], "situation": "Two guards at a gate, at night."}'

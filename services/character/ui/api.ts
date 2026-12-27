@@ -86,6 +86,29 @@ export const chatName = (chat: Pick<Chat, "title" | "created">) => chat.title ||
 /** "Mara, Teo and Ann" */
 export const names = (people: { name: string }[]) => people.map((p) => p.name).join(", ").replace(/, ([^,]*)$/, " and $1")
 
+/** When something last happened in a chat. */
+export const lastActive = (chat: Pick<Chat, "created" | "last">) => Math.max(chat.created, chat.last?.created ?? 0)
+/** Every chat once, however many are in it, the one last talked in first. */
+export const roomsOf = (people: Pick<Character, "chats">[]): Chat[] => [...new Map(people.flatMap((p) => p.chats).map((c) => [c.id, c])).values()].sort((a, b) => lastActive(b) - lastActive(a))
+export const castOf = <P extends { id: string }>(chat: Pick<Chat, "characters">, people: P[]): P[] => chat.characters.flatMap((id) => people.find((p) => p.id === id) ?? [])
+/** The chat's name, or else who is in it. */
+export const roomName = (chat: Pick<Chat, "title" | "created" | "characters">, people: { id: string; name: string }[]) => chat.title || names(castOf(chat, people)) || chatName(chat)
+
+/** What to call the chats in a list. Those that would be called the same also say when they began. */
+export function roomLabels(rooms: Chat[], people: { id: string; name: string }[]): Map<string, string> {
+  const all = rooms.map((r) => roomName(r, people))
+  return new Map(rooms.map((r, i) => [r.id, all.filter((name) => name === all[i]).length > 1 ? `${all[i]} · ${new Date(r.created * 1000).toLocaleDateString(undefined, { day: "numeric", month: "short" })}` : all[i]]))
+}
+
+/** The chats with all of these words in their name, their characters or their last message. */
+export function findRooms(rooms: Chat[], people: { id: string; name: string }[], query: string): Chat[] {
+  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
+  return rooms.filter((r) => {
+    const text = [r.title, ...castOf(r, people).map((p) => p.name), r.last?.text].join(" ").toLowerCase()
+    return words.every((word) => text.includes(word))
+  })
+}
+
 /** What to show of the actions: only where someone does something else than in the message before. */
 export function newActions(messages: Pick<Message, "role" | "character_id" | "action">[]): string[] {
   const before: Actions = {}

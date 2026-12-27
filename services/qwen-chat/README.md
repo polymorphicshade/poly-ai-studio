@@ -60,6 +60,10 @@ llama.cpp measures the free GPU memory each time it loads the model and arranges
 
 The app also turns on the model's built-in draft head (MTP), which speeds up writing, and 8-bit context memory. Qwen4's 11.5 GB lookup table is read from disk as needed, so keep `MODELS_DIR` on an SSD.
 
+### RAM
+
+llama.cpp keeps what it has read in RAM, so that it can go back to another chat without reading it again. By itself it uses up to 8 GB for that, which long chats fill. Next to a model that is partly in RAM, that can be more than the computer has, and it slows down to a crawl. So the app allows an eighth of the RAM that is free when the model loads, between 1 and 8 GB. To set it yourself, use `CHAT_ENGINE_ARGS=--cache-ram 4096` (in MiB; 0 turns it off). Less makes it slower to go back and forth between chats, or between the characters in a chat.
+
 ### Why llama.cpp
 
 | Engine | On a single 16 or 24 GB card |

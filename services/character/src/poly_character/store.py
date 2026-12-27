@@ -394,7 +394,7 @@ class Store:
         learned with these messages."""
         rows = self._all("SELECT * FROM memories WHERE character_id = ? AND (? IS NULL OR chat_id IS NULL OR chat_id = ?) ORDER BY id",
                          character_id, chat_id, chat_id)
-        return [{"id": r["id"], "text": r["text"], "chat_id": r["chat_id"], "learned": bool(r["learned"]), "created": r["created"]}
+        return [{"id": r["id"], "text": r["text"], "chat_id": r["chat_id"], "learned": bool(r["learned"]), "message_id": r["message_id"], "created": r["created"]}
                 for r in rows if r["message_id"] not in without]
 
     def add_memory(self, character_id: str, text: str, chat_id: Optional[str] = None, learned: bool = False) -> int:

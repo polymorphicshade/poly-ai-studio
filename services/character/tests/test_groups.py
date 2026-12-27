@@ -315,6 +315,19 @@ def test_several_answer_when_you_mean_several(client, gateway, three):
     assert len(gateway.choosing) == 3 and len(gateway.chats) == 6
 
 
+def test_everyone_answers_when_you_say_so(client, gateway, three):
+    chat, mara, teo, ann = three
+    names = lambda now: [m["name"] for m in now["messages"]]
+    assert names(client.say(chat, "Hi", everyone=True)) == [None, "Mara", "Teo", "Ann"]
+    assert names(client.say(chat, "Teo first", everyone=True, character_id=teo)) == [None, "Teo", "Mara", "Ann"]
+    assert names(client.say(chat, "Listen!", everyone=True, sender=teo)) == ["Teo", "Mara", "Ann"]  # not the one you speak for
+    assert names(client.say(chat, "Never mind", everyone=True, reply=False)) == [None]
+    assert gateway.choosing == []  # there was nothing to find out
+    alone = client.make()
+    assert len(client.say(alone, "Hi", everyone=True)["messages"]) == 2
+    assert len(client.say(alone, "Hm", everyone=True, sender=client.owner(alone))["messages"]) == 1
+
+
 def test_going_on_after_one_of_several_failed(client, gateway, three):
     chat, mara, teo, ann = three
     gateway.addressed, gateway.answers = [[mind.EVERYONE]], [answer("One"), "cut"]

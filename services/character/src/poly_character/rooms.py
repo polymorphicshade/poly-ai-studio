@@ -64,10 +64,10 @@ class Rooms:
     # ------------------------------------------------------------------ what people do
 
     async def say(self, chat_id: str, text: str, speak: bool, utc_offset: int, action: Optional[str] = None, speaker: Optional[str] = None,
-                  reply: bool = True, context: Optional[str] = None, sender: str = YOU) -> int:
+                  reply: bool = True, context: Optional[str] = None, sender: str = YOU, everyone: bool = False) -> int:
         """Adds your message, or one that you write for the ``sender``: a character, or NARRATOR. A reply that is still being thought about starts over, to answer both. ``action``: what the sender is doing from now
-        on, and ``context``: what is happening; None: the same as before. ``speaker``: who answers. None: whoever you mean, one or several. Without ``reply``,
-        nobody does."""
+        on, and ``context``: what is happening; None: the same as before. ``speaker``: who answers. None: whoever you mean, one or several. With ``everyone``,
+        the others do so after that, in their order. Without ``reply``, nobody does."""
         room = self._room(chat_id)
         async with room.lock:
             characters = self.store.chat(chat_id)["characters"]
@@ -77,6 +77,9 @@ class Rooms:
                 self._speaker(chat_id, room, speaker)
             if not speaker and characters == [sender]:
                 reply = False  # there is nobody else
+            waiting: list[str] = []
+            if everyone and reply:
+                speaker, *waiting = dict.fromkeys([*([speaker] if speaker else []), *(i for i in characters if i != sender)])
             if action is not None:
                 self.store.set_action(chat_id, sender, action)
             if context is not None:
@@ -86,7 +89,6 @@ class Rooms:
                 message_id = self.store.add_message(chat_id, sender, text, parts, yours=True)
             else:
                 message_id = self.store.add_message(chat_id, None if sender == YOU else sender, text)
-            waiting: list[str] = []
             if room.state == "thinking":
                 if not reply:  # who was about to say something has heard this too, unless you have just said it for them
                     pending = [i for i in (room.speaker, *room.next) if i != sender]
@@ -321,7 +323,7 @@ class Rooms:
         model reads at most, and the speech service to share the GPU with. The character doesn't know about the messages that this one ``replaces``."""
         chat, character = self.store.chat(chat_id), self.store.get(speaker)
         others = [self.store.get(i) for i in chat["characters"] if i != character["id"]]
-        speech = self._speech(speak, character)
+        speech = self._speech(speak, character, *others)  # also for one without a voice, or else both models load again when the next one speaks
         summary, upto = self.store.summary(chat_id)
         messages = [m for m in self.store.messages(chat_id, after=upto) if m["id"] not in replaces]
         memories = self.store.memories(character["id"], chat_id, without=replaces)
