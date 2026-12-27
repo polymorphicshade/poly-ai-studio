@@ -18,7 +18,8 @@ export type Message = {
   versions?: number[]
   summary?: string | null
 }
-export type ChatRow = { id: string; title: string; updated: number; running: boolean; preset_id: number | null; model: string; match?: { snippet: string; message_id: number } | null }
+/** state: also says what goes on after the text, for services where something does. */
+export type ChatRow = { id: string; title: string; updated: number; running: boolean; state?: string; preset_id: number | null; model: string; match?: { snippet: string; message_id: number } | null }
 /** Its model is empty for the configured one. */
 export type Chat = ChatRow & { messages: Message[] }
 export type Preset = { id: number; name: string; text: string; default: boolean }
@@ -32,6 +33,9 @@ type Event =
   | { type: "step"; step: Step }
   | { type: "tool"; call: Call }
   | { type: "reasoning" | "content"; text: string }
+  // What an assistant does after its reply is done, and the reply with what came of it
+  | { type: "state"; state: string }
+  | { type: "update"; message: Message }
 
 /** The server-sent events of a reply. */
 export async function* events(response: Response): AsyncGenerator<Event> {

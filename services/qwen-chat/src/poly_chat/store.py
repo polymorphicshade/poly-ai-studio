@@ -55,6 +55,8 @@ ALTER TABLE files ADD COLUMN note TEXT NOT NULL DEFAULT '';
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 """, """
 ALTER TABLE chats ADD COLUMN model TEXT NOT NULL DEFAULT '';
+""", """
+ALTER TABLE files ADD COLUMN kept INTEGER NOT NULL DEFAULT 0;
 """]
 UNTITLED = "New chat"
 DAY = 24 * 3600
@@ -132,7 +134,7 @@ class Store:
     def delete_chat(self, chat_id: str) -> None:
         files = {a["id"] for m in self.all_messages(chat_id) for a in m["attachments"]}
         self._run("DELETE FROM chats WHERE id = ?", chat_id)
-        for file_id in files - self._used_files():
+        for file_id in files - self._used_files() - self._kept_files():
             self._remove_file(file_id)
 
     def search(self, query: str) -> list[dict[str, Any]]:
@@ -247,6 +249,18 @@ class Store:
         rows = self._run("SELECT id, name, kind, type, size, note FROM files WHERE id = ?", file_id)
         return dict(rows[0]) if rows else None
 
+    def keep_file(self, file_id: str) -> None:
+        """Another program uses it, so it stays until that one deletes it."""
+        self._run("UPDATE files SET kept = 1 WHERE id = ?", file_id)
+
+    def delete_file(self, file_id: str) -> bool:
+        """False: a chat has it."""
+        if file_id in self._used_files():
+            self._run("UPDATE files SET kept = 0 WHERE id = ?", file_id)  # it goes with that chat
+            return False
+        self._remove_file(file_id)
+        return True
+
     def document(self, file_id: str) -> list[dict[str, Any]]:
         """A document's contents: {"text": ...} and, for scanned pages, {"image": file name}."""
         rows = self._run("SELECT parts FROM files WHERE id = ?", file_id)
@@ -255,6 +269,9 @@ class Store:
     def _used_files(self) -> set[str]:
         rows = self._run("SELECT attachments FROM messages WHERE attachments != '[]'")
         return {a["id"] for r in rows for a in json.loads(r["attachments"])}
+
+    def _kept_files(self) -> set[str]:
+        return {r["id"] for r in self._run("SELECT id FROM files WHERE kept")}
 
     def _remove_file(self, file_id: str) -> None:
         for part in self.document(file_id):
@@ -265,7 +282,7 @@ class Store:
 
     def _remove_unused_files(self, before: float) -> None:
         """Uploads that were never sent."""
-        used = self._used_files()
+        used = self._used_files() | self._kept_files()
         for row in self._run("SELECT id FROM files WHERE created < ?", before):
             if row["id"] not in used:
                 self._remove_file(row["id"])

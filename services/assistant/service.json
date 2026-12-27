@@ -1,0 +1,22 @@
+{
+  "id": "assistant",
+  "name": "Assistant",
+  "group": "Chat",
+  "order": 16,
+  "description": "Assistants with a personality, a memory and a voice, which help like Qwen Chat does",
+  "url": "http://assistant:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/assistant": "/api"
+  },
+  "gpu": "(?!)",
+  "jobs": [
+    {"path": "/api/chats/([^/]+)/(messages|regenerate)", "cancel": "POST /api/chats/{1}/stop", "together": true}
+  ]
+}

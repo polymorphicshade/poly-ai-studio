@@ -1159,7 +1159,7 @@
      "chat"
     ],
     "summary": "The conversation",
-    "description": "The newest messages, oldest first. ``state`` is ``thinking`` while a character writes, ``speaking`` while a message that is\nalready there is being recorded (``recording`` says which), else ``idle``. ``speaker`` is who writes, or was the last one to be asked, null while the\nchat model finds out whom you are talking to, ``next`` who else is going to answer you after that, and ``replacing`` the message that makes way for the new one. ``context`` of a message is what was\nhappening from there on, or null if that was the same as before. ``using`` is\nthe tool that an agent uses at this moment, and ``tools`` of a message those it used for it. ``error`` says why there is no reply.",
+    "description": "The newest messages, oldest first. ``state`` is ``thinking`` while a character writes, ``speaking`` while a message that is\nalready there is being recorded (``recording`` says which), else ``idle``. ``speaker`` is who writes, or was the last one to be asked, null while the\nchat model finds out whom you are talking to, ``next`` who else is going to answer you after that, and ``replacing`` the message that makes way for the new one. ``context`` of a message is what was\nhappening from there on, or null if that was the same as before. ``yours``: you wrote it, for yourself, a character or the narrator. ``using`` is\nthe tool that an agent uses at this moment, and ``tools`` of a message those it used for it. ``error`` says why there is no reply.",
     "operationId": "messages_api_chats__chat_id__messages_get",
     "parameters": [
      {
@@ -1228,7 +1228,7 @@
      "chat"
     ],
     "summary": "Say something in a chat",
-    "description": "Returns your message, and with ``wait`` also the reply. Otherwise ask for the messages again until ``state`` is ``idle``.",
+    "description": "As yourself, for a character, or as the narrator: see ``sender``. If you speak for a character, the others answer it, or nobody if it was said\nto you. Returns your message, and with ``wait`` also the reply. Otherwise ask for the messages again until ``state`` is ``idle``.",
     "operationId": "say_api_chats__chat_id__messages_post",
     "parameters": [
      {
@@ -1329,7 +1329,7 @@
      "chat"
     ],
     "summary": "Answer the last message again",
-    "description": "Replaces the last message, if it is a character's. After an error or a stop, writes the missing reply to yours.",
+    "description": "Replaces the last message, if a character wrote it. After an error or a stop, writes the missing reply to yours.",
     "operationId": "reply_api_chats__chat_id__reply_post",
     "parameters": [
      {
@@ -2476,6 +2476,12 @@
       "minLength": 1,
       "title": "Text"
      },
+     "sender": {
+      "type": "string",
+      "title": "Sender",
+      "description": "Who says it. `user`: you. The id of a character in the chat: you write it on the character's behalf, and it is spoken in that character's voice. `narrator`: nobody. It tells what happens, as in a story, and also what characters do, who go along with it",
+      "default": "user"
+     },
      "action": {
       "anyOf": [
        {
@@ -2487,7 +2493,7 @@
        }
       ],
       "title": "Action",
-      "description": "What you are doing from now on, e.g. 'standing at the window'. It counts until you change it. Empty: nothing any more. null: the same as before"
+      "description": "What the sender is doing from now on, e.g. 'standing at the window'. It counts until you change it. Empty: nothing any more. null: the same as before"
      },
      "context": {
       "anyOf": [

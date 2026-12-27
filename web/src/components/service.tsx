@@ -6,7 +6,8 @@ import { tools } from "../tools"
 import { Notice } from "./fields"
 import { Button } from "./ui/button"
 
-const Service = createContext<string>("")
+/** The service that the page waits for: see useGpuWait. */
+export const Service = createContext<string>("")
 
 /**
  * Loads what a tool needs from its service before showing it, and keeps trying while the service isn't there.

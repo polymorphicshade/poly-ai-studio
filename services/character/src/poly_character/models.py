@@ -14,6 +14,7 @@ Delivery = Literal["normal", "whisper", "soft", "breathy", "loud", "shouting", "
 Pace = Literal["very_slow", "slow", "normal", "fast", "very_fast"]
 
 YOU = "user"      # the key of what you do, next to the ids of the characters
+NARRATOR = "narrator"  # who tells what happens, without being in the chat
 MOST_IN_CHAT = 8  # characters
 Action = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 Context = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]

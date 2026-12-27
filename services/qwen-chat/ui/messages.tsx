@@ -7,15 +7,17 @@ import { CopyButton, Facts } from "@/components/common"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { attempt } from "@/lib/api"
-import { API, type Attached, type Call, type Message, type Step } from "./api"
+import type { Attached, Call, Message, Step } from "./api"
 import type { Chats } from "./chats"
 import { Reply } from "./markdown"
 
 type Actions = { edit: (message: Message, text: string) => Promise<unknown>; regenerate: () => Promise<unknown>; context: number }
 
+type MessagesProps = { chats: Chats; actions: Actions; /** What an empty chat shows. */ welcome?: React.ReactNode; /** Above and below a reply. */ head?: React.ReactNode; more?: (message: Message, last: boolean) => React.ReactNode }
+
 /** The messages of the open chat. Follows the text while it is written, unless you scrolled up. */
-export function Messages({ chats, actions }: { chats: Chats; actions: Actions }) {
-  const { chat, reply, running, loading, jump, setJump, showVersion } = chats
+export function Messages({ chats, actions, welcome, head, more }: MessagesProps) {
+  const { api, chat, reply, running, loading, jump, setJump, showVersion } = chats
   const box = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   const messages = chat?.messages ?? []
@@ -56,12 +58,12 @@ export function Messages({ chats, actions }: { chats: Chats; actions: Actions })
     >
       <div className="mx-auto flex min-h-full max-w-3xl flex-col gap-6 px-4 py-6">
         {loading && <Loader2 className="text-muted-foreground m-auto size-6 animate-spin" />}
-        {!loading && !messages.length && !running && (
+        {!loading && !messages.length && !running && (welcome ?? (
           <div className="m-auto space-y-2 text-center">
             <h1 className="text-2xl font-semibold tracking-tight">What can I help with?</h1>
             <p className="text-muted-foreground">Ask anything, or attach a picture, a video or a document and ask about it.</p>
           </div>
-        )}
+        ))}
         {messages.map((message, i) => (
           <div key={message.id} data-id={message.id} className={cn("space-y-6 rounded-lg transition-shadow duration-500", found === message.id && "ring-primary ring-2 ring-offset-8 ring-offset-background")}>
             {message.summary && (
@@ -70,9 +72,9 @@ export function Messages({ chats, actions }: { chats: Chats; actions: Actions })
               </Fold>
             )}
             {message.role === "user" ? (
-              <Yours message={message} running={running} edit={actions.edit} versions={<Versions message={message} running={running} show={showVersion} />} />
+              <Yours api={api} message={message} running={running} edit={actions.edit} versions={<Versions message={message} running={running} show={showVersion} />} />
             ) : (
-              <Theirs message={message} status={reply?.status} last={i === messages.length - 1} actions={actions} versions={<Versions message={message} running={running} show={showVersion} />} />
+              <Theirs message={message} status={reply?.status} last={i === messages.length - 1 && i > 0} actions={actions} head={head} more={more?.(message, i === messages.length - 1)} versions={<Versions message={message} running={running} show={showVersion} />} />
             )}
           </div>
         ))}
@@ -105,7 +107,7 @@ function Fold({ label, tone, children }: { label: React.ReactNode; tone?: string
   )
 }
 
-function Yours({ message, running, edit, versions }: { message: Message; running: boolean; edit: Actions["edit"]; versions: React.ReactNode }) {
+function Yours({ api, message, running, edit, versions }: { api: string; message: Message; running: boolean; edit: Actions["edit"]; versions: React.ReactNode }) {
   const [text, setText] = useState<string | null>(null)
   const send = () => {
     if (text === null || (!text.trim() && !message.attachments.length)) return
@@ -117,7 +119,7 @@ function Yours({ message, running, edit, versions }: { message: Message; running
       {message.attachments.length > 0 && (
         <div className="flex flex-wrap justify-end gap-2">
           {message.attachments.map((a) => (
-            <Media key={a.id} attachment={a} />
+            <Media key={a.id} url={`${api}/files/${a.id}`} attachment={a} />
           ))}
         </div>
       )}
@@ -167,12 +169,14 @@ function Yours({ message, running, edit, versions }: { message: Message; running
   )
 }
 
-function Theirs({ message, status, last, actions, versions }: { message: Message; status?: string; last: boolean; actions: Actions; versions: React.ReactNode }) {
+/** last: it can be written again. */
+function Theirs({ message, status, last, actions, head, more, versions }: { message: Message; status?: string; last: boolean; actions: Actions; head?: React.ReactNode; more?: React.ReactNode; versions: React.ReactNode }) {
   const running = message.status === "running"
   const { stats } = message
   const waiting = message.steps.at(-1)?.calls.some((c) => c.result === null) // for a tool, which has its own spinner
   return (
     <article className="min-w-0 space-y-3">
+      {head}
       {message.steps.map((step, i) => (
         // biome-ignore lint: steps are only ever added
         <StepView key={i} step={step} />
@@ -184,6 +188,7 @@ function Theirs({ message, status, last, actions, versions }: { message: Message
       {running && !waiting && (!message.content || status) && <Waiting text={status || (message.reasoning ? "Thinking…" : "Reading…")} />}
       {message.status === "error" && <Notice>{message.error}</Notice>}
       {stats.cut_off && <Notice tone="warning">The reply was cut off because it is too long.</Notice>}
+      {!running && more}
       {!running && (
         <div className="text-muted-foreground flex min-h-7 flex-wrap items-center gap-1 text-xs">
           {message.content && <CopyButton variant="ghost" className="-ml-2 h-7 text-xs" text={message.content} />}
@@ -266,8 +271,7 @@ function Versions({ message, running, show }: { message: Message; running: boole
   )
 }
 
-function Media({ attachment }: { attachment: Attached }) {
-  const url = `${API}/files/${attachment.id}`
+function Media({ url, attachment }: { url: string; attachment: Attached }) {
   if (attachment.kind === "video") return <video src={url} controls preload="metadata" title={attachment.name} className="max-h-72 rounded-lg" />
   return (
     <a href={url} target="_blank" rel="noopener" title={attachment.name}>

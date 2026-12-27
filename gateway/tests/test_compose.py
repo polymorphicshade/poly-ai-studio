@@ -52,7 +52,7 @@ def test_links_go_through_the_gateway():
         if base := service.get("environment", {}).get("API_BASE_URL"):
             assert MANIFESTS[name].to_internal(base + "/x") == "/api/x"
     assert COMPOSE["stable-diffusion"]["environment"]["GPU_LEASE_URL"] == "http://gateway:8090/lease/stable-diffusion"
-    for name in ("character", "animation", "face", "blender", "code"):
+    for name in ("character", "assistant", "animation", "face", "blender", "code"):
         assert COMPOSE[name]["environment"]["GATEWAY_URL"] == "http://gateway:8090"
 
 

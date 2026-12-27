@@ -9,9 +9,9 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any, Optional, Sequence
 
-from .mind import (KEPT_RESULT, MAX_ROUNDS, SEEN_BY_CHOOSER, Answer, Unreadable, action_request, addressee_request, finished, read_action,
+from .mind import (KEPT_RESULT, MAX_ROUNDS, Answer, Unreadable, action_request, addressee_request, finished, read_action,
                    read_addressees, read_answer, reply_request, room_for_chat, summary_request, to_summarize, tool_request)
-from .models import YOU, Manner, Part, ToolUse, Voice
+from .models import NARRATOR, YOU, Manner, Part, ToolUse, Voice
 from .speech import speakable
 from .store import NotFound, Store
 from .studio import Studio, StudioError
@@ -64,23 +64,34 @@ class Rooms:
     # ------------------------------------------------------------------ what people do
 
     async def say(self, chat_id: str, text: str, speak: bool, utc_offset: int, action: Optional[str] = None, speaker: Optional[str] = None,
-                  reply: bool = True, context: Optional[str] = None) -> int:
-        """Adds your message. A reply that is still being thought about starts over, to answer both. ``action``: what you are doing from now
+                  reply: bool = True, context: Optional[str] = None, sender: str = YOU) -> int:
+        """Adds your message, or one that you write for the ``sender``: a character, or NARRATOR. A reply that is still being thought about starts over, to answer both. ``action``: what the sender is doing from now
         on, and ``context``: what is happening; None: the same as before. ``speaker``: who answers. None: whoever you mean, one or several. Without ``reply``,
         nobody does."""
         room = self._room(chat_id)
         async with room.lock:
+            characters = self.store.chat(chat_id)["characters"]
+            if sender not in (YOU, NARRATOR, *characters):
+                raise NotFound("This character isn't in the chat")
             if speaker and reply:
                 self._speaker(chat_id, room, speaker)
+            if not speaker and characters == [sender]:
+                reply = False  # there is nobody else
             if action is not None:
-                self.store.set_action(chat_id, YOU, action)
+                self.store.set_action(chat_id, sender, action)
             if context is not None:
                 self.store.set_context(chat_id, context)
-            message_id = self.store.add_message(chat_id, None, text)
+            if sender in characters:
+                parts = [tint(Part(text=text), self.store.get(sender)["temperament"])]
+                message_id = self.store.add_message(chat_id, sender, text, parts, yours=True)
+            else:
+                message_id = self.store.add_message(chat_id, None if sender == YOU else sender, text)
             waiting: list[str] = []
             if room.state == "thinking":
-                if not reply:
-                    speaker, reply, waiting = room.speaker, True, room.next  # who was about to say something has heard this too
+                if not reply:  # who was about to say something has heard this too, unless you have just said it for them
+                    pending = [i for i in (room.speaker, *room.next) if i != sender]
+                    reply = bool(pending)
+                    speaker, waiting = pending[0] if pending else None, pending[1:]
                 await self._cancel(room)
             if reply:
                 room.next = waiting
@@ -102,15 +113,15 @@ class Rooms:
             last = self.store.last(chat_id)
             if not last or self.store.is_greeting(chat_id, last):
                 raise Nothing("There is no message to answer yet")
-            if last["role"] == "character" and last["character_id"] in self.store.chat(chat_id)["characters"]:
+            if not last["yours"] and last["character_id"] in self.store.chat(chat_id)["characters"]:
                 speaker = speaker or last["character_id"]
-            if speaker or room.speaker or last["role"] == "character":
+            if speaker or room.speaker or not last["yours"]:
                 speaker = self._speaker(chat_id, room, speaker)
             waiting = [] if room.state == "thinking" else [i for i in room.next if i != speaker]
             await self._cancel(room)
             room.next = waiting
             last = self.store.last(chat_id)  # it may have been done just now
-            self._start(chat_id, room, speak, utc_offset, speaker, last["id"] if last and last["role"] == "character" else None)
+            self._start(chat_id, room, speak, utc_offset, speaker, last["id"] if last and not last["yours"] else None)
 
     async def go_on(self, chat_id: str, speak: bool, utc_offset: int, speaker: Optional[str] = None) -> None:
         """Lets a character say something, whoever spoke last. While another one is being recorded, it is the next. ``speaker`` None: the one
@@ -186,6 +197,8 @@ class Rooms:
         character = self.store.speaker(chat_id, message)
         if message["audio"] and manners is None:
             return message
+        if message["role"] == "narrator":
+            raise Nothing("The narrator has no voice")
         mine = message["role"] == "user"
         used = voice or message["voice"] or (self.store.me().voice if mine else character["voice"])
         if not used:
@@ -238,7 +251,9 @@ class Rooms:
                     break
                 room.state, room.due = "thinking", False
                 if room.speaker is None:
-                    room.speaker, *room.next = await self._addressees(chat_id, room)
+                    if not (named := await self._addressees(chat_id, room)):
+                        break
+                    room.speaker, *room.next = named
                 message_id = await self._reply(chat_id, room)
                 room.replacing = None
                 # Whoever is asked while this is being recorded comes after that.
@@ -265,28 +280,35 @@ class Rooms:
             room.recording = None
 
     def _unspoken(self, chat_id: str) -> Optional[int]:
-        """The first of your messages since the last reply that is still to be recorded, if you want that."""
-        me = self.store.me()
-        if not me.voice or not me.speak:
-            return None
-        found = None
+        """The first of the messages you wrote since the last reply that is still to be recorded: those for characters in their voices, and your own
+        if you want that."""
+        me, found = self.store.me(), None
         for message in reversed(self.store.messages(chat_id, 50)):
-            if message["role"] != "user":
+            if not message["yours"]:
                 break
-            if not message["audio"] and not message["speech_error"] and message["id"] not in self._recording and speakable(_parts(message)):
+            if message["role"] == "narrator" or message["audio"] or message["speech_error"] or message["id"] in self._recording:
+                continue
+            voice = me.voice if message["role"] == "user" and me.speak else self.store.speaker(chat_id, message)["voice"] if message["role"] == "character" else None
+            if voice and speakable(_parts(message)):
                 found = message["id"]
         return found
 
     async def _addressees(self, chat_id: str, room: Room) -> list[str]:
-        """Who is to answer your last message, one after the other. If the chat model can't tell, it is whoever spoke last."""
-        chat = self.store.chat(chat_id)
-        usual = self._speaker(chat_id, room, None)
-        if len(chat["characters"]) == 1:
+        """Who is to answer the last message that you wrote, one after the other. If the chat model can't tell, it is whoever spoke last. Empty:
+        nobody, because you wrote it for a character who says it to you."""
+        chat, messages = self.store.chat(chat_id), self.store.messages(chat_id, 50)
+        sender = messages[-1]["character_id"]
+        others = [i for i in chat["characters"] if i != sender]
+        if not others:
+            return []
+        usual = next((m["character_id"] for m in reversed(messages) if m["character_id"] in others), others[0])
+        if len(others) == 1 and not sender:
             return [usual]
         cast = [self.store.get(i) for i in chat["characters"]]
         spoke = next(c for c in cast if c["id"] == usual)
-        request = addressee_request(cast, chat, self.store.messages(chat_id, SEEN_BY_CHOOSER), spoke)
-        return read_addressees(await self.studio.chat(request, self._speech(room.speak, spoke, *cast)), cast) or [usual]
+        request = addressee_request(cast, chat, messages, spoke)
+        named = read_addressees(await self.studio.chat(request, self._speech(room.speak, spoke, *cast)), cast)
+        return [i for i in named if i in others] or ([] if sender and YOU in named else [usual])
 
     def _speech(self, speak: bool, *characters: dict[str, Any]) -> Optional[str]:
         """The speech service that stays loaded next to the chat model, if one is about to be needed."""

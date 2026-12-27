@@ -14,13 +14,13 @@ def refs(node):
 
 
 def test_one_document_for_everything(world, client):
-    world.stop("qwen-chat", "character", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "framepack", "wan", "animation", "face", "blender", "code")
+    world.stop("qwen-chat", "character", "assistant", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "framepack", "wan", "animation", "face", "blender", "code")
     doc = client.get("/openapi.json").json()
     paths = doc["paths"]
     for path in ("/api/status", "/api/chatterbox/tts/turbo", "/api/qwen-tts/tts/design", "/api/qwen-image/generate",
                  "/api/stable-audio/audio/inpaint", "/api/ace-step/music/generate", "/api/ace-step/write",
                  "/api/framepack/generate", "/api/framepack/presets/{generation_type}/{name}", "/api/qwen-chat/chats",
-                 "/api/character/chats/{chat_id}/messages", "/api/wan/animate", "/api/animation/projects/{project_id}/run",
+                 "/api/character/chats/{chat_id}/messages", "/api/assistant/assistants/{assistant_id}/messages", "/api/wan/animate", "/api/animation/projects/{project_id}/run",
                  "/api/face/projects/{project_id}/run", "/api/blender/projects/{project_id}/run", "/api/code/instances/{instance_id}/input", "/v1/messages"):
         assert path in paths, path
     assert not [p for p in paths if not p.startswith(("/api/", "/v1/"))]

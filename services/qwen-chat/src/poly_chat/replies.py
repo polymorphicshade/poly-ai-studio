@@ -52,12 +52,7 @@ def build_request(messages: list[dict[str, Any]], effort: str, levels: Optional[
             if m["content"] or m["reasoning"]:  # not a reply that failed
                 out.append({"role": "assistant", "content": m["content"], "reasoning_content": m["reasoning"]})
             continue
-        parts: list[dict[str, Any]] = []
-        for a in m["attachments"]:
-            if a["kind"] == "document":
-                parts += _document_parts(a["name"], document(a["id"]), vision)
-            else:
-                parts.append(_media_part("input_video" if a["kind"] == "video" else "image_url", a["id"]))
+        parts = [part for a in m["attachments"] for part in file_parts(a, document(a["id"]) if a["kind"] == "document" else [], vision)]
         if parts and m["content"]:
             parts.append({"type": "text", "text": m["content"]})
         out.append({"role": "user", "content": parts or m["content"]})
@@ -73,6 +68,13 @@ def _valid(arguments: str) -> str:
         return arguments if isinstance(json.loads(arguments), dict) else "{}"
     except ValueError:
         return "{}"
+
+
+def file_parts(file: dict[str, Any], document: list[dict[str, Any]], vision: bool = True) -> list[dict[str, Any]]:
+    """An attachment as the parts of a message. ``document``: its contents, if it is one."""
+    if file["kind"] == "document":
+        return _document_parts(file["name"], document, vision)
+    return [_media_part("input_video" if file["kind"] == "video" else "image_url", file["id"])]
 
 
 def _media_part(kind: str, file_id: str) -> dict[str, Any]:

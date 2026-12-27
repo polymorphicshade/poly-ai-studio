@@ -1,15 +1,15 @@
-import { cn } from "cn"
-import { PanelLeft } from "lucide-react"
+import { Settings2 } from "lucide-react"
 import { useState } from "react"
+import { Picker } from "@/components/fields"
 import { ServiceGate } from "@/components/service"
 import { Button } from "@/components/ui/button"
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { attempt, send } from "@/lib/api"
 import { useSettings } from "@/lib/hooks"
 import { answerOf, startJob } from "@/lib/jobs"
 import { API, type Chat, type Loaded, load, type Message } from "./api"
 import { tagOf, useChats } from "./chats"
-import { Composer, useAttachments } from "./composer"
+import { Composer, EffortPicker, ModelPicker, ToolsSwitch, useAttachments } from "./composer"
+import { ChatFrame } from "./frame"
 import { Messages } from "./messages"
 import { SettingsDialog } from "./settings"
 import { Sidebar } from "./sidebar"
@@ -29,8 +29,6 @@ function ChatPage({ health, presets, settings, reload }: Loaded & { reload: () =
   const [last, setLast] = useSettings("qwen-chat.model", { model: "" }) // chosen last, for new chats
   const [newPreset, setNewPreset] = useState<number | null | undefined>() // chosen for the new chat; undefined: the default one
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [menuOpen, setMenuOpen] = useState(false)
-  const [dropping, setDropping] = useState(false)
   const { chat, openId, go, receive } = chats
 
   const wanted = openId ? chat?.preset_id : newPreset === undefined ? presets.find((p) => p.default)?.id : newPreset
@@ -72,47 +70,41 @@ function ChatPage({ health, presets, settings, reload }: Loaded & { reload: () =
   const edit = (message: Message, text: string) => attempt(() => receive(openId!, ask(openId!, "messages", { text, attachments: message.attachments.map((a) => a.id), edit_of: message.id })))
   const regenerate = () => attempt(() => receive(openId!, ask(openId!, "regenerate", {})))
 
-  const sidebar = (onOpen?: () => void) => <Sidebar chats={chats} onOpen={onOpen} onSettings={() => {
-    onOpen?.()
-    setSettingsOpen(true)
-  }} />
+  const sidebar = (onOpen?: () => void) => (
+    <Sidebar
+      chats={chats}
+      onOpen={onOpen}
+      footer={
+        <Button
+          variant="ghost"
+          className="w-full justify-start"
+          onClick={() => {
+            onOpen?.()
+            setSettingsOpen(true)
+          }}
+        >
+          <Settings2 /> Chat settings
+        </Button>
+      }
+    />
+  )
   return (
-    <div className="flex h-full">
-      <aside className="bg-card hidden w-72 shrink-0 border-r md:block">{sidebar()}</aside>
-      <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
-        <SheetContent side="left" className="w-80 gap-0 p-0">
-          <SheetHeader className="sr-only">
-            <SheetTitle>Chats</SheetTitle>
-            <SheetDescription>Your chats and the chat settings</SheetDescription>
-          </SheetHeader>
-          <div className="min-h-0 flex-1 pt-8">{sidebar(() => setMenuOpen(false))}</div>
-        </SheetContent>
-      </Sheet>
-      <div
-        className={cn("relative flex min-w-0 flex-1 flex-col", dropping && "ring-primary ring-2 ring-inset")}
-        onDragOver={(e) => {
-          if (!e.dataTransfer.types.includes("Files")) return
-          e.preventDefault()
-          setDropping(true)
-        }}
-        onDragLeave={(e) => !e.currentTarget.contains(e.relatedTarget as Node) && setDropping(false)}
-        onDrop={(e) => {
-          setDropping(false)
-          if (!e.dataTransfer.files.length) return
-          e.preventDefault()
-          files.add([...e.dataTransfer.files])
-        }}
-      >
-        <div className="flex items-center gap-2 border-b px-2 py-1 md:hidden">
-          <Button variant="ghost" size="icon" aria-label="Show the chats" onClick={() => setMenuOpen(true)}>
-            <PanelLeft />
-          </Button>
-          <span className="truncate">{chat?.title ?? "New chat"}</span>
-        </div>
-        <Messages chats={chats} actions={{ edit, regenerate, context: health.context }} />
-        <Composer chats={chats} files={files} presets={presets} settings={settings} model={model} onModel={chooseModel} preset={preset} onPreset={choosePreset} options={options} setOptions={setOptions} onSend={onSend} />
-      </div>
+    <ChatFrame sidebar={sidebar} title={chat?.title ?? "New chat"} files={files}>
+      <Messages chats={chats} actions={{ edit, regenerate, context: health.context }} />
+      <Composer
+        chats={chats}
+        files={files}
+        onSend={onSend}
+        controls={() => (
+          <>
+            <ModelPicker value={model} onChange={chooseModel} />
+            <EffortPicker value={options.effort} onChange={(effort) => setOptions({ effort })} />
+            <Picker aria-label="Instructions for this chat" size="sm" className="w-40" value={preset === null ? "" : String(preset)} onChange={(id) => choosePreset(Number(id) || null)} options={[{ value: "", label: "No instructions" }, ...presets.map((p) => ({ value: String(p.id), label: p.name }))]} />
+            <ToolsSwitch checked={options.tools} onChange={(tools) => setOptions({ tools })} search={!!settings.searxng_url} />
+          </>
+        )}
+      />
       <SettingsDialog open={settingsOpen} onOpenChange={setSettingsOpen} settings={settings} presets={presets} reload={reload} />
-    </div>
+    </ChatFrame>
   )
 }

@@ -148,7 +148,7 @@ function Fields({ subject: { character, start, scene: begin }, onClose, onSaved 
   )
 }
 
-function PictureInput({ name, current, picture, onChange }: { name: string; current?: string; picture: File | null | undefined; onChange: (picture: File | null) => void }) {
+export function PictureInput({ name, current, picture, onChange }: { name: string; current?: string; picture: File | null | undefined; onChange: (picture: File | null) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const chosen = useObjectUrl(picture)
   const { over, props } = useDrop(([file]) => onChange(file))

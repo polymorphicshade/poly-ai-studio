@@ -13,7 +13,7 @@ BAR = Scene(title="Friday", style="Short sentences.").model_dump() | {"actions":
 
 
 def msg(i, role, text, at=0.0, parts=(), thought="", by="mara", action=""):
-    return {"id": i, "role": role, "character_id": by if role == "character" else None, "name": by.title() if role == "character" else None, "action": action, "context": None,
+    return {"id": i, "role": role, "character_id": by if role == "character" else None, "name": by.title() if role == "character" else None, "action": action, "context": None, "yours": role == "user",
             "text": text, "created": at, "parts": list(parts), "thought": thought, "tools": []}
 
 

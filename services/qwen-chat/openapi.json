@@ -688,6 +688,134 @@
       }
      }
     }
+   },
+   "delete": {
+    "tags": [
+     "attachments"
+    ],
+    "summary": "Delete an upload",
+    "description": "One that is attached to a message stays until its chat is deleted: then ``deleted`` is false.",
+    "operationId": "delete_file_api_files__file_id__delete",
+    "parameters": [
+     {
+      "name": "file_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "File Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/files/{file_id}/keep": {
+   "post": {
+    "tags": [
+     "attachments"
+    ],
+    "summary": "Keep an upload for good",
+    "description": "For programs that have chats of their own. An upload that no message here uses is deleted after a day, unless you keep it. Delete it when you no longer need it.",
+    "operationId": "keep_file_api_files__file_id__keep_post",
+    "parameters": [
+     {
+      "name": "file_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "File Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/files/{file_id}/parts": {
+   "get": {
+    "tags": [
+     "attachments"
+    ],
+    "summary": "An upload for the chat completions API",
+    "description": "What to put into the `content` of a message for `/v1/chat/completions`: the text of a document, with scanned pages as pictures, or the picture or the video itself.",
+    "operationId": "get_file_parts_api_files__file_id__parts_get",
+    "parameters": [
+     {
+      "name": "file_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "File Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {
+         "type": "array",
+         "items": {
+          "type": "object",
+          "additionalProperties": true
+         },
+         "title": "Response Get File Parts Api Files  File Id  Parts Get"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
    }
   },
   "/api/presets": {
@@ -1281,7 +1409,7 @@
        }
       ],
       "title": "Reasoning Effort",
-      "description": "How much the model thinks: off, low, high or xhigh"
+      "description": "How much the model thinks: off, low, high or xhigh. A level that the model doesn't know is left out"
      },
      "max_tokens": {
       "anyOf": [

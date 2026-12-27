@@ -1,6 +1,7 @@
 import { type ComponentType, lazy } from "react"
 import aceStep from "@services/ace-step/service.json"
 import animation from "@services/animation/service.json"
+import assistant from "@services/assistant/service.json"
 import blender from "@services/blender/service.json"
 import character from "@services/character/service.json"
 import chatterbox from "@services/chatterbox/service.json"
@@ -20,6 +21,7 @@ export type Tool = { id: string; name: string; group: string; order: number; des
 export const tools: Tool[] = [
   { ...qwenChat, Component: lazy(() => import("@services/qwen-chat/ui")) },
   { ...character, Component: lazy(() => import("@services/character/ui")) },
+  { ...assistant, Component: lazy(() => import("@services/assistant/ui")) },
   { ...chatterbox, Component: lazy(() => import("@services/chatterbox/ui")) },
   { ...qwenTts, Component: lazy(() => import("@services/qwen-tts/ui")) },
   { ...stableAudio, Component: lazy(() => import("@services/stable-audio-3/ui")) },

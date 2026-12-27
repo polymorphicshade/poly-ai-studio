@@ -47,10 +47,10 @@ function useLibrary(engine: Engine | undefined) {
   return { library, error, reload }
 }
 
-type VoiceEditorProps = { value: CharacterVoice | null; onChange: (voice: CharacterVoice | null) => void; name: string; /** me: your own. message: only for one message, which needs a voice and is heard as it is. */ use?: "character" | "me" | "message" }
+type VoiceEditorProps = { value: CharacterVoice | null; onChange: (voice: CharacterVoice | null) => void; name: string; /** me: your own. message: only for one message, which needs a voice and is heard as it is. */ use?: "character" | "me" | "message"; /** Which service tries it out. */ api?: string }
 
 /** A voice file gives the sound; the description and the mood say how it is used. */
-export function VoiceEditor({ value, onChange, name, use: purpose = "character" }: VoiceEditorProps) {
+export function VoiceEditor({ value, onChange, name, use: purpose = "character", api = API }: VoiceEditorProps) {
   const [source, setSource] = useState<Source>("library")
   const engine = value?.engine
   const { library, error, reload } = useLibrary(engine)
@@ -107,7 +107,7 @@ export function VoiceEditor({ value, onChange, name, use: purpose = "character" 
             {source === "make" && <Make name={name} description={value.description} language={value.language} onUse={use} />}
           </div>
           <SelectField label="Speaks" value={value.language} onChange={(language) => set({ language })} options={library.languages} />
-          {purpose !== "message" && value.id && source === "library" && <Try voice={value} mine={purpose === "me"} />}
+          {purpose !== "message" && value.id && source === "library" && <Try voice={value} mine={purpose === "me"} api={api} />}
         </>
       )}
     </div>
@@ -174,7 +174,7 @@ function UseVoice({ name, disabled, onUse }: { name: string; disabled?: boolean;
   )
 }
 
-function Try({ voice, mine }: { voice: CharacterVoice; mine: boolean }) {
+function Try({ voice, mine, api }: { voice: CharacterVoice; mine: boolean; api: string }) {
   const [text, setText] = useState("Oh, really? I would never have guessed.")
   const [emotion, setEmotion] = useState("sarcasm")
   const [direction, setDirection] = useState("")
@@ -185,7 +185,7 @@ function Try({ voice, mine }: { voice: CharacterVoice; mine: boolean }) {
     setBusy(true)
     await attempt(async () => {
       const body = { voice, parts: [{ text, emotion, intensity: "strong", direction }] }
-      setAudio(await (await request(`${API}/speak`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).blob())
+      setAudio(await (await request(`${api}/speak`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })).blob())
     })
     setBusy(false)
   }

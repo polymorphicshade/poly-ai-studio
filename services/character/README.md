@@ -9,6 +9,7 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 - You can say what you are doing apart from what you say, and what the characters are doing. It counts until you change it.
 - You can say what is happening right now, and the conversation goes on from there.
 - Several characters can be in one chat, and answer each other instead of you. When you say something, the one you are talking to answers, or all of those you are talking to.
+- You can speak for any character, or as the narrator, who tells what happens and what the characters do.
 - Characters and scenarios (the settings of a chat) can be saved as JSON files and loaded again.
 - Characters remember. They note what is worth knowing, for good or only for one chat, and you can add, change and delete memories.
 - They know what time it is and how long you were away.
@@ -43,6 +44,22 @@ The line with the figure is for what someone is doing: "leaning on the bar", "as
 - To get a reaction to an action without saying anything, let the character speak with the button under the message box.
 - **The button with the stars** under the last message of a character lets the chat model think up what it is doing now, from the character, the conversation, the current context and everyone's actions. The action appears under the message and replaces the one the character had. Click again for something else: as long as nobody says anything, the model is told which ones it had already. You can change the action by hand like any other.
 - Characters don't change their actions by themselves. They only say things.
+
+## Speaking for others
+
+The first field of the message box says for whom you write: yourself, the narrator, or a character in the chat.
+
+| | A character | The narrator |
+|---|---|---|
+| What it is | Something this character says, in your words | What happens, told by nobody: "The door flies open. Teo hides under the table." |
+| How the characters take it | Like anything else that this character said. The character itself takes it for its own words | As what is so. If it says what a character does, says, feels or knows, the character takes that as its own and goes on from there |
+| Who answers | With "Auto", whomever the character is talking to. Nobody, if that is you or if there is no other character | With "Auto", whoever is told to do something, or is concerned the most. "Nobody" only sets the scene |
+| Action | The one of the character | None: say it in the text |
+| Voice | The character's, with its temperament | None |
+
+The chat shows what the narrator says in the middle, without a bubble. "Another reply" isn't there for messages that you wrote for a character: delete them, or let someone answer.
+
+What the narrator says is part of the conversation, at its place, and the characters may forget it over time like anything else. The current context is different: it counts for every reply until you change it.
 
 ## Several characters in a chat
 
@@ -155,6 +172,10 @@ curl $S/chats/<chat id>/action -H 'Content-Type: application/json' -d '{"charact
 # What is happening around everyone, alone or as "context" of a message
 curl -X PUT $S/chats/<chat id>/context -H 'Content-Type: application/json' -d '{"context": "The lights just went out."}'
 
+# Speak for a character, or as the narrator. Without "reply": false, it is answered like a message of yours
+curl $S/chats/<chat id>/messages -H 'Content-Type: application/json' -d '{"sender": "<character id>", "text": "I never liked this town.", "wait": true}'
+curl $S/chats/<chat id>/messages -H 'Content-Type: application/json' -d '{"sender": "narrator", "text": "The door flies open. Mara reaches for the bat.", "wait": true}'
+
 # Two characters who talk to each other. Without "character_id", a message is answered by whoever it is for, which can be several
 curl $S/characters/<id>/chats -H 'Content-Type: application/json' -d '{"characters": ["<id>", "<other id>"], "situation": "Two guards at a gate, at night."}'
 curl $S/chats/<chat id>/turn -H 'Content-Type: application/json' -d '{"character_id": "<other id>", "wait": true}'
@@ -191,4 +212,4 @@ uv run pytest                 # with stand-ins for the other services
 GATEWAY_URL=http://127.0.0.1:8080 uv run character serve --port 8103
 ```
 
-Layout: `src/poly_character/` contains `mind.py` (what the chat model is told and what is made of its answer), `temperament.py` (the undertone of each part), `speech.py` (parts to speech requests), `rooms.py` (replies in the making), `studio.py` (the other services), `store.py` (SQLite) and `app.py` (FastAPI).
+Layout: `src/poly_character/` contains `mind.py` (what the chat model is told and what is made of its answer), `temperament.py` (the undertone of each part), `speech.py` (parts to speech requests), `rooms.py` (replies in the making), `studio.py` (the other services), `store.py` (SQLite), `files.py` (pictures, recordings and downloads) and `app.py` (FastAPI).

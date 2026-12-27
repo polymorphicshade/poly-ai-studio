@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import logging
 import wave
-from typing import Any, Awaitable, Callable, NamedTuple, Optional
+from contextlib import aclosing
+from typing import Any, AsyncIterator, Awaitable, Callable, NamedTuple, Optional
 from urllib.parse import quote
 
 import httpx
@@ -29,7 +30,11 @@ class Said(NamedTuple):
 
 
 class StudioError(Exception):
-    """Another service couldn't do its part. The message is for people."""
+    """Another service couldn't do its part. The message is for people. ``status``: what it answered with, if it did."""
+
+    def __init__(self, message: str, status: Optional[int] = None):
+        super().__init__(message)
+        self.status = status
 
 
 def _reason(response: httpx.Response) -> str:
@@ -49,12 +54,20 @@ def _reason(response: httpx.Response) -> str:
 
 def _failed(who: str, response: httpx.Response) -> StudioError:
     reason = _reason(response)
-    return StudioError(reason if who in reason else f"{who}: {reason}")
+    return StudioError(reason if who in reason else f"{who}: {reason}", response.status_code)
 
 
 def _full(e: StudioError) -> bool:
     """Whether the GPU's memory wasn't enough. All services say it with these words."""
     return "out of memory" in str(e)
+
+
+def add_calls(calls: dict[int, dict[str, str]], delta: dict[str, Any]) -> None:
+    """Puts together the tools that the model wants to use. Their names and arguments come in pieces."""
+    for piece in delta.get("tool_calls") or []:
+        call = calls.setdefault(piece.get("index") or 0, {"name": "", "arguments": ""})
+        for key in call:
+            call[key] += (piece.get("function") or {}).get(key) or ""
 
 
 class Studio:
@@ -112,17 +125,33 @@ class Studio:
         return (await self.ask(request, speech)).text
 
     async def ask(self, request: dict[str, Any], speech: Optional[str] = None) -> Said:
-        """``speech``: the service that will say the answer, if one will."""
-        if not speech or not self.speech_gb:
-            return await self._chat(request)
-        try:
-            return await self._chat(request | {"leave_gb": self.speech_gb}, {SHARE: speech})
-        except StudioError as e:
-            if not _full(e):
-                raise
-        said = await self._chat(request)
-        self._set_room(0)  # it only runs with the GPU to itself
-        return said
+        text, calls = "", {}
+        async with aclosing(self.stream(request, speech)) as chunks:
+            async for chunk in chunks:
+                for choice in chunk.get("choices") or []:
+                    delta = choice.get("delta") or {}
+                    text += delta.get("content") or ""
+                    add_calls(calls, delta)
+        return Said(text, [ToolUse(**calls[i]) for i in sorted(calls)] if request.get("tools") else [])
+
+    async def stream(self, request: dict[str, Any], speech: Optional[str] = None) -> AsyncIterator[dict[str, Any]]:
+        """The answer in the pieces it comes in. ``speech``: the service that will say it, if one will."""
+        if speech and self.speech_gb:
+            begun = False
+            try:
+                async for chunk in self._stream(request | {"leave_gb": self.speech_gb}, {SHARE: speech}):
+                    begun = True
+                    yield chunk
+                return
+            except StudioError as e:
+                if begun or not _full(e):
+                    raise
+            async for chunk in self._stream(request):
+                yield chunk
+            self._set_room(0)  # it only runs with the GPU to itself
+            return
+        async for chunk in self._stream(request):
+            yield chunk
 
     async def _with_speech(self, engine: str, ask: Callable[[dict[str, str]], Awaitable[httpx.Response]]) -> httpx.Response:
         """Runs ``ask``, which sends a request with these headers to a speech service, in the room that the chat model left."""
@@ -153,9 +182,8 @@ class Studio:
 
     # ------------------------------------------------------------------ requests
 
-    async def _chat(self, request: dict[str, Any], headers: Optional[dict[str, str]] = None) -> Said:
+    async def _stream(self, request: dict[str, Any], headers: Optional[dict[str, str]] = None) -> AsyncIterator[dict[str, Any]]:
         """Streamed, so that hanging up makes the model stop at once."""
-        text, calls = "", {}
         try:
             async with self.client.stream("POST", "/v1/chat/completions", json=request | {"stream": True}, headers=headers) as response:
                 if response.status_code != 200:
@@ -165,18 +193,12 @@ class Studio:
                     if not line.startswith("data:"):
                         continue
                     if (data := line[5:].strip()) == "[DONE]":
-                        return Said(text, [ToolUse(**calls[i]) for i in sorted(calls)] if request.get("tools") else [])
+                        return
                     chunk = json.loads(data)
                     if "error" in chunk:
                         error = chunk["error"]
                         raise StudioError(f"Qwen Chat: {error.get('message') if isinstance(error, dict) else error}")
-                    for choice in chunk.get("choices") or []:
-                        delta = choice.get("delta") or {}
-                        text += delta.get("content") or ""
-                        for piece in delta.get("tool_calls") or []:
-                            call = calls.setdefault(piece.get("index") or 0, {"name": "", "arguments": ""})
-                            for key in call:
-                                call[key] += (piece.get("function") or {}).get(key) or ""
+                    yield chunk
         except httpx.ConnectError as e:
             raise StudioError("AI Studio's gateway can't be reached") from e
         except httpx.HTTPError as e:

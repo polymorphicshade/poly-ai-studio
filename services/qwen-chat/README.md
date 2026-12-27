@@ -175,6 +175,7 @@ If the model runs out of GPU memory, for example on a large image, keep more of 
 | `GET /api/chats/{id}/export`, `/api/export` | Download a chat as Markdown or JSON (`?format=json`), or all of them as a zip |
 | `GET /api/chats/{id}/stream` | Follow a reply that is being written |
 | `POST /api/files` | Upload an image, a video or a document to attach to a message |
+| `GET /api/files/{id}/parts` | The same upload as `content` for `/v1/chat/completions`, for programs that have chats of their own. `POST /api/files/{id}/keep` stops it from being deleted after a day, and `DELETE /api/files/{id}` deletes it |
 | `GET`, `POST /api/presets`, `PUT`, `DELETE /api/presets/{id}` | The saved instructions |
 | `GET`, `PATCH /api/settings`, `POST /api/settings/test-search` | The SearXNG address, and a test of it |
 | `GET /api/tools`, `POST /api/tools/{name}` | The tools, for other programs that offer them to the model through `/v1/chat/completions`, and to run one. This is how Character's agents search the web |

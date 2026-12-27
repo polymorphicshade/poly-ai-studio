@@ -98,6 +98,28 @@ def test_attachments(client, chat, settings):
     assert client.get(f"/api/files/{image['id']}").status_code == 404 and not list((settings.data_dir / "files").iterdir())
 
 
+def test_uploads_for_other_programs(client, settings):
+    """A program with chats of its own keeps what it uploaded, and passes it on by itself."""
+    image = client.post("/api/files", files={"file": ("cat.png", PNG, "image/png")}).json()
+    assert client.get(f"/api/files/{image['id']}/parts").json() == [{"type": "image_url", "image_url": {"url": f"file://{image['id']}"}}]
+    assert client.post(f"/api/files/{image['id']}/keep").json() == image
+    chat = client.post("/api/chats").json()["id"]
+    client.post(f"/api/chats/{chat}/messages", json={"text": "", "attachments": [image["id"]], "stream": False})
+    client.delete(f"/api/chats/{chat}")
+    assert client.get(f"/api/files/{image['id']}").status_code == 200
+    assert client.delete(f"/api/files/{image['id']}").json() == {"deleted": True} and not list((settings.data_dir / "files").iterdir())
+    for method, path in (("GET", "/parts"), ("POST", "/keep"), ("DELETE", "")):
+        assert client.request(method, f"/api/files/{image['id']}{path}").status_code == 404
+    # One that a chat has goes with the chat.
+    image = client.post("/api/files", files={"file": ("cat.png", PNG, "image/png")}).json()
+    client.post(f"/api/files/{image['id']}/keep")
+    chat = client.post("/api/chats").json()["id"]
+    client.post(f"/api/chats/{chat}/messages", json={"text": "", "attachments": [image["id"]], "stream": False})
+    assert client.delete(f"/api/files/{image['id']}").json() == {"deleted": False}
+    client.delete(f"/api/chats/{chat}")
+    assert not list((settings.data_dir / "files").iterdir())
+
+
 def test_bad_requests(client, chat):
     assert client.post("/api/files", files={"file": ("a.zip", b"PK\x03\x04\x00\x00", "application/zip")}).status_code == 415
     assert client.post("/api/files", files={"file": ("a.png", b"", "image/png")}).status_code == 400
@@ -282,6 +304,8 @@ def test_history_survives_a_restart(settings, monkeypatch):
         chat = client.post("/api/chats").json()["id"]
         say(client, chat, "Remember me")
         unused = client.post("/api/files", files={"file": ("a.png", PNG, "image/png")}).json()["id"]
+        kept = client.post("/api/files", files={"file": ("b.png", PNG, "image/png")}).json()["id"]
+        client.post(f"/api/files/{kept}/keep")
     store = store_module.Store(settings.data_dir)
     store.add_message(chat, "assistant", "half a rep", status="running")  # as after a crash
     store.close()
@@ -289,7 +313,7 @@ def test_history_survives_a_restart(settings, monkeypatch):
     with TestClient(create_app(settings)) as client:
         messages = client.get(f"/api/chats/{chat}").json()["messages"]
         assert [m["status"] for m in messages] == ["done", "done", "stopped"]
-        assert client.get(f"/api/files/{unused}").status_code == 404
+        assert client.get(f"/api/files/{unused}").status_code == 404 and client.get(f"/api/files/{kept}").status_code == 200
 
 
 def test_preload(settings):

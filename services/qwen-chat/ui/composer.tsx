@@ -11,13 +11,13 @@ import { attempt, form, message, send as call } from "@/lib/api"
 import { EXAMPLE, modelOptions, OTHER, useChatModels } from "@/lib/chat-models"
 import { uid } from "@/lib/format"
 import { useVisible } from "@/lib/hooks"
-import { API, type Attached, type Preset, type Settings } from "./api"
+import { API, type Attached } from "./api"
 import type { Chats } from "./chats"
 import { isSend } from "./messages"
 
 export type Options = { effort: string; tools: boolean }
 
-const EFFORTS = [
+export const EFFORTS = [
   { value: "off", label: "No thinking" },
   { value: "low", label: "Think a little" },
   { value: "high", label: "Think" },
@@ -28,7 +28,7 @@ const EFFORTS = [
 type Pending = { key: string; name: string; kind: Attached["kind"]; url: string; id?: string; note?: string; error?: string }
 
 /** The files of the message being written. */
-export function useAttachments() {
+export function useAttachments(api = API) {
   const [items, setItems] = useState<Pending[]>([])
   const remove = useCallback((keys: string[]) => {
     setItems((now) => now.filter((a) => {
@@ -44,23 +44,19 @@ export function useAttachments() {
       const item: Pending = { key: uid(), name: file.name, kind, url: URL.createObjectURL(file) }
       const change = (patch: Partial<Pending>) => setItems((now) => now.map((a) => (a.key === item.key ? { ...a, ...patch } : a)))
       setItems((now) => [...now, item])
-      call<Attached>("POST", `${API}/files`, form({ file })).then(({ id, note, kind }) => change({ id, note, kind }), (e) => change({ error: message(e) }))
+      call<Attached>("POST", `${api}/files`, form({ file })).then(({ id, note, kind }) => change({ id, note, kind }), (e) => change({ error: message(e) }))
     }
-  }, [])
+  }, [api])
   return { items, add, remove }
 }
+export type Attachments = ReturnType<typeof useAttachments>
 
-export function Composer({ chats, files, presets, settings, model, onModel, preset, onPreset, options, setOptions, onSend }: {
+/** controls: what else there is to choose. It can add to the text. */
+export function Composer({ chats, files, placeholder = "Ask anything", controls, onSend }: {
   chats: Chats
-  files: ReturnType<typeof useAttachments>
-  presets: Preset[]
-  settings: Settings
-  model: string
-  onModel: (model: string) => void
-  preset: number | null
-  onPreset: (id: number | null) => void
-  options: Options
-  setOptions: (patch: Partial<Options>) => void
+  files: Attachments
+  placeholder?: string
+  controls: (insert: (text: string) => void) => React.ReactNode
   onSend: (text: string, attachments: string[], accepted: () => void) => Promise<unknown>
 }) {
   const [text, setText] = useState("")
@@ -88,6 +84,11 @@ export function Composer({ chats, files, presets, settings, model, onModel, pres
     setStopping(true)
     await attempt(() => chats.stop(openId!))
     setStopping(false)
+  }
+
+  const insert = (more: string) => {
+    setText((now) => [now.trimEnd(), more].filter(Boolean).join(" "))
+    box.current?.focus({ preventScroll: true })
   }
 
   return (
@@ -118,7 +119,7 @@ export function Composer({ chats, files, presets, settings, model, onModel, pres
         <Textarea
           ref={box}
           aria-label="Message"
-          placeholder="Ask anything"
+          placeholder={placeholder}
           rows={1}
           className="max-h-[40vh] min-h-12 resize-none border-0 bg-transparent px-4 pt-3.5 pb-1 text-[0.925rem] shadow-none focus-visible:ring-0 dark:bg-transparent"
           value={text}
@@ -142,12 +143,7 @@ export function Composer({ chats, files, presets, settings, model, onModel, pres
             files.add([...(e.target.files ?? [])])
             e.target.value = ""
           }} />
-          <ModelPicker value={model} onChange={onModel} />
-          <Picker aria-label="How much the model thinks before it answers" size="sm" className="w-36" value={options.effort} onChange={(effort) => setOptions({ effort })} options={EFFORTS} />
-          <Picker aria-label="Instructions for this chat" size="sm" className="w-40" value={preset === null ? "" : String(preset)} onChange={(id) => onPreset(Number(id) || null)} options={[{ value: "", label: "No instructions" }, ...presets.map((p) => ({ value: String(p.id), label: p.name }))]} />
-          <Label className="ml-1 gap-2 text-xs font-normal" title={settings.searxng_url ? "Let the model search the web, read web pages and calculate" : "Let the model read web pages and calculate. For web search, set a SearXNG address in the settings."}>
-            <Switch checked={options.tools} onCheckedChange={(tools) => setOptions({ tools })} /> Tools
-          </Label>
+          {controls(insert)}
           {running ? (
             <Button key="stop" type="button" size="icon" className="ml-auto size-8 rounded-full" aria-label="Stop" title="Stop" disabled={stopping} onClick={stop}>
               <Square className="size-3.5 fill-current" />
@@ -163,8 +159,20 @@ export function Composer({ chats, files, presets, settings, model, onModel, pres
   )
 }
 
+export function EffortPicker({ value, onChange }: { value: string; onChange: (effort: string) => void }) {
+  return <Picker aria-label="How much the model thinks before it answers" size="sm" className="w-36" value={value} onChange={onChange} options={EFFORTS} />
+}
+
+export function ToolsSwitch({ checked, onChange, search }: { checked: boolean; onChange: (tools: boolean) => void; /** Whether it can search the web. */ search: boolean }) {
+  return (
+    <Label className="ml-1 gap-2 text-xs font-normal" title={search ? "Let the model search the web, read web pages and calculate" : "Let the model read web pages and calculate. For web search, set a SearXNG address in the settings of Qwen Chat."}>
+      <Switch checked={checked} onCheckedChange={onChange} /> Tools
+    </Label>
+  )
+}
+
 /** The model that answers: the configured one, one that is on the disk, or any other by its name. */
-function ModelPicker({ value, onChange }: { value: string; onChange: (model: string) => void }) {
+export function ModelPicker({ value, onChange }: { value: string; onChange: (model: string) => void }) {
   const found = useChatModels()
   const options = modelOptions(found, found?.default || "Usual model")
   if (!options.some((o) => o.value === value)) options.splice(-1, 0, { value, label: value.split("/").at(-1)!, group: "Hugging Face" })

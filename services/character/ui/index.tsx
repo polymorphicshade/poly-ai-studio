@@ -113,7 +113,7 @@ function when(seconds: number): string {
 /** What a chat looks like in the list: what happens in it, or else its last message. */
 function preview({ last, state, characters }: Chat, rows: CharacterType[]): string | null {
   if (state === "thinking") return "typing…"
-  const speaker = last?.role === "user" ? "You" : characters.length > 1 && rows.find((r) => r.id === last?.character_id)?.name
+  const speaker = last?.role === "user" ? "You" : last?.role === "narrator" ? "Narrator" : characters.length > 1 && rows.find((r) => r.id === last?.character_id)?.name
   return last && `${speaker ? `${speaker}: ` : ""}${last.text.replaceAll("*", "")}`
 }
 

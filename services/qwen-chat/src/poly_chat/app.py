@@ -23,7 +23,7 @@ from .config import Settings
 from .documents import DocumentError, read_document
 from .engine import Busy, Engine, EngineError, read_vram
 from .models import ModelError, describe, on_disk, parse_chosen
-from .replies import Options, Replies, Reply
+from .replies import Options, Replies, Reply, file_parts
 from .store import UNTITLED, Store, title_from
 from .tools import ToolError, Tools, clean_search_url, find as find_on_web, search
 
@@ -97,7 +97,7 @@ class ChatCompletion(BaseModel):
     model_config = ConfigDict(extra="allow")
     messages: list[dict[str, Any]]
     stream: bool = False
-    reasoning_effort: str | None = Field(None, description="How much the model thinks: off, low, high or xhigh")
+    reasoning_effort: str | None = Field(None, description="How much the model thinks: off, low, high or xhigh. A level that the model doesn't know is left out")
     max_tokens: int | None = Field(None, description="Longest reply, thinking included")
     temperature: float | None = None
     top_p: float | None = None
@@ -433,11 +433,35 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
 
     @app.get("/api/files/{file_id}", tags=["attachments"], summary="An attachment", response_class=FileResponse)
     async def get_file(file_id: str):
+        file = find_file(file_id)
+        return FileResponse(store.files_dir / file_id, media_type=file["type"], filename=file["name"], content_disposition_type="inline",
+                            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=31536000, immutable"})
+
+    def find_file(file_id: str) -> dict[str, Any]:
         file = store.file(file_id)
         if not file or not (store.files_dir / file_id).exists():
             raise HTTPException(404, f"No file {file_id}")
-        return FileResponse(store.files_dir / file_id, media_type=file["type"], filename=file["name"], content_disposition_type="inline",
-                            headers={"X-Content-Type-Options": "nosniff", "Cache-Control": "private, max-age=31536000, immutable"})
+        return file
+
+    @app.delete("/api/files/{file_id}", tags=["attachments"], summary="Delete an upload")
+    async def delete_file(file_id: str):
+        """One that is attached to a message stays until its chat is deleted: then ``deleted`` is false."""
+        find_file(file_id)
+        return {"deleted": store.delete_file(file_id)}
+
+    @app.post("/api/files/{file_id}/keep", tags=["attachments"], summary="Keep an upload for good",
+              description="For programs that have chats of their own. An upload that no message here uses is deleted after a day, unless you keep it. "
+                          "Delete it when you no longer need it.")
+    async def keep_file(file_id: str):
+        file = find_file(file_id)
+        store.keep_file(file_id)
+        return file
+
+    @app.get("/api/files/{file_id}/parts", tags=["attachments"], summary="An upload for the chat completions API",
+             description="What to put into the `content` of a message for `/v1/chat/completions`: the text of a document, with scanned pages as "
+                         "pictures, or the picture or the video itself.")
+    async def get_file_parts(file_id: str) -> list[dict[str, Any]]:
+        return file_parts(find_file(file_id), store.document(file_id))
 
     # ------------------------------------------------------------------ presets and settings
 
@@ -535,7 +559,10 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
         release = engine.hold()
         try:
             await engine.ensure(release, body.use_model, body.leave_gb)
-            request = engine.request(body.model_dump(exclude_unset=True, exclude={"use_model", "leave_gb"}))
+            fields = body.model_dump(exclude_unset=True, exclude={"use_model", "leave_gb"})
+            if engine.efforts and body.reasoning_effort not in (None, "off", *engine.efforts):
+                del fields["reasoning_effort"]  # a template can reject levels it doesn't know
+            request = engine.request(fields)
             response = await request.__aenter__()
         except EngineError as e:
             release()

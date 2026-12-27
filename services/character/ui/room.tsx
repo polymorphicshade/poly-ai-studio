@@ -1,19 +1,18 @@
 import { cn } from "cn"
-import { ArrowUp, AudioLines, Brain, Clapperboard, Download, Loader2, MapPin, MessageSquarePlus, Mic, MoreHorizontal, PanelLeft, Pencil, PersonStanding, Play, Sparkles, RotateCcw, RotateCw, Square, Trash2, Users, Volume2, VolumeX, X } from "lucide-react"
+import { ArrowUp, AudioLines, Brain, Clapperboard, Download, Loader2, MapPin, MessageSquarePlus, MoreHorizontal, PanelLeft, Pencil, PersonStanding, Play, Sparkles, RotateCcw, RotateCw, Square, Trash2, Users, Volume2, VolumeX, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
-import { Elapsed } from "@/components/audio-input"
 import { CopyButton } from "@/components/common"
 import { confirm } from "@/components/dialogs"
+import { DictationButton, useDictation } from "@/components/dictation"
 import { Notice, Picker } from "@/components/fields"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
-import { attempt, form, getJson, message as reason, request, send } from "@/lib/api"
-import { record } from "@/lib/audio"
+import { attempt, getJson, request, send } from "@/lib/api"
 import { usePolling, useStored, useVisible } from "@/lib/hooks"
 import { type ServiceStatus, useStatus } from "@/lib/status"
 import { ToolList } from "./agent"
-import { type Actions, API, audioUrl, avatarUrl, type Character, type Chat, chatName, directions, EMPTY_PROFILE, type Me, type Message, mood, names, newActions, toolText, YOU } from "./api"
+import { type Actions, API, audioUrl, avatarUrl, type Character, type Chat, chatName, directions, EMPTY_PROFILE, type Me, type Message, mood, NARRATOR, names, newActions, toolText, YOU } from "./api"
 import { Avatar } from "./avatar"
 import { usePlayer } from "./player"
 import { useConversation } from "./rooms"
@@ -55,7 +54,7 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
   const group = cast.length > 1
   const everyone = names(cast)
   /** Who says a message. Someone who was deleted still has a name. */
-  const speakerOf = (m: Message): Character => people.find((p) => p.id === m.character_id) ?? (m.role === "user" ? character : { ...EMPTY_PROFILE, id: m.character_id ?? "", name: m.name ?? "", avatar: null, created: 0, chats: [] })
+  const speakerOf = (m: Message): Character => people.find((p) => p.id === m.character_id) ?? (!m.character_id ? character : { ...EMPTY_PROFILE, id: m.character_id ?? "", name: m.name ?? "", avatar: null, created: 0, chats: [] })
   const how = { speak: voiceOn, utc_offset: -new Date().getTimezoneOffset() }
   const base = `${API}/chats/${room.id}`
   const [tuning, setTuning] = useState<number | null>(null) // the message whose voice settings are open
@@ -113,12 +112,12 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
   const newest = new Map(messages.map((m) => [m.character_id, m.id])) // the last message of each character
   const feeling = group ? null : mood(messages.findLast((m) => m.role === "character")?.parts.slice(-1) ?? [])
   /** What failed, once more: another reply, one to you, or a character's turn. */
-  const retry = () => (chat?.speaker && !chat.replacing && last?.role !== "user" ? turn(chat.speaker) : again())
+  const retry = () => (chat?.speaker && !chat.replacing && !last?.yours ? turn(chat.speaker) : again())
   const box = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   // biome-ignore lint: follows your own message, wherever you were reading
   useLayoutEffect(() => {
-    if (last?.role === "user") following.current = true
+    if (last?.yours) following.current = true
   }, [last?.id])
   useLayoutEffect(() => {
     if (following.current && box.current) box.current.scrollTop = box.current.scrollHeight
@@ -251,7 +250,7 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
                   <MapPin className="mt-0.5 size-3 shrink-0" aria-label="What is happening" /> <span className="line-clamp-4 min-w-0 break-words whitespace-pre-wrap" title={m.context}>{m.context}</span>
                 </p>
               )}
-              <Bubble
+              {m.role === "narrator" ? <Narration message={m} onRemove={() => remove(m)} /> : <Bubble
                 message={m}
                 character={speakerOf(m)}
                 named={m.role === "character" && (group || m.character_id !== character.id)}
@@ -273,9 +272,9 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
                   player.stop()
                   setTuning(m.id)
                 }}
-                onAgain={m === last && m.role === "character" && !(chat?.total === 1 && m.text === room.greeting) ? again : undefined}
+                onAgain={m === last && !m.yours && !(chat?.total === 1 && m.text === room.greeting) ? again : undefined}
                 onRemove={() => remove(m)}
-              />
+              />}
             </div>
           ))}
           {chat?.state === "thinking" && (
@@ -290,7 +289,7 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
               {(chatWait || !writer) && <span className="text-muted-foreground min-w-0 self-center text-xs">{chatWait || "Finding out who you are talking to"}…</span>}
             </div>
           )}
-          {chat?.state === "idle" && (chat.error || (last?.role === "user" && !group)) && (
+          {chat?.state === "idle" && (chat.error || (last?.yours && !last.character_id && !group)) && (
             <div className="mt-4 space-y-2">
               <Notice>{chat.error}</Notice>
               <Button variant="outline" size="sm" onClick={retry}>
@@ -331,6 +330,25 @@ const emphasized = (text: string) => text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/)
   return part
 })
 
+/** What happens, told by nobody. */
+function Narration({ message, onRemove }: { message: Message; onRemove: () => void }) {
+  const tools = "size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+  return (
+    <div className="group flex items-start justify-center gap-1 pl-14">
+      <p className="text-muted-foreground max-w-[85%] border-y px-3 py-2 text-center leading-relaxed break-words whitespace-pre-wrap italic">
+        <span className="sr-only">Narrator: </span>
+        {message.text}
+      </p>
+      <span className="flex pt-1.5">
+        <CopyButton text={message.text} label="" variant="ghost" size="icon" className={tools} aria-label="Copy" title="Copy" />
+        <Button variant="ghost" size="icon" className={tools} aria-label="Delete this message" title="Delete this message" onClick={onRemove}>
+          <Trash2 />
+        </Button>
+      </span>
+    </div>
+  )
+}
+
 /** character: who says it, if it isn't you. named: show the name. action: what the speaker does from here on. doing: what the
  * character does now, if that is something else, and how to find another action. voiced: whoever says it has a voice. */
 type BubbleProps = { message: Message; character: Character; named: boolean; action: string; doing?: { now: string; busy: boolean; disabled: boolean; onNew: () => void }; voiced: boolean; first: boolean; playing: boolean; recording: string | null; onPlay: () => void; onSpeak: () => Promise<unknown>; onTune: () => void; onAgain?: () => void; onRemove: () => void }
@@ -368,7 +386,7 @@ function Bubble({ message, character, named, action, doing, voiced, first, playi
           )}
           <time dateTime={new Date(message.created * 1000).toISOString()}>{time}</time>
           {feeling && (
-            <span title={[message.thought && `Thinks: ${message.thought}`, directions(message.parts)].filter(Boolean).join("\n\n")}>{feeling}</span>
+            <span title={[message.yours && !mine && "You wrote this", message.thought && `Thinks: ${message.thought}`, directions(message.parts)].filter(Boolean).join("\n\n")}>{feeling}</span>
           )}
           <span className={cn("flex items-center", mine && "order-first")}>
             {(mine || voiced) && !message.audio && !busy && (
@@ -417,8 +435,8 @@ function Bubble({ message, character, named, action, doing, voiced, first, playi
 /** Enter sends, but on a phone it is the only way to start a new line. */
 const isSend = (e: React.KeyboardEvent) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches
 
-/** Who answers a message of yours. Without a character, it is found out whom you mean. In a chat with one character there is nothing to choose. */
-type Answer = { character_id?: string; reply?: boolean }
+/** Who says a message that you write, and who answers it. Without a character, it is found out whom you mean. In a chat with one character there is nothing to choose. */
+type Answer = { sender: string; character_id?: string; reply?: boolean }
 const AUTO = "auto"
 const NOBODY = "nobody"
 
@@ -457,21 +475,18 @@ function Composer({ cast, chat, actions, context, busy, thinking, onSend, onAct,
   const [text, setText] = useStored(`character.draft.${chat}`, "")
   const [chosen, setChosen] = useStored(`character.answers.${chat}`, AUTO)
   const answers = chosen === NOBODY || cast.some((c) => c.id === chosen) ? chosen : AUTO
+  const [as, setAs] = useState(YOU)
+  const sender = as === NARRATOR || cast.some((c) => c.id === as) ? as : YOU // whom you write for
   const [picked, setPicked] = useState(YOU)
   const who = cast.some((c) => c.id === picked) ? picked : YOU // whose action is shown
   const doing = useLine(actions[who] ?? "", (action) => onAct(who, action))
   const happening = useLine(context, onHappen)
   const [sending, setSending] = useState(false)
-  const [since, setSince] = useState<number | null>(null)
-  const [hearing, setHearing] = useState(false)
-  const [error, setError] = useState("")
-  const recorder = useRef<Awaited<ReturnType<typeof record>> | null>(null)
   const box = useRef<HTMLTextAreaElement>(null)
   const visible = useVisible()
   useEffect(() => {
     if (visible && matchMedia("(hover: hover)").matches) box.current?.focus({ preventScroll: true })
   }, [visible])
-  useEffect(() => () => void recorder.current?.stop().catch(() => {}), [])
 
   /** Stores what you changed about the moment. */
   const settle = async () => (await happening.store()) && (await doing.store())
@@ -481,41 +496,30 @@ function Composer({ cast, chat, actions, context, busy, thinking, onSend, onAct,
     setSending(true)
     if (await settle()) {
       setText("")
-      if (!(await onSend(said, !group || answers === AUTO ? {} : answers === NOBODY ? { reply: false } : { character_id: answers }))) setText((now) => now || said)
+      if (!(await onSend(said, { sender, ...(!group || answers === AUTO || answers === sender ? {} : answers === NOBODY ? { reply: false } : { character_id: answers }) }))) setText((now) => now || said)
     }
     setSending(false)
   }
   const show = async (other: string) => {
     if (await doing.store()) setPicked(other)
   }
+  /** Writes for someone else, whose action is then the one to change. */
+  const speakAs = async (other: string) => {
+    setAs(other)
+    if (other !== NARRATOR) await show(other)
+    box.current?.focus({ preventScroll: true })
+  }
   const nameOf = (id: string) => (id === YOU ? "You" : cast.find((c) => c.id === id)?.name)
   const others = [YOU, ...cast.map((c) => c.id)].filter((id) => id !== who && actions[id])
-  const talk = async () => {
-    setError("")
-    try {
-      if (!recorder.current) {
-        recorder.current = await record()
-        onRecording(true)
-        setSince(Date.now())
-        return
-      }
-      const { stop } = recorder.current
-      recorder.current = null
-      setSince(null)
-      setHearing(true)
-      const { file } = await stop()
-      onRecording(false)
-      const heard = await send<{ text: string }>("POST", `${API}/transcribe`, form({ audio: file, character_id: cast[0]?.id }))
-      if (heard.text) setText((now) => [now.trim(), heard.text].filter(Boolean).join(" "))
-      else setError("Nothing was said, or it couldn't be understood")
+  const dictation = useDictation({
+    api: `${API}/transcribe`,
+    fields: { character_id: cast[0]?.id },
+    onRecording,
+    onText: (heard) => {
+      setText((now) => [now.trim(), heard].filter(Boolean).join(" "))
       box.current?.focus({ preventScroll: true })
-    } catch (e) {
-      onRecording(false)
-      setError(reason(e))
-    } finally {
-      setHearing(false)
-    }
-  }
+    },
+  })
 
   return (
     <form
@@ -525,7 +529,7 @@ function Composer({ cast, chat, actions, context, busy, thinking, onSend, onAct,
         submit()
       }}
     >
-      <Notice tone="warning">{error}</Notice>
+      <Notice tone="warning">{dictation.error}</Notice>
       <div className="flex items-start gap-1.5">
         <MapPin className="text-muted-foreground mt-1.5 size-4 shrink-0" aria-hidden />
         <Textarea
@@ -580,14 +584,19 @@ function Composer({ cast, chat, actions, context, busy, thinking, onSend, onAct,
         ))}
       </div>
       <div className="bg-card focus-within:border-ring flex items-end gap-1 rounded-3xl border p-1.5 shadow-sm transition-colors">
-        <Button type="button" variant={since ? "destructive" : "ghost"} size={since ? "sm" : "icon"} className={cn("h-9 rounded-full", !since && "w-9")} disabled={hearing} aria-label={since ? "Stop recording" : "Speak instead of typing"} title={since ? "Stop, and turn it into text" : "Speak instead of typing"} onClick={talk}>
-          {hearing ? <Loader2 className="animate-spin" /> : since ? <Square className="fill-current" /> : <Mic />}
-          {since && <Elapsed since={since} />}
-        </Button>
+        <DictationButton dictation={dictation} />
+        <Picker
+          size="sm"
+          className={cn("h-9 w-auto max-w-32 shrink-0 border-0 bg-transparent px-2 text-xs shadow-none dark:bg-transparent", sender === YOU ? "text-muted-foreground" : "text-primary font-medium")}
+          aria-label="Speak as"
+          value={sender}
+          onChange={speakAs}
+          options={[{ value: YOU, label: "You" }, { value: NARRATOR, label: "Narrator" }, ...cast.map((c) => ({ value: c.id, label: c.name, group: "Speak for" }))]}
+        />
         <Textarea
           ref={box}
           aria-label="Message"
-          placeholder={since ? "Listening…" : hearing ? "Turning speech into text…" : group ? "Message everyone" : `Message ${names(cast)}`}
+          placeholder={dictation.state ? dictation.state : sender === NARRATOR ? "Tell what happens, or what someone does" : sender !== YOU ? `What ${nameOf(sender)} says` : group ? "Message everyone" : `Message ${names(cast)}`}
           rows={1}
           maxLength={8000}
           className="max-h-[40dvh] min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-1.5 text-[0.925rem] shadow-none focus-visible:ring-0 dark:bg-transparent"

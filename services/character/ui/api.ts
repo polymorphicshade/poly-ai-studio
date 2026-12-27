@@ -33,17 +33,21 @@ export type Scene = { title: string; style: string; situation: string; user: str
 /** What everyone in a chat is doing, by the id of the character, and by YOU. */
 export type Actions = Record<string, string>
 export const YOU = "user"
+/** Who tells what happens, without being in the chat. */
+export const NARRATOR = "narrator"
 /** characters: everyone in it. The first one, which is character_id too, says the first message. */
 export type Chat = Scene & { id: string; character_id: string; characters: string[]; actions: Actions; /** What is happening around them. */ context: string; created: number; state: State; error: string | null; last: { role: Role; text: string; created: number; character_id: string | null } | null }
 export type Character = Profile & { id: string; avatar: number | null; created: number; chats: Chat[] }
-export type Role = "user" | "character"
+export type Role = "user" | "character" | "narrator"
 /** How a stretch of a reply is said: its mood, the one that shines through, and the seconds of silence before it. */
 export type Manner = { emotion: string; intensity: string; delivery: string; pace: string; direction: string; pause: number; undertone: string; undertone_intensity: string }
 export type Part = Manner & { text: string }
 export type Message = {
   id: number
   role: Role
-  /** Who said it, and the name, which is still there when the character isn't. null: you. */
+  /** You wrote it, for yourself, a character or the narrator. */
+  yours: boolean
+  /** Who said it, and the name, which is still there when the character isn't. null: you, or the narrator. */
   character_id: string | null
   name: string | null
   /** What whoever said it was doing. */
@@ -83,9 +87,10 @@ export const chatName = (chat: Pick<Chat, "title" | "created">) => chat.title ||
 export const names = (people: { name: string }[]) => people.map((p) => p.name).join(", ").replace(/, ([^,]*)$/, " and $1")
 
 /** What to show of the actions: only where someone does something else than in the message before. */
-export function newActions(messages: Pick<Message, "character_id" | "action">[]): string[] {
+export function newActions(messages: Pick<Message, "role" | "character_id" | "action">[]): string[] {
   const before: Actions = {}
-  return messages.map(({ character_id, action }) => {
+  return messages.map(({ role, character_id, action }) => {
+    if (role === "narrator") return ""
     const who = character_id ?? YOU
     const same = action === (before[who] ?? "")
     before[who] = action

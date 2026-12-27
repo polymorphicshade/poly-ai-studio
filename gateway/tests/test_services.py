@@ -9,8 +9,8 @@ services = load_services(SERVICES, {"QWEN_CHAT_URL": "http://127.0.0.1:9000/", "
 
 
 def test_the_manifests():
-    assert list(services) == ["qwen-chat", "character", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "framepack", "wan", "animation", "face", "blender", "code"]
-    assert [s.group for s in services.values()] == ["Chat", "Chat", "Audio", "Audio", "Audio", "Audio", "Image", "Image", "Video", "Video", "Video", "Video", "3D", "Code"]
+    assert list(services) == ["qwen-chat", "character", "assistant", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "framepack", "wan", "animation", "face", "blender", "code"]
+    assert [s.group for s in services.values()] == ["Chat", "Chat", "Chat", "Audio", "Audio", "Audio", "Audio", "Image", "Image", "Video", "Video", "Video", "Video", "3D", "Code"]
     assert services["qwen-chat"].url == "http://127.0.0.1:9000" and services["chatterbox"].url == "http://chatterbox:8000"
     assert [s.id for s in services.values() if s.embed] == ["stable-diffusion"]
 
@@ -43,6 +43,8 @@ def test_routes(public, service, internal):
     ("qwen-chat", "POST", "/api/tools/web_search", False),
     ("qwen-image", "POST", "/api/controlnet/models/x/download", False),
     ("character", "POST", "/api/chats/x/messages", False),  # it asks the others, which take turns themselves
+    ("assistant", "POST", "/api/chats/x/messages", False),
+    ("qwen-chat", "POST", "/api/files/x/keep", False),
     ("qwen-image", "POST", "/api/generate", True),
     ("framepack", "POST", "/api/join", False),
     ("framepack", "POST", "/api/upscale", True),

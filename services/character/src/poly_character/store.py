@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
 import threading
 import time
@@ -13,7 +12,8 @@ from typing import Any, Collection, Optional, Sequence
 
 from pydantic import BaseModel
 
-from .models import YOU, Me, Part, Profile, Scene, ToolUse, Voice
+from .files import delete_recordings, save_recording
+from .models import NARRATOR, YOU, Me, Part, Profile, Scene, ToolUse, Voice
 from .temperament import tint
 
 CHATS = """(
@@ -24,12 +24,13 @@ CHATS = """(
 MESSAGES = """(
     id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
     role TEXT NOT NULL, text TEXT NOT NULL, parts TEXT, thought TEXT NOT NULL DEFAULT '', audio TEXT, voice TEXT, speech_error TEXT, created REAL NOT NULL,
-    tools TEXT, character_id TEXT, name TEXT, action TEXT NOT NULL DEFAULT '', context TEXT NOT NULL DEFAULT ''
+    tools TEXT, character_id TEXT, name TEXT, action TEXT NOT NULL DEFAULT '', context TEXT NOT NULL DEFAULT '',
+    yours INTEGER NOT NULL DEFAULT 0
 )"""
 # chats.character_id is the first character in a chat, and guests are the others. actions: what everyone in it is doing, by id, and by YOU.
 # context: what is happening around them.
 # messages.character_id is who said it, name what it was called if it is deleted by now, action what the speaker was doing, and context
-# what was happening then.
+# what was happening then. yours: you wrote it, whoever says it.
 # A memory without a chat_id belongs to the character in general. learned_in: the chat it comes from, wherever it is kept.
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS characters (
@@ -76,12 +77,15 @@ class Store:
         self._add_chats(data_dir / "characters-before-chats.db")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.executescript(SCHEMA)
-        # From before there were agents, several characters in a chat, and something happening around them.
+        # From before there were agents, several characters in a chat, something happening around them, and messages that you write for others.
         for table, column, kind in (("messages", "tools", "TEXT"), ("messages", "character_id", "TEXT"), ("messages", "name", "TEXT"),
                                     ("messages", "action", "TEXT NOT NULL DEFAULT ''"), ("chats", "actions", "TEXT NOT NULL DEFAULT '{}'"),
-                                    ("messages", "context", "TEXT NOT NULL DEFAULT ''"), ("chats", "context", "TEXT NOT NULL DEFAULT ''")):
+                                    ("messages", "context", "TEXT NOT NULL DEFAULT ''"), ("chats", "context", "TEXT NOT NULL DEFAULT ''"),
+                                    ("messages", "yours", "INTEGER NOT NULL DEFAULT 0")):
             if column not in {r["name"] for r in self._db.execute(f"PRAGMA table_info({table})")}:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+                if column == "yours":
+                    self._db.execute("UPDATE messages SET yours = 1 WHERE role = 'user'")
         self._db.execute("UPDATE messages SET character_id = (SELECT character_id FROM chats WHERE id = chat_id) WHERE role = 'character' AND character_id IS NULL")
 
     def close(self) -> None:
@@ -289,7 +293,7 @@ class Store:
             recorded = (self.outputs / audio).stat().st_mtime if audio else None
         except OSError:  # deleted in the file manager
             audio = None
-        return {"id": row["id"], "role": row["role"], "character_id": row["character_id"], "name": row["called"], "action": row["action"],
+        return {"id": row["id"], "role": row["role"], "yours": bool(row["yours"]), "character_id": row["character_id"], "name": row["called"], "action": row["action"],
                 "context": row["context"] if row["context"] != row["context_before"] else None, "text": row["text"], "created": row["created"], "audio": audio, "recorded": recorded, "speech_error": row["speech_error"],
                 "parts": [Part(**p).model_dump() for p in json.loads(row["parts"])] if row["parts"] else [],
                 "voice": json.loads(row["voice"]) if row["voice"] else None, "thought": row["thought"], "learned": learned or [],
@@ -331,13 +335,14 @@ class Store:
         return found[0] if found else None
 
     def add_message(self, chat_id: str, character_id: Optional[str], text: str, parts: Sequence[Part] = (), thought: str = "",
-                    tools: Sequence[ToolUse] = ()) -> int:
-        """``character_id``: who says it. None: you."""
+                    tools: Sequence[ToolUse] = (), yours: bool = False) -> int:
+        """``character_id``: who says it. None: you; NARRATOR: nobody, it is what happens. ``yours``: you wrote it for that character."""
+        role = "narrator" if character_id == NARRATOR else "character" if character_id else "user"
+        who = character_id if role == "character" else None
         chat = self.chat(chat_id)
-        return self._run("INSERT INTO messages (chat_id, role, character_id, action, context, text, parts, thought, tools, created) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", chat_id, "character" if character_id else "user", character_id,
-                         chat["actions"].get(character_id or YOU, ""), chat["context"], text, _json(parts) if parts else None, thought,
-                         _json(tools) if tools else None, time.time()).lastrowid
+        return self._run("INSERT INTO messages (chat_id, role, character_id, action, context, text, parts, thought, tools, created, yours) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", chat_id, role, who, chat["actions"].get(character_id or YOU, ""), chat["context"], text, _json(parts) if parts else None, thought,
+                         _json(tools) if tools else None, time.time(), int(yours or not who)).lastrowid
 
     def set_speech_error(self, message_id: int, error: str) -> None:
         self._run("UPDATE messages SET speech_error = ? WHERE id = ?", error, message_id)
@@ -374,28 +379,13 @@ class Store:
 
     def set_speech(self, character: dict[str, Any], message: dict[str, Any], wav: bytes, voice: Voice, parts: list[Part]) -> None:
         """The recording of a message, in place of the one it has, and how it was made."""
-        audio = self._save_audio(character, message, wav)
+        audio = save_recording(self.outputs, character, message["id"], message["text"], wav)
         old = self._all("SELECT audio FROM messages WHERE id = ?", message["id"])
         self._run("UPDATE messages SET audio = ?, voice = ?, parts = ?, speech_error = NULL WHERE id = ?", audio, voice.model_dump_json(), _json(parts), message["id"])
         self._delete_audio([r for r in old if r["audio"] != audio])
 
-    def _save_audio(self, character: dict[str, Any], message: dict[str, Any], wav: bytes) -> str:
-        """In a folder per character, with the words next to it, as the file manager shows them."""
-        slug = re.sub(r"[^\w-]+", "-", character["name"], flags=re.UNICODE).strip("-_")[:40] or "character"
-        name = f"{slug}-{character['id'][:6]}/{time.strftime('%Y%m%d-%H%M%S')}-{message['id']}"
-        file = self.outputs / f"{name}.wav"
-        file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_bytes(wav)
-        file.with_suffix(".txt").write_text(message["text"], encoding="utf-8")
-        return f"{name}.wav"
-
     def _delete_audio(self, rows: list[sqlite3.Row]) -> None:
-        for name in (r["audio"] for r in rows if r["audio"]):
-            file = self.outputs / name
-            file.unlink(missing_ok=True)
-            file.with_suffix(".txt").unlink(missing_ok=True)
-            if file.parent.is_dir() and not any(file.parent.iterdir()):
-                file.parent.rmdir()
+        delete_recordings(self.outputs, [r["audio"] for r in rows if r["audio"]])
 
     # ------------------------------------------------------------------ memory
 

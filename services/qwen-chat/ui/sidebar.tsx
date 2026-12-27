@@ -1,11 +1,11 @@
 import { cn } from "cn"
-import { Download, Loader2, MoreHorizontal, Pencil, Plus, Search, Settings2, Trash2 } from "lucide-react"
+import { Download, Loader2, MoreHorizontal, Pencil, Plus, Search, Trash2 } from "lucide-react"
 import { ask, confirm } from "@/components/dialogs"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Input } from "@/components/ui/input"
 import { attempt, request, send } from "@/lib/api"
-import { API, type ChatRow } from "./api"
+import type { ChatRow } from "./api"
 import type { Chats } from "./chats"
 
 function age(seconds: number): string {
@@ -13,8 +13,9 @@ function age(seconds: number): string {
   return days <= 0 ? "Today" : days === 1 ? "Yesterday" : days < 7 ? "This week" : days < 31 ? "This month" : "Older"
 }
 
-export function Sidebar({ chats, onSettings, onOpen }: { chats: Chats; onSettings: () => void; onOpen?: () => void }) {
-  const { chats: rows, query, setQuery, openId, go, live, setJump } = chats
+/** header and footer: what is above and below the chats. */
+export function Sidebar({ chats, header, footer, onOpen }: { chats: Chats; header?: React.ReactNode; footer?: React.ReactNode; onOpen?: () => void }) {
+  const { api, chats: rows, query, setQuery, openId, go, live, setJump } = chats
   const open = (id: string | null) => {
     go(id)
     onOpen?.()
@@ -22,14 +23,14 @@ export function Sidebar({ chats, onSettings, onOpen }: { chats: Chats; onSetting
   const rename = async (chat: ChatRow) => {
     const title = await ask({ title: "Rename this chat", value: chat.title, action: "Rename" })
     if (title) await attempt(async () => {
-      await send("PATCH", `${API}/chats/${chat.id}`, { title: title.slice(0, 200) })
+      await send("PATCH", `${api}/chats/${chat.id}`, { title: title.slice(0, 200) })
       await chats.reload(chat.id)
     })
   }
   const remove = async (chat: ChatRow) => {
     if (!(await confirm({ title: `Delete "${chat.title}"?`, description: "Its messages and attachments are deleted too. This can't be undone.", action: "Delete", destructive: true }))) return
     await attempt(async () => {
-      await request(`${API}/chats/${chat.id}`, { method: "DELETE" })
+      await request(`${api}/chats/${chat.id}`, { method: "DELETE" })
       if (chat.id === openId) go(null)
       await chats.refreshList()
     })
@@ -37,6 +38,7 @@ export function Sidebar({ chats, onSettings, onOpen }: { chats: Chats; onSetting
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {header}
       <div className="space-y-2 p-3">
         <Button variant="outline" className="w-full justify-start" onClick={() => open(null)}>
           <Plus /> New chat
@@ -78,7 +80,7 @@ export function Sidebar({ chats, onSettings, onOpen }: { chats: Chats; onSetting
                     <Pencil /> Rename
                   </DropdownMenuItem>
                   <DropdownMenuItem asChild>
-                    <a href={`${API}/chats/${chat.id}/export`} download>
+                    <a href={`${api}/chats/${chat.id}/export`} download>
                       <Download /> Export as Markdown
                     </a>
                   </DropdownMenuItem>
@@ -92,11 +94,7 @@ export function Sidebar({ chats, onSettings, onOpen }: { chats: Chats; onSetting
         ))}
         {rows?.length === 0 && <p className="text-muted-foreground p-4 text-center">{query ? "No chat has these words" : "Your chats appear here"}</p>}
       </nav>
-      <div className="border-t p-2">
-        <Button variant="ghost" className="w-full justify-start" onClick={onSettings}>
-          <Settings2 /> Chat settings
-        </Button>
-      </div>
+      {footer && <div className="border-t p-2">{footer}</div>}
     </div>
   )
 }

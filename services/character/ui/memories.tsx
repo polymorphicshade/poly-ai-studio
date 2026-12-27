@@ -10,15 +10,15 @@ import { API, type Memory } from "./api"
 type Draft = { key: string; id?: number; text: string; learned: boolean; everywhere?: boolean }
 
 /** The memories of a character, or with ``chat`` those that only belong to that chat, to be changed and then saved with the rest of a
- * form. A character that doesn't exist yet (undefined), or a chat (""), has none. */
-export function useMemories(character: string | undefined, chat: string | null, onError: (reason: string) => void) {
+ * form. A character that doesn't exist yet (undefined), or a chat (""), has none. api: whose they are, if not a character's. */
+export function useMemories(character: string | undefined, chat: string | null, onError: (reason: string) => void, api = `${API}/characters`) {
   const [known, setKnown] = useState<Memory[]>([])
   const [drafts, setDrafts] = useState<Draft[] | null>(character && chat !== "" ? null : [])
   // biome-ignore lint: loads once
   useEffect(() => {
     if (!character || chat === "") return
-    getJson<Memory[]>(`${API}/characters/${character}/memories`).then((all) => {
-      const found = all.filter((m) => m.chat_id === chat)
+    getJson<Memory[]>(`${api}/${character}/memories`).then((all) => {
+      const found = api === `${API}/characters` ? all.filter((m) => m.chat_id === chat) : all
       setKnown(found)
       setDrafts(found.map((m) => ({ key: String(m.id), id: m.id, text: m.text, learned: m.learned })))
     }, (e) => onError(reason(e)))
@@ -27,7 +27,7 @@ export function useMemories(character: string | undefined, chat: string | null, 
   /** ``owner`` and ``home`` are the ids of the character and the chat, which are new when these have just been made. */
   const save = async (owner: string, home: string | null) => {
     if (!drafts) return
-    const base = `${API}/characters/${owner}/memories`
+    const base = `${api}/${owner}/memories`
     const kept = new Map(drafts.flatMap((m) => (m.id && m.text.trim() ? [[m.id, m] as const] : [])))
     for (const m of known) {
       const now = kept.get(m.id)

@@ -218,7 +218,7 @@ def test_a_system_message_from_before_there_were_groups(client, gateway):
     chat = client.post(f"/api/characters/{mara}/chats", json={"characters": [mara, teo]}).json()["id"]
     client.say(chat, "Hi")
     assert "\n  - Teo\n" in prompt(gateway) and "Answer with JSON:" in prompt(gateway)
-    assert {p["name"] for p in client.get("/api/system-message").json()["places"] if p["always"]} == {"others", "format"}
+    assert {p["name"] for p in client.get("/api/system-message").json()["places"] if p["always"]} == {"others", "narrator", "format"}
 
 
 def test_the_summary_has_names_and_actions():
@@ -361,6 +361,86 @@ def test_interrupting_several(client, gateway, three):
     client.until(chat, "speaking")
     now = client.post(f"/api/chats/{chat}/stop").json()
     assert now["state"] == "idle" and now["next"] == [] and everyone(now) == ["Hi all", "Mara"]
+
+
+# ---------------------------------------------------------------------- speaking for others
+
+
+def test_speaking_for_a_character(client, gateway, group):
+    chat, mara, teo = group
+    client.put(f"/api/characters/{mara}", json={"name": "Mara", "tagline": "Bartender", "voice": VOICE, "temperament": {"sarcasm": 80}})
+    gateway.addressed = ["Teo"]
+    now = client.say(chat, "Teo, wake up!", sender=mara, action="knocking on his glass")
+    first, reply = now["messages"]
+    assert (first["role"], first["name"], first["yours"], first["action"], first["thought"]) == ("character", "Mara", True, "knocking on his glass", "")
+    assert first["audio"] and first["parts"][0]["undertone"] == "sarcasm" and gateway.speech[0][0].startswith("/api/qwen-tts")  # in her voice
+    assert (reply["name"], reply["yours"]) == ("Teo", False) and now["actions"] == {mara: "knocking on his glass"}
+    assert heard(gateway).startswith("(") and "Mara: Teo, wake up!" in heard(gateway)  # to him it is like any other of hers
+    asked = gateway.choosing[-1]
+    assert asked["response_format"]["json_schema"]["schema"]["properties"]["characters"]["items"]["enum"] == ["Teo", mind.EVERYONE, mind.PERSON]
+    assert 'which is by "Mara"' in asked["messages"][0]["content"] and "can be meant as well" in asked["messages"][0]["content"]
+
+    # She takes it for something she said herself, and doesn't write it again.
+    client.post(f"/api/chats/{chat}/turn", json={"character_id": mara, "wait": True})
+    assert [m["role"] for m in gateway.chats[-1]["messages"][1:]] == ["user", "assistant", "user"] and "Teo, wake up!" in gateway.chats[-1]["messages"][2]["content"]
+
+    # Said to you, nobody else answers it.
+    gateway.addressed = [mind.PERSON]
+    now = client.say(chat, "And who are you?", sender=mara)
+    assert len(now["messages"]) == 1 and now["state"] == "idle" and now["error"] is None
+    # Asking for a reply then answers it, and leaves what you wrote alone.
+    gateway.addressed = ["Teo"]
+    now = client.post(f"/api/chats/{chat}/reply", json={"wait": True}).json()
+    assert [(m["name"], m["yours"]) for m in now["messages"][-2:]] == [("Mara", True), ("Teo", False)] and now["total"] == 5
+    assert client.post(f"/api/chats/{chat}/messages", json={"text": "Hi", "sender": "someone"}).status_code == 404
+
+
+def test_speaking_for_the_only_character(client, gateway):
+    chat = client.make()
+    mara = client.owner(chat)
+    now = client.say(chat, "I own this place.", sender=mara)
+    assert [m["role"] for m in now["messages"]] == ["character"] and gateway.chats == gateway.choosing == []
+    client.say(chat, "Nice place")  # she knows what she said
+    assert "I own this place." in gateway.chats[-1]["messages"][2]["content"]
+    # Saying it for her while she is thinking about it takes the place of her own reply.
+    gateway.hold = {"qwen-chat"}
+    client.post(f"/api/chats/{chat}/messages", json={"text": "Whose is it?"})
+    client.until(chat, "thinking")
+    client.post(f"/api/chats/{chat}/messages", json={"text": "Mine.", "sender": mara})
+    gateway.hold = set()
+    now = client.until(chat, "idle")
+    assert [m["text"] for m in now["messages"][-2:]] == ["Whose is it?", "Mine."]
+
+
+def test_the_narrator(client, gateway, group):
+    chat, mara, teo = group
+    client.say(chat, "Hi", character_id=mara)
+    assert "narrator" not in prompt(gateway).lower()
+    gateway.addressed = ["Teo"]
+    now = client.say(chat, "The door flies open. Teo hides under the table.", sender="narrator")
+    told, reply = now["messages"]
+    assert (told["role"], told["character_id"], told["name"], told["yours"], told["audio"]) == ("narrator", None, None, True, False) and reply["name"] == "Teo"
+    assert "[Narrator: The door flies open. Teo hides under the table.]" in heard(gateway) and "Take it as Teo's own" in prompt(gateway)
+    assert "Choose the one who is told to do something" in gateway.choosing[-1]["messages"][0]["content"] and mind.PERSON not in gateway.choosing[-1]["response_format"]["json_schema"]["schema"]["properties"]["characters"]["items"]["enum"]
+    assert "Narrator: The door flies open." in gateway.choosing[-1]["messages"][1]["content"]
+    # Only to set the scene
+    now = client.say(chat, "It gets dark.", sender="narrator", reply=False)
+    assert len(now["messages"]) == 1
+    assert client.post(f"/api/chats/{chat}/messages/{now['messages'][0]['id']}/speak").status_code == 409
+    assert client.post(f"/api/chats/{chat}/messages", json={"text": "x", "sender": "narrator", "action": "x"}).status_code == 422
+    # With one character, it is that one who goes along.
+    alone = client.make(system_message="You are {name}.")
+    client.say(alone, "Mara falls asleep.", sender="narrator")
+    assert "[Narrator: Mara falls asleep.]" in heard(gateway) and "# The narrator" in prompt(gateway) and len(gateway.choosing) == 1
+    client.delete(f"/api/chats/{alone}/messages")
+    client.say(alone, "Hi")
+    assert "# The narrator" not in prompt(gateway)
+
+
+def test_the_summary_names_the_narrator():
+    mara = {"id": "mara", "actions": {}} | Profile(name="Mara").model_dump()
+    messages = [{"role": "narrator", "character_id": None, "name": None, "action": "", "context": None, "text": "It rains."}]
+    assert mind.summary_request(mara, "", messages)["messages"][1]["content"].endswith("Narrator: It rains.")
 
 
 # ---------------------------------------------------------------------- actions that the model thinks up
@@ -535,13 +615,14 @@ def test_a_database_from_before_there_were_groups(client, gateway, settings):
     chat = client.make(greeting="Hello.")
     client.say(chat, "Hi")
     db = sqlite3.connect(settings.data_dir / "characters.db")
-    for table, column in (("messages", "character_id"), ("messages", "name"), ("messages", "action"), ("chats", "actions"), ("messages", "context"), ("chats", "context")):
+    for table, column in (("messages", "character_id"), ("messages", "name"), ("messages", "action"), ("chats", "actions"), ("messages", "context"), ("chats", "context"), ("messages", "yours")):
         db.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
     db.execute("DROP TABLE guests")
     db.commit()
     db.close()
     with Client(create_app(settings, gateway)) as again:
         now = again.get(f"/api/chats/{chat}/messages").json()
+        assert [m["yours"] for m in now["messages"]] == [False, True, False]
         assert [(m["character_id"], m["name"], m["action"]) for m in now["messages"]] == [(again.owner(chat), "Mara", ""), (None, None, ""), (again.owner(chat), "Mara", "")]
         assert now["actions"] == {} and now["context"] == "" and now["messages"][0]["context"] is None and again.say(chat, "Again")["error"] is None
         assert [m["role"] for m in gateway.chats[-1]["messages"][1:]] == ["user", "assistant", "user", "assistant", "user"]

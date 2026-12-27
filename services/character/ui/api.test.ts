@@ -33,7 +33,9 @@ test("a chat without a name", () => {
 })
 
 test("actions show where they change", () => {
-  const did = (character_id: string | null, action: string) => ({ character_id, action })
+  const did = (character_id: string | null, action: string) => ({ role: character_id ? ("character" as const) : ("user" as const), character_id, action })
+  // The narrator does nothing, which changes nothing.
+  expect(newActions([did(null, "sitting"), { role: "narrator", character_id: null, action: "" }, did(null, "sitting")])).toEqual(["sitting", "", ""])
   expect(newActions([did(null, "standing"), did("m", ""), did(null, "standing"), did("m", "standing"), did(null, ""), did(null, "standing")])).toEqual(["standing", "", "", "standing", "", "standing"])
 })
 
