@@ -16,6 +16,7 @@ Pace = Literal["very_slow", "slow", "normal", "fast", "very_fast"]
 YOU = "user"      # the key of what you do, next to the ids of the characters
 MOST_IN_CHAT = 8  # characters
 Action = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
+Context = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
 
 
 class Manner(BaseModel):
@@ -179,11 +180,12 @@ class Cast(BaseModel):
 
 
 class ScenarioFile(Scene):
-    """The settings of a chat to keep: the scene, who is in it and what everyone is doing. The characters are only named: they have files of their own.
+    """The settings of a chat to keep: the scene, who is in it, what is happening and what everyone is doing. The characters are only named: they have files of their own.
     Messages, and what was learned from them, are not part of it."""
 
     type: Literal["scenario"]
     version: Literal[1] = 1
+    context: Context = Field("", description="What is happening at the start")
     action: Action = Field("", description="What you are doing at the start")
     characters: list[Cast] = Field(min_length=1, max_length=MOST_IN_CHAT)
 

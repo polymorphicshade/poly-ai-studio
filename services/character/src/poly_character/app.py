@@ -17,7 +17,7 @@ from pydantic import BaseModel, Field, StringConstraints
 from . import __version__
 from .config import Settings
 from .mind import ALWAYS, PLACES, SYSTEM_MESSAGE
-from .models import YOU, Action, Cast, CharacterFile, Manner, Me, NewCharacter, NewChat, Part, Profile, SavedMemory, ScenarioFile, Scene, Voice
+from .models import YOU, Action, Cast, CharacterFile, Context, Manner, Me, NewCharacter, NewChat, Part, Profile, SavedMemory, ScenarioFile, Scene, Voice
 from .rooms import Nothing, Rooms
 from .speech import speakable
 from .store import NotFound, Store
@@ -42,8 +42,8 @@ class How(BaseModel):
 
 
 class Answer(How):
-    character_id: Optional[str] = Field(None, description="Who answers, if several characters are in the chat. null: the one who was asked or spoke last; "
-                                                          "for another reply, the one it is by")
+    character_id: Optional[str] = Field(None, description="Who answers, if several characters are in the chat. null: whoever you are talking "
+                                                          "to, which the chat model finds out; for another reply, the one it is by")
 
 
 class Turn(How):
@@ -54,12 +54,22 @@ class NewMessage(Answer):
     text: Text
     action: Optional[Action] = Field(None, description="What you are doing from now on, e.g. 'standing at the window'. It counts until you change it. "
                                                        "Empty: nothing any more. null: the same as before")
+    context: Optional[Context] = Field(None, description="What is happening from now on, e.g. 'The lights just went out'. It counts until you change it. "
+                                                         "Empty: nothing any more. null: the same as before")
     reply: bool = Field(True, description="false: nobody answers. The message is only added, and you can ask for a turn later")
 
 
 class Doing(BaseModel):
     character_id: Optional[str] = Field(None, description="Who does it. null: you")
     action: Action = Field(description="In your own words. Empty: nothing in particular")
+
+
+class Acting(BaseModel):
+    character_id: str = Field(description="Who does something")
+
+
+class Happening(BaseModel):
+    context: Context = Field(description="In your own words. Empty: nothing in particular")
 
 
 class Memory(BaseModel):
@@ -298,25 +308,26 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
 
     @app.get("/api/chats/{chat_id}/export", tags=["files"], summary="Save the settings of a chat as a file", response_model=ScenarioFile)
     async def export_chat(chat_id: str):
-        """The scene, who is in it, what everyone is doing, and the memories that you wrote for this chat. The characters are only named: they are
+        """The scene, who is in it, what is happening, what everyone is doing, and the memories that you wrote for this chat. The characters are only named: they are
         saved by themselves. Messages are not in it, nor is what was learned from them."""
         chat = store.chat(chat_id)
         cast = [Cast(id=i, name=store.get(i)["name"], action=chat["actions"].get(i, ""), memories=[
             SavedMemory(text=m["text"]) for m in store.memories(i, chat_id) if m["chat_id"] and not m["learned"]]) for i in chat["characters"]]
         return _file(chat["title"] or ", ".join(c.name for c in cast), "scenario", ScenarioFile(
-            type="scenario", **{k: chat[k] for k in Scene.model_fields}, action=chat["actions"].get(YOU, ""), characters=cast))
+            type="scenario", **{k: chat[k] for k in Scene.model_fields}, context=chat["context"], action=chat["actions"].get(YOU, ""), characters=cast))
 
     @app.post("/api/chats/import", tags=["files"], status_code=201, summary="Start a chat from a file with its settings")
     async def import_chat(file: ScenarioFile):
         """Its characters have to be here. They are found by their id, or else by their name, the newest one first."""
         characters = _found(file.characters, sorted(store.list(), key=lambda c: -c["created"]))
         chat_id = store.add_chat(characters, file.scene)["id"]
+        store.set_context(chat_id, file.context)
         store.set_action(chat_id, YOU, file.action)
         for character_id, member in zip(characters, file.characters):
             store.set_action(chat_id, character_id, member.action)
             for memory in member.memories:
                 store.add_memory(character_id, memory.text, chat_id, memory.learned)
-        store.greet(chat_id, file.greeting)  # with what the first one is doing
+        store.greet(chat_id, file.greeting)  # with what is happening and what the first one is doing
         return described(store.chat(chat_id))
 
     @app.get("/api/chats/{chat_id}", tags=["chat"], summary="A chat's scene")
@@ -341,6 +352,21 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
         store.set_action(chat_id, doing.character_id or YOU, doing.action)
         return described(store.chat(chat_id))
 
+    @app.post("/api/chats/{chat_id}/action", tags=["chat"], summary="Think up what a character is doing")
+    async def act(chat_id: str, acting: Acting):
+        """The chat model finds something that fits the character, what was said last, what is happening and what everyone is doing. It takes the place of
+        the character's action, and nobody says anything. Ask again for something else."""
+        store.chat(chat_id)
+        await rooms.act(chat_id, acting.character_id)
+        return described(store.chat(chat_id))
+
+    @app.put("/api/chats/{chat_id}/context", tags=["chat"], summary="Say what is happening")
+    async def set_context(chat_id: str, happening: Happening):
+        """Around everyone, apart from what each of them is doing and from what is said. It counts from the next reply on, until it changes, and more than
+        the ``situation``, which is how the chat began. Each message where it is something new has it as ``context``."""
+        store.set_context(chat_id, happening.context)
+        return described(store.chat(chat_id))
+
     @app.delete("/api/chats/{chat_id}", tags=["chat"], status_code=204, summary="Delete a chat with its messages and its own memories")
     async def delete_chat(chat_id: str):
         store.chat(chat_id)
@@ -348,15 +374,16 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
         store.delete_chat(chat_id)
 
     def conversation(chat_id: str, limit: int = -1, before: Optional[int] = None, after: int = 0) -> dict[str, Any]:
-        actions = store.chat(chat_id)["actions"]
-        return {"messages": [shown(m) for m in store.messages(chat_id, limit, after, before)], "total": store.count(chat_id), "actions": actions} \
-            | rooms.status(chat_id)
+        chat = store.chat(chat_id)
+        return {"messages": [shown(m) for m in store.messages(chat_id, limit, after, before)], "total": store.count(chat_id),
+                "actions": chat["actions"], "context": chat["context"]} | rooms.status(chat_id)
 
     @app.get("/api/chats/{chat_id}/messages", tags=["chat"], summary="The conversation")
     async def messages(chat_id: str, limit: int = Query(100, ge=1, le=1000), before: Optional[int] = Query(None, description="Only messages older than this one")):
         """The newest messages, oldest first. ``state`` is ``thinking`` while a character writes, ``speaking`` while a message that is
-        already there is being recorded (``recording`` says which), else ``idle``. ``speaker`` is who writes, or was the last one to be asked, and
-        ``replacing`` the message that makes way for the new one. ``using`` is
+        already there is being recorded (``recording`` says which), else ``idle``. ``speaker`` is who writes, or was the last one to be asked, null while the
+        chat model finds out whom you are talking to, and ``replacing`` the message that makes way for the new one. ``context`` of a message is what was
+        happening from there on, or null if that was the same as before. ``using`` is
         the tool that an agent uses at this moment, and ``tools`` of a message those it used for it. ``error`` says why there is no reply."""
         return conversation(chat_id, limit, before)
 
@@ -364,7 +391,8 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
     async def say(chat_id: str, message: NewMessage):
         """Returns your message, and with ``wait`` also the reply. Otherwise ask for the messages again until ``state`` is ``idle``."""
         store.chat(chat_id)
-        message_id = await rooms.say(chat_id, message.text, message.speak, message.utc_offset, message.action, message.character_id, message.reply)
+        message_id = await rooms.say(chat_id, message.text, message.speak, message.utc_offset, message.action, message.character_id, message.reply,
+                                     message.context)
         if message.wait:
             await rooms.settled(chat_id)
         return conversation(chat_id, after=message_id - 1)

@@ -124,7 +124,7 @@ def test_arguments_the_model_wrote_wrong_are_not_sent_back():
 
 def test_tools_count_when_a_conversation_gets_long():
     mara = {"id": "mara", "agent": True}
-    message = {"id": 1, "role": "character", "character_id": "mara", "name": "Mara", "action": "", "text": "Hm.", "created": 0, "parts": [], "thought": "",
+    message = {"id": 1, "role": "character", "character_id": "mara", "name": "Mara", "action": "", "context": None, "text": "Hm.", "created": 0, "parts": [], "thought": "",
                "tools": [ToolUse(name="web_search", arguments="{}", result="x" * 2000).model_dump()]}
     many = [message | {"id": i} for i in range(60)]
     assert mind.to_summarize(many, mara, 20_000) and not mind.to_summarize(many, mara | {"agent": False}, 20_000)

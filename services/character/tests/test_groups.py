@@ -3,13 +3,14 @@
 import base64
 import io
 import json
+import re
 import sqlite3
 
 import pytest
 from conftest import WAV, Client, answer
 from PIL import Image
 
-from poly_character import mind
+from poly_character import mind, rooms
 from poly_character.app import create_app
 from poly_character.models import Profile, Scene
 
@@ -48,7 +49,7 @@ def group(client):
 def test_an_action_counts_until_it_changes(client, gateway):
     chat = client.make()
     client.say(chat, "Hi")
-    assert "going on at this moment" not in heard(gateway)
+    assert "at this moment" not in heard(gateway)
     now = client.say(chat, "Look", action=" standing on the table ")
     assert now["actions"] == {"user": "standing on the table"} and now["messages"][0]["action"] == "standing on the table" and now["messages"][0]["text"] == "Look"
     assert "(The other person, from now on: standing on the table)\nLook" in heard(gateway) and "- The other person: standing on the table" in heard(gateway)
@@ -119,7 +120,7 @@ def test_characters_answer_each_other(client, gateway, group):
 def test_choosing_who_answers(client, gateway, group):
     chat, mara, teo = group
     assert client.say(chat, "Teo?", character_id=teo)["messages"][-1]["character_id"] == teo
-    assert client.say(chat, "Go on")["messages"][-1]["character_id"] == teo  # the one who was asked last
+    assert client.say(chat, "Go on")["messages"][-1]["character_id"] == teo  # the model can't tell, so it is the one who spoke last
     now = client.say(chat, "Never mind", reply=False)
     assert len(now["messages"]) == 1 and now["state"] == "idle" and len(gateway.chats) == 2
     now = client.post(f"/api/chats/{chat}/turn", json={"character_id": mara, "wait": True}).json()
@@ -152,7 +153,7 @@ def test_the_next_one_while_someone_speaks(client, gateway):
     now = client.until(chat, "idle")
     assert [(m["name"], m["audio"]) for m in now["messages"]] == [(None, False), ("Mara", True), ("Teo", True)]
     assert [path.split("/")[2] for path, _ in gateway.speech] == ["qwen-tts", "chatterbox"]
-    assert gateway.gpu == [("qwen-chat", "qwen-tts"), ("qwen-tts", "qwen-tts"), ("qwen-chat", "chatterbox"), ("chatterbox", "chatterbox")]
+    assert gateway.gpu == [("qwen-chat", "qwen-tts"), ("qwen-chat", "qwen-tts"), ("qwen-tts", "qwen-tts"), ("qwen-chat", "chatterbox"), ("chatterbox", "chatterbox")]
 
 
 def test_a_turn_that_fails_can_be_told_from_another_reply_that_fails(client, gateway, group):
@@ -222,22 +223,168 @@ def test_a_system_message_from_before_there_were_groups(client, gateway):
 
 def test_the_summary_has_names_and_actions():
     mara, teo = ({"id": n.lower(), "actions": {}} | Profile(name=n).model_dump() for n in ("Mara", "Teo"))
-    messages = [{"role": "user", "character_id": None, "name": None, "action": "sitting", "text": "Hi"},
-                {"role": "character", "character_id": "teo", "name": "Teo", "action": "", "text": "Oh."}]
+    messages = [{"role": "user", "character_id": None, "name": None, "action": "sitting", "context": "It rains.", "text": "Hi"},
+                {"role": "character", "character_id": "teo", "name": "Teo", "action": "", "context": None, "text": "Oh."}]
     asked = mind.summary_request(mara, "", messages, [teo])["messages"]
     assert "between Mara, Teo and another person" in asked[0]["content"]
-    assert asked[1]["content"].endswith("(The other person, from now on: sitting)\nThe other person: Hi\nTeo: Oh.")
+    assert asked[1]["content"].endswith("(From here on, this was happening: It rains.)\n(The other person, from now on: sitting)\nThe other person: Hi\nTeo: Oh.")
 
 
 def test_time_passes_between_characters():
     mara, teo = ({"id": n.lower()} | Profile(name=n).model_dump() for n in ("Mara", "Teo"))
-    messages = [{"id": 1, "role": "character", "character_id": who, "name": who.title(), "action": "", "text": "Hm.", "created": 0.0, "parts": [], "thought": "", "tools": []}
+    messages = [{"id": 1, "role": "character", "character_id": who, "name": who.title(), "action": "", "context": None, "text": "Hm.", "created": 0.0, "parts": [], "thought": "", "tools": []}
                 for who in ("mara", "teo")]
-    scene = Scene().model_dump() | {"actions": {}}
+    scene = Scene().model_dump() | {"actions": {}, "context": ""}
     last = lambda speaker, other, now, shown=messages: mind.reply_request(speaker, scene, [], "", shown, 0, [other], now)["messages"][-1]["content"]
     assert last(mara, teo, 60).endswith("Teo: Hm.") and last(mara, teo, 7200).endswith("Teo: Hm.\n(2 hours later: Thursday, 01 January 1970, 02:00)")
     assert last(teo, mara, 7200).startswith("(2 hours later:") and last(teo, mara, 60) == mind.GOES_ON
     assert last(mara, teo, 0, []) == f"(Thursday, 01 January 1970, 00:00)\n{mind.OPEN}"
+
+
+# ---------------------------------------------------------------------- whom you are talking to
+
+
+def test_the_model_finds_out_whom_you_mean(client, gateway, group):
+    chat, mara, teo = group
+    client.put(f"/api/chats/{chat}/context", json={"context": "The power is out."})
+    client.put(f"/api/chats/{chat}/action", json={"character_id": mara, "action": "lighting a candle"})
+    gateway.addressed = ["Teo", "Mara"]
+    assert client.say(chat, "Hey Teo, seen any stars?")["messages"][-1]["name"] == "Teo"
+    assert "You are Teo" in prompt(gateway) and len(gateway.chats) == 1
+    asked = gateway.choosing[-1]
+    assert asked["response_format"]["json_schema"]["schema"]["properties"]["character"]["enum"] == ["Mara", "Teo"]
+    rules, question = (m["content"] for m in asked["messages"])
+    assert "- Mara: Bartender\n- Teo: Astronomer" in rules
+    assert "The other person: Hey Teo, seen any stars?" in question and "The power is out." in question and "- Mara: lighting a candle" in question
+    now = client.say(chat, "Mara, what did Teo say?")
+    assert now["messages"][-1]["name"] == "Mara" and now["speaker"] == mara and "Teo: Reply 1" in gateway.choosing[-1]["messages"][1]["content"]
+    # Not when there is nothing to find out.
+    client.say(chat, "You", character_id=teo)
+    client.say(chat, "Nobody", reply=False)
+    client.post(f"/api/chats/{chat}/turn", json={"wait": True})
+    client.post(f"/api/chats/{chat}/reply", json={"wait": True})
+    client.say(client.make(), "Hi")
+    assert len(gateway.choosing) == 2
+
+
+def test_finding_out_whom_you_mean_after_it_failed(client, gateway, group):
+    chat, mara, teo = group
+    client.say(chat, "Hi", character_id=mara)
+    gateway.down = {"qwen-chat"}
+    now = client.say(chat, "Teo?")
+    assert now["error"] and now["speaker"] is None and now["total"] == 3
+    gateway.down, gateway.addressed = set(), ["Teo"]
+    now = client.post(f"/api/chats/{chat}/reply", json={"wait": True}).json()
+    assert now["error"] is None and now["messages"][-1]["character_id"] == teo and now["total"] == 4
+    # Another message before it is known: it is found out for both together.
+    gateway.hold, gateway.addressed = {"qwen-chat"}, ["Mara"]
+    client.post(f"/api/chats/{chat}/messages", json={"text": "And"})
+    assert client.until(chat, "thinking")["speaker"] is None
+    client.post(f"/api/chats/{chat}/messages", json={"text": "you, Mara?", "reply": False})
+    gateway.hold = set()
+    now = client.until(chat, "idle")
+    assert [m["text"] for m in now["messages"][-3:-1]] == ["And", "you, Mara?"] and now["messages"][-1]["character_id"] == mara
+    assert "And\nThe other person: you, Mara?" in gateway.choosing[-1]["messages"][1]["content"]
+
+
+def test_reading_who_is_meant():
+    cast = [{"id": i, "name": n, "tagline": ""} for i, n in (("a", "Mara"), ("b", "Teo"), ("c", "Mara"))]
+    read = lambda text: mind.read_addressee(text, cast)
+    assert read('{"character": "Mara (2)"}') == "c" and read('{"character": "Mara (1)"}') == "a"
+    assert read("<think>Hm</think> teo.") == "b" and read('```json\n{"character": "Teo"}\n```') == "b"
+    assert read("") is None and read('{"character": 1}') is None and read("[]") is None and read("I can't say") is None
+
+
+# ---------------------------------------------------------------------- actions that the model thinks up
+
+
+def test_thinking_up_actions(client, gateway, group):
+    chat, mara, teo = group
+    client.put(f"/api/chats/{chat}/context", json={"context": "The power is out."})
+    client.say(chat, "Hi", character_id=mara)
+    act = lambda who=mara: client.post(f"/api/chats/{chat}/action", json={"character_id": who})
+    gateway.answers = ['{"action": "Mara is lighting a candle."}', '{"action": "*looking for a torch*"}', '{"action": "sighing"}']
+    assert act().json()["actions"] == {mara: "lighting a candle"}
+    reply, asked = gateway.chats
+    assert asked["messages"][0] == reply["messages"][0] and reply["messages"][1]["content"].startswith(asked["messages"][1]["content"])
+    assert '"text": "Reply 1"' in asked["messages"][-2]["content"]  # the model has read most of it already
+    assert "The power is out." in heard(gateway) and "write what Mara is doing from this moment on" in heard(gateway) and "Something new" not in heard(gateway)
+    assert asked["response_format"]["json_schema"]["schema"]["required"] == ["action"]
+    assert act().json()["actions"] == {mara: "looking for a torch"} and "isn't like any of these: lighting a candle\n" in heard(gateway)
+    act()
+    assert "isn't like any of these: lighting a candle; looking for a torch\n" in heard(gateway)
+    now = client.get(f"/api/chats/{chat}/messages").json()
+    assert now["total"] == 2 and [m["action"] for m in now["messages"]] == ["", ""] and now["actions"] == {mara: "sighing"}  # nobody said anything
+
+    # It counts for the next reply, after which only the current one shouldn't come again.
+    assert client.say(chat, "Well?", character_id=mara)["messages"][-1]["action"] == "sighing" and "- Mara: sighing" in heard(gateway)
+    gateway.answers = ['{"action": "waiting"}', '{"action": ""}']
+    act()
+    assert "isn't like any of these: sighing\n" in heard(gateway)
+    r = act()
+    assert r.status_code == 502 and "couldn't think of an action" in r.json()["detail"] and client.get(f"/api/chats/{chat}").json()["actions"] == {mara: "waiting"}
+    assert act("nobody").status_code == 404 and client.post("/api/chats/nope/action", json={"character_id": mara}).status_code == 404
+
+
+def test_only_so_many_actions_are_ruled_out(client, gateway):
+    chat = client.make()
+    gateway.answers = [json.dumps({"action": f"step {i}"}) for i in range(rooms.MOST_TRIED + 2)]
+    for _ in range(rooms.MOST_TRIED + 2):  # before anyone has said anything
+        assert client.post(f"/api/chats/{chat}/action", json={"character_id": client.owner(chat)}).status_code == 200
+    assert "step 0;" not in heard(gateway) and len(re.findall(r"step \d", heard(gateway))) == rooms.MOST_TRIED + 1  # the current one is also what she is doing
+
+
+def test_reading_an_action():
+    read = lambda text: mind.read_action(text, "Mara")
+    assert read('{"action": "Mara leans\\n  back"}') == "leans back" and read("Mara: nodding") == "nodding" and read("Marathon training") == "Marathon training"
+    assert read('{"action": "pouring \\"the good') == 'pouring "the good' and read('{"action": "Waits. Then sits."}') == "Waits. Then sits."
+    assert len(read(json.dumps({"action": "x" * 900}))) == 500
+    for bad in ("", "{}", '{"action": 3}', '{"act', "***"):
+        with pytest.raises(mind.Unreadable):
+            read(bad)
+
+
+# ---------------------------------------------------------------------- what is happening
+
+
+def test_what_is_happening_counts_until_it_changes(client, gateway, group):
+    chat, mara, teo = group
+    client.say(chat, "Hi", character_id=mara)
+    assert "Current context" not in heard(gateway)
+    client.put(f"/api/chats/{chat}/action", json={"action": "yawning"})
+    now = client.put(f"/api/chats/{chat}/context", json={"context": " The fire alarm goes off. "}).json()
+    assert now["context"] == "The fire alarm goes off." and now["actions"] == {"user": "yawning"}
+    now = client.post(f"/api/chats/{chat}/turn", json={"character_id": mara, "wait": True}).json()
+    assert [m["context"] for m in now["messages"]] == [None, None, "The fire alarm goes off."]
+    words = heard(gateway)
+    # An event that everyone is in the middle of, apart from what each of them does.
+    assert "[Current context." in words and words.index("The fire alarm goes off.") < words.index("(What people are doing") < words.index("- The other person: yawning")
+    assert "alarm" not in prompt(gateway)
+    client.post(f"/api/chats/{chat}/turn", json={"character_id": teo, "wait": True})
+    now = client.say(chat, "Out!", character_id=mara, context="Everyone is outside.")
+    assert now["context"] == now["messages"][0]["context"] == "Everyone is outside."
+    turns = [m["content"] for m in gateway.chats[-1]["messages"][1:]]
+    # The model still knows when what happened, and what is over.
+    assert turns[2] == f"{mind.GOES_ON}\n(From here on, this was happening: The fire alarm goes off.)"
+    assert "(From here on, this was happening: Everyone is outside.)" in turns[-1] and "The fire alarm" not in turns[-1].partition("[Current context.")[2]
+    now = client.say(chat, "Over", character_id=mara, context="")
+    assert now["messages"][0]["context"] == "" and "(What was happening before is over.)" in heard(gateway) and "[Current context." not in heard(gateway)
+    assert client.put(f"/api/chats/{chat}/context", json={"context": "x" * 4001}).status_code == 422
+    assert client.put("/api/chats/nope/context", json={"context": "x"}).status_code == 404
+
+
+def test_what_happened_once_is_only_recalled(client, gateway):
+    chat = client.make()
+    client.say(chat, "Hi", context="a" * 1000)
+    client.say(chat, "Hi", context="b")
+    everything = json.dumps(gateway.chats[-1]["messages"], ensure_ascii=False)
+    assert "a" * mind.MAX_PAST + "…" in everything and "a" * (mind.MAX_PAST + 1) not in everything
+    # The message where something began can go, and the next one has it then.
+    first = client.get(f"/api/chats/{chat}/messages").json()["messages"][0]
+    left = client.delete(f"/api/chats/{chat}/messages/{first['id']}").json()["messages"]
+    assert [m["context"] for m in left] == ["a" * 1000, "b", None]
+    client.delete(f"/api/chats/{chat}/messages")
+    assert client.get(f"/api/chats/{chat}").json()["context"] == "b"  # like the actions, it is part of the setting
 
 
 # ---------------------------------------------------------------------- files
@@ -276,6 +423,7 @@ def test_a_scenario_as_a_file(client, gateway, group):
     chat, mara, teo = group
     client.put(f"/api/chats/{chat}", json={"title": "Bar", "situation": "A slow night.", "user": "Sam", "greeting": "Hey", "learns": "chat"})
     client.put(f"/api/chats/{chat}/action", json={"action": "sitting at the bar"})
+    client.put(f"/api/chats/{chat}/context", json={"context": "The jukebox broke."})
     client.put(f"/api/chats/{chat}/action", json={"character_id": teo, "action": "sleeping"})
     client.post(f"/api/characters/{teo}/memories", json={"text": "The beer is off.", "chat_id": chat})
     gateway.answers = [answer(remember=[("Sam is loud.", 0)])]
@@ -283,13 +431,13 @@ def test_a_scenario_as_a_file(client, gateway, group):
     r = client.get(f"/api/chats/{chat}/export")
     file = r.json()
     assert "Bar.scenario.json" in r.headers["content-disposition"] and "HELLO" not in r.text and "loud" not in r.text
-    assert [(c["id"], c["name"], c["action"]) for c in file["characters"]] == [(mara, "Mara", ""), (teo, "Teo", "sleeping")] and file["action"] == "sitting at the bar"
+    assert [(c["id"], c["name"], c["action"]) for c in file["characters"]] == [(mara, "Mara", ""), (teo, "Teo", "sleeping")] and (file["action"], file["context"]) == ("sitting at the bar", "The jukebox broke.")
 
     made = client.post("/api/chats/import", json=file)
     assert made.status_code == 201
     made = made.json()
     old = client.get(f"/api/chats/{chat}").json()
-    assert made["id"] != chat and all(made[k] == old[k] for k in (*Scene.model_fields, "characters", "actions"))
+    assert made["id"] != chat and all(made[k] == old[k] for k in (*Scene.model_fields, "characters", "actions", "context"))
     assert said(client.get(f"/api/chats/{made['id']}/messages").json()) == [("Mara", "Hey")]
     known = [m["text"] for m in client.get(f"/api/characters/{teo}/memories", params={"chat_id": made["id"]}).json()]
     assert known == ["The beer is off."]
@@ -319,7 +467,7 @@ def test_a_database_from_before_there_were_groups(client, gateway, settings):
     chat = client.make(greeting="Hello.")
     client.say(chat, "Hi")
     db = sqlite3.connect(settings.data_dir / "characters.db")
-    for table, column in (("messages", "character_id"), ("messages", "name"), ("messages", "action"), ("chats", "actions")):
+    for table, column in (("messages", "character_id"), ("messages", "name"), ("messages", "action"), ("chats", "actions"), ("messages", "context"), ("chats", "context")):
         db.execute(f"ALTER TABLE {table} DROP COLUMN {column}")
     db.execute("DROP TABLE guests")
     db.commit()
@@ -327,5 +475,5 @@ def test_a_database_from_before_there_were_groups(client, gateway, settings):
     with Client(create_app(settings, gateway)) as again:
         now = again.get(f"/api/chats/{chat}/messages").json()
         assert [(m["character_id"], m["name"], m["action"]) for m in now["messages"]] == [(again.owner(chat), "Mara", ""), (None, None, ""), (again.owner(chat), "Mara", "")]
-        assert now["actions"] == {} and again.say(chat, "Again")["error"] is None
+        assert now["actions"] == {} and now["context"] == "" and now["messages"][0]["context"] is None and again.say(chat, "Again")["error"] is None
         assert [m["role"] for m in gateway.chats[-1]["messages"][1:]] == ["user", "assistant", "user", "assistant", "user"]

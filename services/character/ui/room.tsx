@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { ArrowUp, AudioLines, Brain, Clapperboard, Download, Loader2, MessageSquarePlus, Mic, MoreHorizontal, PanelLeft, Pencil, PersonStanding, Play, RotateCcw, RotateCw, Square, Trash2, Users, Volume2, VolumeX, X } from "lucide-react"
+import { ArrowUp, AudioLines, Brain, Clapperboard, Download, Loader2, MapPin, MessageSquarePlus, Mic, MoreHorizontal, PanelLeft, Pencil, PersonStanding, Play, Sparkles, RotateCcw, RotateCw, Square, Trash2, Users, Volume2, VolumeX, X } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Elapsed } from "@/components/audio-input"
 import { CopyButton } from "@/components/common"
@@ -70,6 +70,13 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
     return attempt(() => refresh(() => send("POST", `${base}/turn`, { character_id: id, ...how })))
   }
   const act = (who: string, action: string) => attempt(() => refresh(() => send("PUT", `${base}/action`, { character_id: who === YOU ? null : who, action })))
+  const happen = (context: string) => attempt(() => refresh(() => send("PUT", `${base}/context`, { context })))
+  const [acting, setActing] = useState<string[]>([]) // the characters for whom an action is being thought up
+  const makeAction = async (id: string) => {
+    setActing((now) => [...now, id])
+    await attempt(() => refresh(() => send("POST", `${base}/action`, { character_id: id })))
+    setActing((now) => now.filter((other) => other !== id))
+  }
   const again = () => {
     player.stop()
     player.unlock()
@@ -99,7 +106,9 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
   const tuned = messages.find((m) => m.id === tuning)
   const last = messages.at(-1)
   const actions = newActions(messages)
-  const writer = cast.find((c) => c.id === chat?.speaker) ?? cast[0] ?? character
+  // null: it is still to be found out who answers
+  const writer = cast.find((c) => c.id === chat?.speaker) ?? (group ? null : (cast[0] ?? character))
+  const newest = new Map(messages.map((m) => [m.character_id, m.id])) // the last message of each character
   const feeling = group ? null : mood(messages.findLast((m) => m.role === "character")?.parts.slice(-1) ?? [])
   /** What failed, once more: another reply, one to you, or a character's turn. */
   const retry = () => (chat?.speaker && !chat.replacing && last?.role !== "user" ? turn(chat.speaker) : again())
@@ -136,7 +145,7 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
               </span>
             )}
           </h1>
-          <p className="text-muted-foreground truncate text-xs">{chat?.state === "thinking" ? `${group ? `${writer.name} is ` : ""}typing…` : recorded?.role === "character" ? `${group ? `${recorded.name} is ` : ""}recording a voice message…` : group ? (room.title ? everyone : chatName(room)) : [character.chats.length > 1 || room.title ? chatName(room) : "", character.tagline].filter(Boolean).join(" · ") || "Online"}</p>
+          <p className="text-muted-foreground truncate text-xs">{chat?.state === "thinking" ? writer ? `${group ? `${writer.name} is ` : ""}typing…` : "Someone is about to answer…" : recorded?.role === "character" ? `${group ? `${recorded.name} is ` : ""}recording a voice message…` : group ? (room.title ? everyone : chatName(room)) : [character.chats.length > 1 || room.title ? chatName(room) : "", character.tagline].filter(Boolean).join(" · ") || "Online"}</p>
         </div>
         {(cast.some((c) => c.voice) || (me.voice && me.speak)) && (
           <Button variant="ghost" size="icon" aria-pressed={voiceOn} aria-label={voiceOn ? "Turn the voice off" : "Turn the voice on"} title={voiceOn ? "Messages are spoken. Click for text only, which is faster." : "Messages are text only. Click to have them spoken."} onClick={() => {
@@ -235,11 +244,23 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
             // While another reply is written, the one it will replace is faded.
             <div key={m.id} className={cn("space-y-3 transition-opacity", i > 0 && !sameSpeaker(messages[i - 1], m) && "mt-4", chat?.state === "thinking" && m.id === chat.replacing && "opacity-50")}>
               {(i === 0 || dayOf(messages[i - 1].created) !== dayOf(m.created)) && <p className="text-muted-foreground py-2 text-center text-xs">{dayName(m.created)}</p>}
+              {m.context && (
+                <p className="text-muted-foreground mx-auto flex max-w-[85%] items-start justify-center gap-1.5 py-2 text-xs">
+                  <MapPin className="mt-0.5 size-3 shrink-0" aria-label="What is happening" /> <span className="line-clamp-4 min-w-0 break-words whitespace-pre-wrap" title={m.context}>{m.context}</span>
+                </p>
+              )}
               <Bubble
                 message={m}
                 character={speakerOf(m)}
                 named={m.role === "character" && (group || m.character_id !== character.id)}
                 action={actions[i]}
+                // Under the last message of a character is what it does now, and the button for something else.
+                doing={m.character_id && newest.get(m.character_id) === m.id && cast.some((c) => c.id === m.character_id) ? {
+                  now: chat?.actions[m.character_id] !== m.action ? (chat?.actions[m.character_id] ?? "") : "",
+                  busy: acting.includes(m.character_id),
+                  disabled: chat?.state === "thinking",
+                  onNew: () => makeAction(m.character_id as string),
+                } : undefined}
                 voiced={!!(m.role === "user" ? me.voice : speakerOf(m).voice)}
                 first={i === 0 || !sameSpeaker(messages[i - 1], m)}
                 playing={player.playing === m.id}
@@ -257,14 +278,14 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
           ))}
           {chat?.state === "thinking" && (
             <div className="mt-4 flex items-end gap-2.5">
-              <Avatar name={writer.name} src={avatarUrl(writer)} className="size-8 text-xs" />
+              {writer ? <Avatar name={writer.name} src={avatarUrl(writer)} className="size-8 text-xs" /> : <Avatars cast={cast} className="size-8" />}
               <div role="status" className="bg-card flex h-10 items-center gap-1 rounded-2xl rounded-bl-md border px-4">
-                <span className="sr-only">{writer.name} is typing</span>
+                <span className="sr-only">{writer ? `${writer.name} is typing` : "Someone is about to answer"}</span>
                 {[0, 150, 300].map((ms) => (
                   <span key={ms} className="bg-muted-foreground size-1.5 animate-bounce rounded-full" style={{ animationDelay: `${ms}ms` }} />
                 ))}
               </div>
-              {chatWait && <span className="text-muted-foreground min-w-0 self-center text-xs">{chatWait}…</span>}
+              {(chatWait || !writer) && <span className="text-muted-foreground min-w-0 self-center text-xs">{chatWait || "Finding out who you are talking to"}…</span>}
             </div>
           )}
           {chat?.state === "idle" && (chat.error || (last?.role === "user" && !group)) && (
@@ -281,7 +302,7 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
         if (tuning) heardIt(tuning)
         return refresh()
       }} />
-      <Composer cast={cast} chat={room.id} actions={chat?.actions ?? room.actions} busy={chat !== null && chat.state !== "idle"} thinking={chat?.state === "thinking"} onSend={say} onAct={act} onTurn={turn} onStop={stop} onRecording={(on) => {
+      <Composer cast={cast} chat={room.id} actions={chat?.actions ?? room.actions} context={chat?.context ?? room.context} busy={chat !== null && chat.state !== "idle"} thinking={chat?.state === "thinking"} onSend={say} onAct={act} onHappen={happen} onTurn={turn} onStop={stop} onRecording={(on) => {
         if (on) player.stop()
         setRecording(on)
       }} />
@@ -308,10 +329,11 @@ const emphasized = (text: string) => text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/)
   return part
 })
 
-/** character: who says it, if it isn't you. named: show the name. action: what the speaker does from here on. voiced: whoever says it has a voice. */
-type BubbleProps = { message: Message; character: Character; named: boolean; action: string; voiced: boolean; first: boolean; playing: boolean; recording: string | null; onPlay: () => void; onSpeak: () => Promise<unknown>; onTune: () => void; onAgain?: () => void; onRemove: () => void }
+/** character: who says it, if it isn't you. named: show the name. action: what the speaker does from here on. doing: what the
+ * character does now, if that is something else, and how to find another action. voiced: whoever says it has a voice. */
+type BubbleProps = { message: Message; character: Character; named: boolean; action: string; doing?: { now: string; busy: boolean; disabled: boolean; onNew: () => void }; voiced: boolean; first: boolean; playing: boolean; recording: string | null; onPlay: () => void; onSpeak: () => Promise<unknown>; onTune: () => void; onAgain?: () => void; onRemove: () => void }
 
-function Bubble({ message, character, named, action, voiced, first, playing, recording, onPlay, onSpeak, onTune, onAgain, onRemove }: BubbleProps) {
+function Bubble({ message, character, named, action, doing, voiced, first, playing, recording, onPlay, onSpeak, onTune, onAgain, onRemove }: BubbleProps) {
   const [speaking, setSpeaking] = useState(false)
   const mine = message.role === "user"
   const feeling = mood(message.parts)
@@ -357,6 +379,11 @@ function Bubble({ message, character, named, action, voiced, first, playing, rec
                 <AudioLines />
               </Button>
             )}
+            {doing && (
+              <Button variant="ghost" size="icon" className="size-7" disabled={doing.busy || doing.disabled} aria-label={`New action for ${character.name}`} title={`Think up what ${character.name} is doing now. Click again for something else.`} onClick={doing.onNew}>
+                {doing.busy ? <Loader2 className="animate-spin" /> : <Sparkles />}
+              </Button>
+            )}
             {onAgain && (
               <Button variant="ghost" size="icon" className={tools} aria-label="Another reply" title="Another reply" onClick={onAgain}>
                 <RotateCw />
@@ -368,6 +395,11 @@ function Bubble({ message, character, named, action, voiced, first, playing, rec
             </Button>
           </span>
         </div>
+        {doing?.now && (
+          <p role="status" className="text-muted-foreground flex items-start gap-1.5 px-1 text-xs break-words">
+            <PersonStanding className="mt-0.5 size-3 shrink-0" aria-label={`${character.name} now`} /> <em className="min-w-0">{doing.now}</em>
+          </p>
+        )}
         {message.tools.length > 0 && <ToolList tools={message.tools} />}
         {message.learned.length > 0 && (
           <p className="text-muted-foreground flex items-start gap-1.5 text-xs">
@@ -383,22 +415,50 @@ function Bubble({ message, character, named, action, voiced, first, playing, rec
 /** Enter sends, but on a phone it is the only way to start a new line. */
 const isSend = (e: React.KeyboardEvent) => e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing && matchMedia("(hover: hover)").matches
 
-/** Who answers a message of yours. In a chat with one character there is nothing to choose. */
+/** Who answers a message of yours. Without a character, it is found out whom you mean. In a chat with one character there is nothing to choose. */
 type Answer = { character_id?: string; reply?: boolean }
+const AUTO = "auto"
 const NOBODY = "nobody"
 
-type ComposerProps = { cast: Character[]; chat: string; actions: Actions; busy: boolean; thinking: boolean; onSend: (text: string, answer: Answer) => Promise<boolean>; onAct: (who: string, action: string) => Promise<boolean>; onTurn: (character: string) => Promise<unknown>; onStop: () => Promise<unknown>; onRecording: (on: boolean) => void }
+/** A line that is stored when you leave it, and with the next message. ``stored``: as it is in the chat. */
+function useLine(stored: string, onStore: (text: string) => Promise<boolean>) {
+  const [draft, setDraft] = useState<string | null>(null) // as you type it. null: as it is stored
+  const storing = useRef<Promise<boolean> | null>(null)
+  /** Whether all is well. It counts from the next reply on. */
+  const store = async (text = draft) => {
+    if (text === null) return true
+    // Leaving the box stores it, and so does the button you left it for: one after the other, so that the newest counts.
+    const before = storing.current
+    await before
+    if (before || text.trim() !== stored) {
+      const work = onStore(text.trim())
+      storing.current = work
+      const done = await work
+      if (storing.current === work) storing.current = null
+      if (!done) return false
+    }
+    setDraft((now) => (now === text ? null : now))
+    return true
+  }
+  const clear = () => {
+    setDraft("")
+    store("")
+  }
+  return { value: draft ?? stored, onChange: setDraft, store, clear }
+}
 
-/** What you say, what everyone is doing, and who speaks next. */
-function Composer({ cast, chat, actions, busy, thinking, onSend, onAct, onTurn, onStop, onRecording }: ComposerProps) {
+type ComposerProps = { cast: Character[]; chat: string; actions: Actions; context: string; busy: boolean; thinking: boolean; onSend: (text: string, answer: Answer) => Promise<boolean>; onAct: (who: string, action: string) => Promise<boolean>; onHappen: (context: string) => Promise<boolean>; onTurn: (character: string) => Promise<unknown>; onStop: () => Promise<unknown>; onRecording: (on: boolean) => void }
+
+/** What you say, what is happening, what everyone is doing, and who speaks next. */
+function Composer({ cast, chat, actions, context, busy, thinking, onSend, onAct, onHappen, onTurn, onStop, onRecording }: ComposerProps) {
   const group = cast.length > 1
   const [text, setText] = useStored(`character.draft.${chat}`, "")
-  const [chosen, setChosen] = useStored(`character.answers.${chat}`, "")
-  const answers = chosen === NOBODY || cast.some((c) => c.id === chosen) ? chosen : (cast[0]?.id ?? NOBODY)
+  const [chosen, setChosen] = useStored(`character.answers.${chat}`, AUTO)
+  const answers = chosen === NOBODY || cast.some((c) => c.id === chosen) ? chosen : AUTO
   const [picked, setPicked] = useState(YOU)
   const who = cast.some((c) => c.id === picked) ? picked : YOU // whose action is shown
-  const [doing, setDoing] = useState<string | null>(null) // the action as you type it. null: as it is stored
-  const storing = useRef<Promise<boolean> | null>(null)
+  const doing = useLine(actions[who] ?? "", (action) => onAct(who, action))
+  const happening = useLine(context, onHappen)
   const [sending, setSending] = useState(false)
   const [since, setSince] = useState<number | null>(null)
   const [hearing, setHearing] = useState(false)
@@ -411,34 +471,20 @@ function Composer({ cast, chat, actions, busy, thinking, onSend, onAct, onTurn, 
   }, [visible])
   useEffect(() => () => void recorder.current?.stop().catch(() => {}), [])
 
-  /** Stores the action, if you changed it. It counts from the next reply on. */
-  const act = async (action = doing) => {
-    if (action === null) return true
-    // Leaving the box stores it, and so does the button you left it for: one after the other, so that the newest counts.
-    const before = storing.current
-    await before
-    if (before || action.trim() !== (actions[who] ?? "")) {
-      const work = onAct(who, action.trim())
-      storing.current = work
-      const done = await work
-      if (storing.current === work) storing.current = null
-      if (!done) return false
-    }
-    setDoing((now) => (now === action ? null : now))
-    return true
-  }
+  /** Stores what you changed about the moment. */
+  const settle = async () => (await happening.store()) && (await doing.store())
   const submit = async () => {
     const said = text.trim()
     if (!said || sending) return
     setSending(true)
-    if (await act()) {
+    if (await settle()) {
       setText("")
-      if (!(await onSend(said, !group ? {} : answers === NOBODY ? { reply: false } : { character_id: answers }))) setText((now) => now || said)
+      if (!(await onSend(said, !group || answers === AUTO ? {} : answers === NOBODY ? { reply: false } : { character_id: answers }))) setText((now) => now || said)
     }
     setSending(false)
   }
   const show = async (other: string) => {
-    if (await act()) setPicked(other)
+    if (await doing.store()) setPicked(other)
   }
   const nameOf = (id: string) => (id === YOU ? "You" : cast.find((c) => c.id === id)?.name)
   const others = [YOU, ...cast.map((c) => c.id)].filter((id) => id !== who && actions[id])
@@ -478,6 +524,30 @@ function Composer({ cast, chat, actions, busy, thinking, onSend, onAct, onTurn, 
       }}
     >
       <Notice tone="warning">{error}</Notice>
+      <div className="flex items-start gap-1.5">
+        <MapPin className="text-muted-foreground mt-1.5 size-4 shrink-0" aria-hidden />
+        <Textarea
+          aria-label="Current context"
+          title="What is happening around all of you. Counts for everything that follows, until you change or clear it"
+          placeholder="Current context: what is happening now, such as the lights going out"
+          rows={1}
+          maxLength={4000}
+          className="hover:border-input focus-visible:border-ring max-h-24 min-h-7 flex-1 resize-none rounded-none border-0 border-b border-transparent bg-transparent px-1 py-1.5 text-xs leading-4 shadow-none focus-visible:ring-0 md:text-xs dark:bg-transparent"
+          value={happening.value}
+          onChange={(e) => happening.onChange(e.target.value)}
+          onBlur={() => happening.store()}
+          onKeyDown={async (e) => {
+            if (!isSend(e)) return
+            e.preventDefault()
+            if (await happening.store()) box.current?.focus({ preventScroll: true })
+          }}
+        />
+        {happening.value && (
+          <Button type="button" variant="ghost" size="icon-xs" className="mt-0.5" aria-label="Clear the current context" title="Not happening any more" onClick={happening.clear}>
+            <X />
+          </Button>
+        )}
+      </div>
       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
         <PersonStanding className="text-muted-foreground size-4 shrink-0" aria-hidden />
         <Picker size="sm" className="h-7 w-auto max-w-36 text-xs" aria-label="Whose action" value={who} onChange={show} options={[{ value: YOU, label: "You" }, ...cast.map((c) => ({ value: c.id, label: c.name }))]} />
@@ -487,20 +557,17 @@ function Composer({ cast, chat, actions, busy, thinking, onSend, onAct, onTurn, 
           placeholder={who === YOU ? "What you are doing, such as leaning on the bar" : `What ${nameOf(who)} is doing`}
           maxLength={500}
           className="placeholder:text-muted-foreground focus-visible:border-ring h-7 min-w-32 flex-1 border-b border-transparent bg-transparent px-1 text-xs italic outline-none"
-          value={doing ?? actions[who] ?? ""}
-          onChange={(e) => setDoing(e.target.value)}
-          onBlur={() => act()}
+          value={doing.value}
+          onChange={(e) => doing.onChange(e.target.value)}
+          onBlur={() => doing.store()}
           onKeyDown={async (e) => {
             if (e.key !== "Enter" || e.nativeEvent.isComposing) return
             e.preventDefault()
-            if (await act()) box.current?.focus({ preventScroll: true })
+            if (await doing.store()) box.current?.focus({ preventScroll: true })
           }}
         />
-        {(doing ?? actions[who]) && (
-          <Button type="button" variant="ghost" size="icon-xs" aria-label="Clear this action" title="Not doing this any more" onClick={() => {
-            setDoing("")
-            act("")
-          }}>
+        {doing.value && (
+          <Button type="button" variant="ghost" size="icon-xs" aria-label="Clear this action" title="Not doing this any more" onClick={doing.clear}>
             <X />
           </Button>
         )}
@@ -543,15 +610,15 @@ function Composer({ cast, chat, actions, busy, thinking, onSend, onAct, onTurn, 
         {group && <span>Speaks next:</span>}
         {cast.map((c) => (
           <Button key={c.id} type="button" variant="outline" size="sm" className="h-7 rounded-full pr-3 pl-1 text-xs" disabled={thinking} aria-label={`Let ${c.name} speak`} title={`Let ${c.name} say something now, without a message from you`} onClick={async () => {
-            if (await act()) await onTurn(c.id)
+            if (await settle()) await onTurn(c.id)
           }}>
             <Avatar name={c.name} src={avatarUrl(c)} className="size-5 text-[0.55rem]" /> {group ? c.name : `Let ${c.name} speak`}
           </Button>
         ))}
         {group && (
-          <span className="ml-auto flex items-center gap-1.5">
+          <span className="ml-auto flex items-center gap-1.5" title="Auto: whoever you are talking to">
             Answers you:
-            <Picker size="sm" className="h-7 w-auto max-w-40 text-xs" aria-label="Who answers your messages" value={answers} onChange={setChosen} options={[...cast.map((c) => ({ value: c.id, label: c.name })), { value: NOBODY, label: "Nobody" }]} />
+            <Picker size="sm" className="h-7 w-auto max-w-40 text-xs" aria-label="Who answers your messages" value={answers} onChange={setChosen} options={[{ value: AUTO, label: "Auto" }, ...cast.map((c) => ({ value: c.id, label: c.name })), { value: NOBODY, label: "Nobody" }]} />
           </span>
         )}
       </div>

@@ -19,7 +19,7 @@ export function SceneFields({ value, onChange }: SceneProps) {
     <div className="space-y-4">
       <TextField label="Name of the chat" maxLength={80} placeholder="Friday night at the bar" {...text("title")} />
       <TextArea label="How they talk" maxLength={4000} placeholder="Short, dry sentences. Swears when nervous. Always answers in French." {...text("style")} />
-      <TextArea label="The situation" maxLength={8000} placeholder="Where you two are, and what is going on" {...text("situation")} />
+      <TextArea label="The situation" maxLength={8000} placeholder="Where you two are, and what is going on" hint="How it all starts. What happens later goes into Current context, above the message box." {...text("situation")} />
       <TextArea label="Who you are to them" maxLength={4000} placeholder="An old friend from school called Sam" {...text("user")} />
       <TextArea label="First message" maxLength={4000} placeholder="Well, look who's still alive." hint="Opens the conversation. Without one, you write first." {...text("greeting")} />
     </div>

@@ -803,7 +803,7 @@
      "files"
     ],
     "summary": "Save the settings of a chat as a file",
-    "description": "The scene, who is in it, what everyone is doing, and the memories that you wrote for this chat. The characters are only named: they are\nsaved by themselves. Messages are not in it, nor is what was learned from them.",
+    "description": "The scene, who is in it, what is happening, what everyone is doing, and the memories that you wrote for this chat. The characters are only named: they are\nsaved by themselves. Messages are not in it, nor is what was learned from them.",
     "operationId": "export_chat_api_chats__chat_id__export_get",
     "parameters": [
      {
@@ -1051,6 +1051,106 @@
       }
      }
     }
+   },
+   "post": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "Think up what a character is doing",
+    "description": "The chat model finds something that fits the character, what was said last, what is happening and what everyone is doing. It takes the place of\nthe character's action, and nobody says anything. Ask again for something else.",
+    "operationId": "act_api_chats__chat_id__action_post",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Acting"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chats/{chat_id}/context": {
+   "put": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "Say what is happening",
+    "description": "Around everyone, apart from what each of them is doing and from what is said. It counts from the next reply on, until it changes, and more than\nthe ``situation``, which is how the chat began. Each message where it is something new has it as ``context``.",
+    "operationId": "set_context_api_chats__chat_id__context_put",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Happening"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
    }
   },
   "/api/chats/{chat_id}/messages": {
@@ -1059,7 +1159,7 @@
      "chat"
     ],
     "summary": "The conversation",
-    "description": "The newest messages, oldest first. ``state`` is ``thinking`` while a character writes, ``speaking`` while a message that is\nalready there is being recorded (``recording`` says which), else ``idle``. ``speaker`` is who writes, or was the last one to be asked, and\n``replacing`` the message that makes way for the new one. ``using`` is\nthe tool that an agent uses at this moment, and ``tools`` of a message those it used for it. ``error`` says why there is no reply.",
+    "description": "The newest messages, oldest first. ``state`` is ``thinking`` while a character writes, ``speaking`` while a message that is\nalready there is being recorded (``recording`` says which), else ``idle``. ``speaker`` is who writes, or was the last one to be asked, null while the\nchat model finds out whom you are talking to, and ``replacing`` the message that makes way for the new one. ``context`` of a message is what was\nhappening from there on, or null if that was the same as before. ``using`` is\nthe tool that an agent uses at this moment, and ``tools`` of a message those it used for it. ``error`` says why there is no reply.",
     "operationId": "messages_api_chats__chat_id__messages_get",
     "parameters": [
      {
@@ -1651,6 +1751,20 @@
  },
  "components": {
   "schemas": {
+   "Acting": {
+    "properties": {
+     "character_id": {
+      "type": "string",
+      "title": "Character Id",
+      "description": "Who does something"
+     }
+    },
+    "type": "object",
+    "required": [
+     "character_id"
+    ],
+    "title": "Acting"
+   },
    "Answer": {
     "properties": {
      "speak": {
@@ -1683,7 +1797,7 @@
        }
       ],
       "title": "Character Id",
-      "description": "Who answers, if several characters are in the chat. null: the one who was asked or spoke last; for another reply, the one it is by"
+      "description": "Who answers, if several characters are in the chat. null: whoever you are talking to, which the chat model finds out; for another reply, the one it is by"
      }
     },
     "type": "object",
@@ -1935,6 +2049,21 @@
     },
     "type": "object",
     "title": "HTTPValidationError"
+   },
+   "Happening": {
+    "properties": {
+     "context": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "Context",
+      "description": "In your own words. Empty: nothing in particular"
+     }
+    },
+    "type": "object",
+    "required": [
+     "context"
+    ],
+    "title": "Happening"
    },
    "HowToSpeak": {
     "properties": {
@@ -2339,7 +2468,7 @@
        }
       ],
       "title": "Character Id",
-      "description": "Who answers, if several characters are in the chat. null: the one who was asked or spoke last; for another reply, the one it is by"
+      "description": "Who answers, if several characters are in the chat. null: whoever you are talking to, which the chat model finds out; for another reply, the one it is by"
      },
      "text": {
       "type": "string",
@@ -2359,6 +2488,19 @@
       ],
       "title": "Action",
       "description": "What you are doing from now on, e.g. 'standing at the window'. It counts until you change it. Empty: nothing any more. null: the same as before"
+     },
+     "context": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 4000
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Context",
+      "description": "What is happening from now on, e.g. 'The lights just went out'. It counts until you change it. Empty: nothing any more. null: the same as before"
      },
      "reply": {
       "type": "boolean",
@@ -2679,6 +2821,13 @@
       "title": "Version",
       "default": 1
      },
+     "context": {
+      "type": "string",
+      "maxLength": 4000,
+      "title": "Context",
+      "description": "What is happening at the start",
+      "default": ""
+     },
      "action": {
       "type": "string",
       "maxLength": 500,
@@ -2703,7 +2852,7 @@
      "characters"
     ],
     "title": "ScenarioFile",
-    "description": "The settings of a chat to keep: the scene, who is in it and what everyone is doing. The characters are only named: they have files of their own.\nMessages, and what was learned from them, are not part of it."
+    "description": "The settings of a chat to keep: the scene, who is in it, what is happening and what everyone is doing. The characters are only named: they have files of their own.\nMessages, and what was learned from them, are not part of it."
    },
    "Scene": {
     "properties": {

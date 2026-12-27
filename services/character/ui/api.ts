@@ -34,7 +34,7 @@ export type Scene = { title: string; style: string; situation: string; user: str
 export type Actions = Record<string, string>
 export const YOU = "user"
 /** characters: everyone in it. The first one, which is character_id too, says the first message. */
-export type Chat = Scene & { id: string; character_id: string; characters: string[]; actions: Actions; created: number; state: State; error: string | null; last: { role: Role; text: string; created: number; character_id: string | null } | null }
+export type Chat = Scene & { id: string; character_id: string; characters: string[]; actions: Actions; /** What is happening around them. */ context: string; created: number; state: State; error: string | null; last: { role: Role; text: string; created: number; character_id: string | null } | null }
 export type Character = Profile & { id: string; avatar: number | null; created: number; chats: Chat[] }
 export type Role = "user" | "character"
 /** How a stretch of a reply is said: its mood, the one that shines through, and the seconds of silence before it. */
@@ -48,6 +48,8 @@ export type Message = {
   name: string | null
   /** What whoever said it was doing. */
   action: string
+  /** What is happening from this message on. null: the same as before. */
+  context: string | null
   text: string
   created: number
   parts: Part[]
@@ -65,9 +67,9 @@ export type Message = {
 /** arguments: JSON, as the model wrote it. */
 export type ToolCall = { name: string; arguments: string }
 export type ToolUse = ToolCall & { result: string; error: boolean }
-/** speaker: who writes, or was the last one to be asked. replacing: the message that makes way for the new one. recording: the message that is being
+/** speaker: who writes, or was the last one to be asked. null: it is still to be found out whom you mean. replacing: the message that makes way for the new one. recording: the message that is being
  * recorded, while speaking. using: the tool that an agent uses at the moment, while thinking. */
-export type Conversation = { messages: Message[]; total: number; actions: Actions; state: State; speaker: string | null; replacing: number | null; recording: number | null; using: ToolCall | null; error: string | null }
+export type Conversation = { messages: Message[]; total: number; actions: Actions; context: string; state: State; speaker: string | null; replacing: number | null; recording: number | null; using: ToolCall | null; error: string | null }
 /** chat_id: the chat it belongs to; null: the character has it in every chat. */
 export type Memory = { id: number; text: string; learned: boolean; chat_id: string | null }
 

@@ -27,6 +27,8 @@ PAUSE = 45 * 60             # seconds of silence after which the character is to
 
 MAX_ROUNDS = 8              # of using tools for one reply
 KEPT_RESULT = 2000          # characters of what a tool found that the character still has in later replies
+SEEN_BY_CHOOSER = 12        # messages that say whom you are talking to
+MAX_PAST = 300              # characters of what was happening once, which only has to be recalled
 TRIMMED = "(Removed to make room. Use the tool again if it is needed.)"
 
 PERSON = "The other person"  # what the model knows you as
@@ -104,9 +106,29 @@ OTHERS = """There are other characters in this chat, next to the person at the o
 - Write only what {name} says now: not what the others say or do, and no name in front of it.
 - What {name} learns about the others can be worth remembering too. Say whom it is about."""
 
-DOING = """(What is going on at this moment. It lasts until it changes, whatever was going on before:
+# What is happening and what people do reach the model apart from each other. The first is an event that everyone is in the middle of, which the
+# answer should come out of. The second belongs to one person each, and is only to be taken into account.
+HAPPENING = """[Current context. This is happening right now, around everyone in this chat:
+{context}
+{name} is in the middle of it. Where it differs from the situation in the instructions or from what was said before, this is what counts. It can change what {name} feels, wants and talks about: let the answer come out of it, without reciting it.]"""
+
+DOING = """(What people are doing at this moment, each for themselves. It lasts until it changes, whatever they were doing before:
 {actions}
 {name} takes it into account, but doesn't describe it.)"""
+
+ACT = """(Nobody speaks now. Instead of a message, write what {name} is doing from this moment on: a gesture, a movement, something with what is at hand, or the next step of what {name} was doing. It follows from what was said last and from what is happening, and it is what {name} of all people would do.
+- At most 15 words, in the language of the conversation, like a stage direction and without the name, such as "leaning over the bar, squinting at the label".
+- Only what the others could see: no words, no thoughts, and not what anyone else does.
+{tried}Answer with JSON that has nothing but this "action".)"""
+
+ADDRESSEE = """You follow a chat between a person, called "{person}", and several characters. Decide which character answers the last message of "{person}": the one it is meant for.
+- Someone who is called by name, by a nickname or by what they are ("bartender!") is meant. Speech recognition may have spelled a name wrong.
+- Someone who is only talked about is not meant: "Ann, what did Ben say?" is for Ann.
+- Without a name, go by what the message is about: it answers a question that a character asked, or goes on with the one "{person}" was talking to. What everyone is doing and what is happening can tell too.
+- If it is for everyone, choose the character who has most reason to answer first.
+
+The characters:
+{cast}"""
 
 WHO = (("personality", "Personality"), ("backstory", "Backstory"))
 SCENE = (("style", "How {name} talks"), ("situation", "The situation"), ("user", "Who the other person is"))
@@ -237,6 +259,16 @@ def _changed(message: dict[str, Any], doing: dict[str, str]) -> str:
     return f"({name}, from now on: {message['action']})\n" if message["action"] else f"({name}, no longer: {before})\n"
 
 
+def _happened(message: dict[str, Any]) -> str:
+    """What was happening from this message on, if that was something else than before."""
+    context = message["context"]
+    if context is None:
+        return ""
+    if not context:
+        return "(What was happening before is over.)\n"
+    return f"(From here on, this was happening: {context if len(context) <= MAX_PAST else context[:MAX_PAST].rstrip() + '…'})\n"
+
+
 def conversation(messages: list[dict[str, Any]], character: dict[str, Any], utc_offset: int = 0, group: bool = False) -> list[dict[str, Any]]:
     """The messages as ``character`` sees them, as turns for the model. What the others say in a row becomes one turn, in a ``group`` with their
     names. An agent sees the tools it used, or else the model learns from the earlier replies that it can know things without looking them up."""
@@ -244,10 +276,10 @@ def conversation(messages: list[dict[str, Any]], character: dict[str, Any], utc_
     before: Optional[float] = None
     doing: dict[str, str] = {}
     for m in messages:
-        changed = _changed(m, doing)
+        changed, happened = _changed(m, doing), _happened(m)
         if m["role"] == "user" or m["character_id"] != character["id"]:
             text = (f"{PERSON if m['role'] == 'user' else m['name']}: " if group else "") + m["text"]
-            text = (f"({_clock(m['created'], utc_offset)})\n" if before is None else _later(before, m["created"], utc_offset)) + changed + text
+            text = (f"({_clock(m['created'], utc_offset)})\n" if before is None else _later(before, m["created"], utc_offset)) + happened + changed + text
             role = "user"
         else:
             # As it was asked for, so that the examples in the history match the instructions.
@@ -258,6 +290,8 @@ def conversation(messages: list[dict[str, Any]], character: dict[str, Any], utc_
                 turns.append({"role": "user", "content": OPEN})
             elif turns[-1]["role"] == "assistant":  # two answers in one turn would be a bad example
                 turns.append({"role": "user", "content": GOES_ON})
+            if happened:  # nobody but the other side can say so
+                turns[-1]["content"] += "\n" + happened.strip()
             if character["agent"] and m["tools"]:
                 turns += tool_turns([ToolUse(**t) for t in m["tools"]], f"call_{m['id']}")
         if turns and turns[-1]["role"] == role:
@@ -278,10 +312,11 @@ def is_group(character: dict[str, Any], messages: list[dict[str, Any]], others: 
 
 
 def going_on(character: dict[str, Any], chat: dict[str, Any], others: Sequence[dict[str, Any]]) -> str:
-    """What everyone is doing right now."""
+    """What is happening right now, and what everyone is doing."""
     names = {YOU: PERSON} | {c["id"]: c["name"] for c in (character, *others)}
     actions = "\n".join(f"- {name}: {chat['actions'][who]}" for who, name in names.items() if chat["actions"].get(who))
-    return DOING.format(actions=actions, name=character["name"]) if actions else ""
+    return "\n\n".join([*([HAPPENING.format(context=chat["context"], name=character["name"])] if chat["context"] else []),
+                        *([DOING.format(actions=actions, name=character["name"])] if actions else [])])
 
 
 def reply_request(character: dict[str, Any], chat: dict[str, Any], memories: list[dict[str, Any]], summary: str, messages: list[dict[str, Any]],
@@ -305,6 +340,77 @@ def reply_request(character: dict[str, Any], chat: dict[str, Any], memories: lis
         "reasoning_effort": "off", "max_tokens": MAX_TOKENS, "temperature": 0.9, "top_p": 0.95,
         "response_format": {"type": "json_schema", "json_schema": {"name": "message", "strict": True, "schema": SCHEMA}},
     }
+
+
+def _form(name: str, **properties: dict[str, Any]) -> dict[str, Any]:
+    return {"type": "json_schema", "json_schema": {"name": name, "strict": True, "schema": {
+        "type": "object", "properties": properties, "required": list(properties), "additionalProperties": False}}}
+
+
+def action_request(request: dict[str, Any], character: dict[str, Any], tried: Sequence[str] = ()) -> dict[str, Any]:
+    """Asks for something the character does, instead of the reply that ``request`` asks for. Up to there both are the same, so the model has read most
+    of it already. ``tried``: what it shouldn't be again."""
+    again = f"- Something new, that isn't like any of these: {'; '.join(tried)}\n" if tried else ""
+    *turns, last = request["messages"]
+    return request | {"messages": [*turns, last | {"content": f"{last['content']}\n\n{ACT.format(name=character['name'], tried=again)}"}],
+                      "max_tokens": 300, "temperature": 1.0, "response_format": _form("action", action={"type": "string"})}
+
+
+def read_action(text: str, name: str) -> str:
+    """One line, without the name in front, which the chat shows anyway."""
+    text = _bare(text)
+    data = _load(text)
+    if isinstance(data, dict):
+        text = data["action"] if isinstance(data.get("action"), str) else ""
+    elif text.startswith("{"):  # cut off
+        found = re.match(r'\{\s*"action"\s*:\s*"((?:[^"\\]|\\.)*)', text)
+        text = _load(f'"{found[1]}"') or "" if found else ""
+    text = " ".join(text.split()).strip("*()[] ")
+    text = re.sub(rf"^{re.escape(name)}(?::\s*|\s+(?:is\s+)?)(?=\S)", "", text, flags=re.I)
+    if text.endswith(".") and text.count(".") == 1:
+        text = text[:-1]
+    if not text:
+        raise Unreadable("The chat model couldn't think of an action")
+    return text if len(text) <= 500 else text[:499].rstrip() + "…"
+
+
+def _labels(cast: Sequence[dict[str, Any]]) -> list[str]:
+    """The names, with a number where two have the same."""
+    names = [c["name"] for c in cast]
+    return [name if names.count(name) == 1 else f"{name} ({names[:i].count(name) + 1})" for i, name in enumerate(names)]
+
+
+def _ends(text: str, most: int = 600) -> str:
+    """How a message begins and ends, where people say whom they mean."""
+    return text if len(text) <= 2 * most else f"{text[:most]} … {text[-most:]}"
+
+
+def addressee_request(cast: Sequence[dict[str, Any]], chat: dict[str, Any], messages: list[dict[str, Any]], usual: dict[str, Any]) -> dict[str, Any]:
+    """Asks who is to answer your last message. ``usual``: who wrote last, whose chat model is the one most likely to be loaded."""
+    labels = {YOU: PERSON} | {c["id"]: label for c, label in zip(cast, _labels(cast))}
+    about = "\n".join(f"- {labels[c['id']]}{': ' if c['tagline'] else ''}{c['tagline']}" for c in cast)
+    said = "\n".join(f"{labels[YOU] if m['role'] == 'user' else labels.get(m['character_id'], m['name'])}: {_ends(m['text'])}" for m in messages[-SEEN_BY_CHOOSER:])
+    now = [f"The chat:\n{said}"]
+    if chat["context"]:
+        now.append(f"What is happening:\n{chat['context']}")
+    if actions := "\n".join(f"- {label}: {chat['actions'][who]}" for who, label in labels.items() if chat["actions"].get(who)):
+        now.append(f"What everyone is doing:\n{actions}")
+    now.append(f'Who answers the last message of "{PERSON}"?')
+    return {
+        **_model(usual),
+        "messages": [{"role": "system", "content": ADDRESSEE.format(person=PERSON, cast=about)}, {"role": "user", "content": "\n\n".join(now)}],
+        "reasoning_effort": "off", "max_tokens": 100, "temperature": 0,
+        "response_format": _form("addressee", character={"type": "string", "enum": _labels(cast)}),
+    }
+
+
+def read_addressee(text: str, cast: Sequence[dict[str, Any]]) -> Optional[str]:
+    """The id of who is to answer. None: the model didn't name anyone who is there."""
+    text = _bare(text)
+    data = _load(text)
+    name = data.get("character") if isinstance(data, dict) else text
+    name = name.strip(' ".').casefold() if isinstance(name, str) else ""
+    return next((c["id"] for c, label in zip(cast, _labels(cast)) if label.casefold() == name), None)
 
 
 def tool_request(request: dict[str, Any], tools: list[dict[str, Any]], rounds: list[list[ToolUse]], context: int, last: bool = False) -> dict[str, Any]:
@@ -340,7 +446,7 @@ def _fitting(rounds: list[list[ToolUse]], room: int) -> list[list[ToolUse]]:
 
 def finished(text: str) -> Optional[Answer]:
     """The answer, if the model gave it as it should without being held to the schema. None: ask for it again."""
-    data = _load(re.sub(r"^```(?:json)?\s*|\s*```$", "", text.strip()))
+    data = _load(_bare(text))
     parts = data.get("parts") if isinstance(data, dict) else None
     if not isinstance(parts, list) or not parts or not all(isinstance(p, dict) and set(HOW) <= set(p) and _part(p) for p in parts):
         return None
@@ -375,10 +481,15 @@ def _part(data: Any) -> Optional[Part]:
     return Part(text=data["text"].strip()[:8000], **how)
 
 
+def _bare(text: str) -> str:
+    """Without what a model may put around its answer."""
+    text = re.sub(r"^\s*<think>.*?</think>", "", text, flags=re.S).strip()
+    return re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+
+
 def read_answer(text: str) -> Answer:
     """Makes the best of an answer that isn't what was asked for, which a model without grammar support can give."""
-    text = re.sub(r"^\s*<think>.*?</think>", "", text, flags=re.S).strip()
-    text = re.sub(r"^```(?:json)?\s*|\s*```$", "", text)
+    text = _bare(text)
     if not text.startswith("{"):
         if not text:
             raise Unreadable("The chat model gave an empty answer")
@@ -449,7 +560,7 @@ def summary_request(character: dict[str, Any], summary: str, messages: list[dict
     """One summary serves everyone in the chat, because all of them have heard the same."""
     names = ", ".join(c["name"] for c in (character, *others))
     doing: dict[str, str] = {}
-    said = "\n".join(f"{_changed(m, doing)}{m['name'] if m['role'] == 'character' else PERSON}: {m['text']}" for m in messages)
+    said = "\n".join(f"{_happened(m)}{_changed(m, doing)}{m['name'] if m['role'] == 'character' else PERSON}: {m['text']}" for m in messages)
     earlier = f"What happened before that:\n{summary}\n\n" if summary else ""
     return {
         **_model(character),

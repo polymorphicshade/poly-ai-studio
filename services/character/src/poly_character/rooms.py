@@ -9,8 +9,8 @@ from contextlib import suppress
 from dataclasses import dataclass, field
 from typing import Any, Optional, Sequence
 
-from .mind import (KEPT_RESULT, MAX_ROUNDS, Answer, Unreadable, finished, read_answer, reply_request, room_for_chat, summary_request, to_summarize,
-                   tool_request)
+from .mind import (KEPT_RESULT, MAX_ROUNDS, SEEN_BY_CHOOSER, Answer, Unreadable, action_request, addressee_request, finished, read_action,
+                   read_addressee, read_answer, reply_request, room_for_chat, summary_request, to_summarize, tool_request)
 from .models import YOU, Manner, Part, ToolUse, Voice
 from .speech import speakable
 from .store import NotFound, Store
@@ -18,6 +18,7 @@ from .studio import Studio, StudioError
 from .temperament import tint
 
 log = logging.getLogger("uvicorn.error")
+MOST_TRIED = 8  # actions that a new one shouldn't be like
 
 
 class Nothing(Exception):
@@ -30,13 +31,16 @@ class Room:
     recording: Optional[int] = None  # the message, while speaking
     using: Optional[ToolUse] = None  # the tool, while thinking
     error: Optional[str] = None     # why there was no reply
-    speaker: Optional[str] = None   # the character who writes, or was the last one to be asked
+    speaker: Optional[str] = None   # the character who writes, or was the last one to be asked. None while it is still to be found out whom you mean
     replacing: Optional[int] = None  # the message that makes way for what is being written. After an error, both say what to try again
     due: bool = False               # the speaker is still to write something
     task: Optional[asyncio.Task] = None
     speak: bool = True
     utc_offset: int = 0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
+    acting: set[str] = field(default_factory=set)  # the characters for whom an action is being thought up
+    tried: dict[str, list[str]] = field(default_factory=dict)  # what was thought up for each of them since the message ``tried_after``
+    tried_after: Optional[int] = None
 
 
 class Rooms:
@@ -59,26 +63,35 @@ class Rooms:
     # ------------------------------------------------------------------ what people do
 
     async def say(self, chat_id: str, text: str, speak: bool, utc_offset: int, action: Optional[str] = None, speaker: Optional[str] = None,
-                  reply: bool = True) -> int:
+                  reply: bool = True, context: Optional[str] = None) -> int:
         """Adds your message. A reply that is still being thought about starts over, to answer both. ``action``: what you are doing from now
-        on; None: the same as before. ``speaker``: who answers. Without ``reply``, nobody does."""
+        on, and ``context``: what is happening; None: the same as before. ``speaker``: who answers. None: whoever you mean. Without ``reply``,
+        nobody does."""
         room = self._room(chat_id)
         async with room.lock:
-            answers = self._speaker(chat_id, room, speaker) if reply else None
+            if speaker and reply:
+                self._speaker(chat_id, room, speaker)
             if action is not None:
                 self.store.set_action(chat_id, YOU, action)
+            if context is not None:
+                self.store.set_context(chat_id, context)
             message_id = self.store.add_message(chat_id, None, text)
             if room.state == "thinking":
-                answers = answers or room.speaker  # who was about to say something has heard this too
+                if not reply:
+                    speaker, reply = room.speaker, True  # who was about to say something has heard this too
                 await self._cancel(room)
-            if answers:
-                self._start(chat_id, room, speak, utc_offset, answers)
-            elif room.task is None and speak and self._unspoken(chat_id):
-                self._start(chat_id, room, speak, utc_offset)
+            if reply:
+                self._start(chat_id, room, speak, utc_offset, speaker)
+            else:
+                if not room.due:
+                    room.speaker = None  # whoever was asked before isn't asked now
+                if room.task is None and speak and self._unspoken(chat_id):
+                    self._start(chat_id, room, speak, utc_offset, due=False)
         return message_id
 
     async def answer(self, chat_id: str, speak: bool, utc_offset: int, speaker: Optional[str] = None) -> None:
-        """Answers your last message, or writes a character's last one again, which stays until the new one can take its place."""
+        """Answers your last message, or writes a character's last one again, which stays until the new one can take its place. ``speaker`` None:
+        the one it is by, or who was asked to answer you, or else whoever you mean."""
         room = self._room(chat_id)
         async with room.lock:
             last = self.store.last(chat_id)
@@ -86,7 +99,8 @@ class Rooms:
                 raise Nothing("There is no message to answer yet")
             if last["role"] == "character" and last["character_id"] in self.store.chat(chat_id)["characters"]:
                 speaker = speaker or last["character_id"]
-            speaker = self._speaker(chat_id, room, speaker)
+            if speaker or room.speaker or last["role"] == "character":
+                speaker = self._speaker(chat_id, room, speaker)
             await self._cancel(room)
             last = self.store.last(chat_id)  # it may have been done just now
             self._start(chat_id, room, speak, utc_offset, speaker, last["id"] if last and last["role"] == "character" else None)
@@ -113,6 +127,29 @@ class Rooms:
             return wanted
         spoke = (m["character_id"] for m in reversed(self.store.messages(chat_id, 50)))
         return next((i for i in (room.speaker, *spoke) if i in characters), characters[0])
+
+    async def act(self, chat_id: str, character_id: str) -> None:
+        """Thinks up what a character is doing from now on. Each time something else, as long as nobody says anything."""
+        room = self._room(chat_id)
+        self._speaker(chat_id, room, character_id)
+        if character_id in room.acting:
+            raise Nothing("An action is being thought up already")
+        room.acting.add(character_id)
+        try:
+            last = self.store.last(chat_id)
+            if room.tried_after != (last and last["id"]):
+                room.tried, room.tried_after = {}, last and last["id"]
+            request, character, _, speech = await self._asked(chat_id, character_id, room.speak, room.utc_offset)
+            now = self.store.chat(chat_id)["actions"].get(character_id)
+            tried = room.tried.setdefault(character_id, [])
+            before = [*(t for t in tried if t != now), *([now] if now else [])][-MOST_TRIED:]
+            action = read_action(await self.studio.chat(action_request(request, character, before), speech), character["name"])
+            tried.append(action)
+            self.store.set_action(chat_id, character_id, action)
+        except Unreadable as e:
+            raise StudioError(str(e)) from e
+        finally:
+            room.acting.discard(character_id)
 
     async def stop(self, chat_id: str) -> None:
         room = self._rooms.get(chat_id)
@@ -172,13 +209,14 @@ class Rooms:
             room.state, room.recording, room.using, room.task = "idle", None, None, None  # one that hadn't begun yet didn't do it itself
         room.replacing, room.due = None, False
 
-    def _start(self, chat_id: str, room: Room, speak: bool, utc_offset: int, speaker: Optional[str] = None, replacing: Optional[int] = None) -> None:
-        """Without a ``speaker``, only your own messages are recorded."""
+    def _start(self, chat_id: str, room: Room, speak: bool, utc_offset: int, speaker: Optional[str] = None, replacing: Optional[int] = None,
+               due: bool = True) -> None:
+        """``speaker`` None: whoever you mean. Unless something is ``due``, only your own messages are recorded."""
         room.speak, room.utc_offset, room.error, room.replacing = speak, utc_offset, None, replacing
-        if speaker:
+        if due:
             room.speaker, room.due = speaker, True
         if room.task is None:
-            room.state = "thinking" if speaker else "speaking"
+            room.state = "thinking" if due else "speaking"
             room.task = asyncio.create_task(self._work(chat_id, room))
 
     async def _work(self, chat_id: str, room: Room) -> None:
@@ -189,6 +227,8 @@ class Rooms:
                 if not room.due:
                     break
                 room.state, room.due = "thinking", False
+                if room.speaker is None:
+                    room.speaker = await self._addressee(chat_id, room)
                 message_id = await self._reply(chat_id, room)
                 room.replacing = None
                 # Whoever is asked while this is being recorded comes after that.
@@ -227,15 +267,29 @@ class Rooms:
                 found = message["id"]
         return found
 
-    async def _reply(self, chat_id: str, room: Room) -> int:
-        """Lets the room's speaker write a message. The character doesn't know about the one that makes way for it."""
+    async def _addressee(self, chat_id: str, room: Room) -> str:
+        """Who is to answer your last message. If the chat model can't tell, it is whoever spoke last."""
         chat = self.store.chat(chat_id)
-        character = self.store.get(room.speaker)
-        others = [self.store.get(i) for i in chat["characters"] if i != character["id"]]
-        replaces = (room.replacing,) if room.replacing else ()
+        usual = self._speaker(chat_id, room, None)
+        if len(chat["characters"]) == 1:
+            return usual
+        cast = [self.store.get(i) for i in chat["characters"]]
+        spoke = next(c for c in cast if c["id"] == usual)
+        request = addressee_request(cast, chat, self.store.messages(chat_id, SEEN_BY_CHOOSER), spoke)
+        return read_addressee(await self.studio.chat(request, self._speech(room.speak, spoke, *cast)), cast) or usual
+
+    def _speech(self, speak: bool, *characters: dict[str, Any]) -> Optional[str]:
+        """The speech service that stays loaded next to the chat model, if one is about to be needed."""
         me = self.store.me()
-        voices = [character["voice"] and character["voice"]["engine"], me.voice.engine if me.voice and me.speak else None]
-        speech = next(filter(None, voices), None) if room.speak else None  # the one that stays loaded next to the chat model
+        engines = [c["voice"]["engine"] for c in characters if c["voice"]] + ([me.voice.engine] if me.voice and me.speak else [])
+        return engines[0] if speak and engines else None
+
+    async def _asked(self, chat_id: str, speaker: str, speak: bool, utc_offset: int, replaces: Sequence[int] = ()) -> tuple[dict[str, Any], dict[str, Any], int, Optional[str]]:
+        """The request for a reply, with everything the ``speaker`` knows, after what no longer fits was summarized. Also the character, how much the chat
+        model reads at most, and the speech service to share the GPU with. The character doesn't know about the messages that this one ``replaces``."""
+        chat, character = self.store.chat(chat_id), self.store.get(speaker)
+        others = [self.store.get(i) for i in chat["characters"] if i != character["id"]]
+        speech = self._speech(speak, character)
         summary, upto = self.store.summary(chat_id)
         messages = [m for m in self.store.messages(chat_id, after=upto) if m["id"] not in replaces]
         memories = self.store.memories(character["id"], chat_id, without=replaces)
@@ -245,7 +299,13 @@ class Rooms:
             summary = read_text(await self.studio.chat(summary_request(character, summary, old, others), speech)) or summary
             self.store.set_summary(chat_id, summary, old[-1]["id"])
             messages = messages[len(old):]
-        request = reply_request(character, chat, memories, summary, messages, room.utc_offset, others)
+        return reply_request(character, chat, memories, summary, messages, utc_offset, others), character, context, speech
+
+    async def _reply(self, chat_id: str, room: Room) -> int:
+        """Lets the room's speaker write a message."""
+        replaces = (room.replacing,) if room.replacing else ()
+        request, character, context, speech = await self._asked(chat_id, room.speaker, room.speak, room.utc_offset, replaces)
+        chat, memories = self.store.chat(chat_id), self.store.memories(character["id"], chat_id, without=replaces)
         if character["agent"]:
             answer, used = await self._look_up_and_answer(room, request, context, speech)
         else:
@@ -267,7 +327,6 @@ class Rooms:
                     self.store.delete_memory(character["id"], item.replaces)
             self.store.learn(character["id"], item.text, kept_by, chat_id, message_id)
         return message_id
-
 
     async def _look_up_and_answer(self, room: Room, request: dict[str, Any], context: int, speech: Optional[str]) -> tuple[Answer, list[ToolUse]]:
         """Lets the model use tools until it knows enough. Also returns those it used, with the start of what they found."""

@@ -44,6 +44,8 @@ SEARCH, CALCULATE = ({"type": "function", "function": {"name": n, "description":
 class Gateway(httpx.AsyncBaseTransport):
     def __init__(self):
         self.answers = []           # what the chat model says next, or a list of tools it uses first; when empty, an echo
+        self.addressed = []         # whom it thinks you are talking to; when empty, it can't tell
+        self.choosing = []          # the requests that ask for that
         self.tools = [SEARCH, CALCULATE]
         self.used = []              # the tools that ran
         self.results = {}           # what they find
@@ -86,6 +88,10 @@ class Gateway(httpx.AsyncBaseTransport):
             if self.full(service, share):
                 message = "The GPU ran out of memory. Try a shorter text."
                 return httpx.Response(503, json={"error": {"message": message}} if service == "qwen-chat" else {"detail": message})
+        if path == "/v1/chat/completions" and b'"addressee"' in body:
+            self.choosing.append(json.loads(body))
+            text = json.dumps({"character": self.addressed.pop(0)} if self.addressed else {})
+            return httpx.Response(200, text=f"data: {json.dumps({'choices': [{'delta': {'content': text}}]})}\n\ndata: [DONE]\n\n")
         if path == "/v1/chat/completions":
             self.chats.append(json.loads(body))
             text = self.answers.pop(0) if self.answers else answer(f"Reply {len(self.chats)}")

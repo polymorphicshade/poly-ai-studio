@@ -9,11 +9,11 @@ from poly_character.models import Profile, Scene
 
 MARA = {"id": "mara"} | Profile(name="Mara", personality="Sarcastic.",
                voice={"engine": "qwen-tts", "id": "me", "description": "Husky."}).model_dump()
-BAR = Scene(title="Friday", style="Short sentences.").model_dump() | {"actions": {}}
+BAR = Scene(title="Friday", style="Short sentences.").model_dump() | {"actions": {}, "context": ""}
 
 
 def msg(i, role, text, at=0.0, parts=(), thought="", by="mara", action=""):
-    return {"id": i, "role": role, "character_id": by if role == "character" else None, "name": by.title() if role == "character" else None, "action": action,
+    return {"id": i, "role": role, "character_id": by if role == "character" else None, "name": by.title() if role == "character" else None, "action": action, "context": None,
             "text": text, "created": at, "parts": list(parts), "thought": thought, "tools": []}
 
 

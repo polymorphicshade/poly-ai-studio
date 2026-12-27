@@ -7,7 +7,8 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 - Each character has a personality, a temperament, a backstory, a picture and a voice. Only the name is needed.
 - You can have any number of chats with a character. Each has its own scene: how the character talks, the situation, who you are, and the first message.
 - You can say what you are doing apart from what you say, and what the characters are doing. It counts until you change it.
-- Several characters can be in one chat, and answer each other instead of you.
+- You can say what is happening right now, and the conversation goes on from there.
+- Several characters can be in one chat, and answer each other instead of you. When you say something, the one you are talking to answers.
 - Characters and scenarios (the settings of a chat) can be saved as JSON files and loaded again.
 - Characters remember. They note what is worth knowing, for good or only for one chat, and you can add, change and delete memories.
 - They know what time it is and how long you were away.
@@ -20,14 +21,27 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 - A character can be an agent, which searches the web, reads pages and calculates when it needs to.
 - Replies go on when you close the page. You can stop one, or ask for another one: the old reply stays until the new one is there.
 
-## Actions
+## What is happening, and what everyone is doing
 
-The line above the message box is for what someone is doing: "leaning on the bar", "asleep", "holding a letter". Choose whose action it is on the left: yours, or that of a character in the chat.
+Two lines above the message box say more than the messages do. Both count from the next reply on, until you change or clear them. "Start over" keeps them. They are stored when you leave the box, press Enter or send a message.
 
-- An action is not a message. Everyone in the chat knows it from the next reply on, until you change or clear it. "Start over" keeps it too.
-- It is stored when you leave the box, press Enter or send a message.
+| | Current context | Action |
+|---|---|---|
+| What it is | What is happening around everyone: "The lights just went out", "They reached the harbour" | What one person is doing: "leaning on the bar", "asleep" |
+| How many | One for the chat | One for you and one for each character |
+| How the model gets it | As an event that the character is in the middle of. It counts more than the situation and than what was said before, and the answer should come out of it | As a list of who does what. The character takes it into account without describing it |
+| Later on | The conversation keeps the start of it (300 characters), at the message where it began | The conversation keeps it, at the message where it began |
+
+"The situation" in the settings of a chat is how it all starts. What changes after that is the current context, and the chat shows it above the first message where it counts.
+
+### Actions
+
+The line with the figure is for what someone is doing: "leaning on the bar", "asleep", "holding a letter". Choose whose action it is on the left: yours, or that of a character in the chat.
+
+- An action is not a message. Everyone in the chat knows it.
 - The chat shows an action above the first message that was said while it lasted.
 - To get a reaction to an action without saying anything, let the character speak with the button under the message box.
+- **The button with the stars** under the last message of a character lets the chat model think up what it is doing now, from the character, the conversation, the current context and everyone's actions. The action appears under the message and replaces the one the character had. Click again for something else: as long as nobody says anything, the model is told which ones it had already. You can change the action by hand like any other.
 - Characters don't change their actions by themselves. They only say things.
 
 ## Several characters in a chat
@@ -35,7 +49,7 @@ The line above the message box is for what someone is doing: "leaning on the bar
 "Add a character" in the menu of a chat, or "Characters" in its settings, says who is in it: up to 8. The chat then appears in the list under each of them.
 
 - **Speaks next** lets a character say something without a message from you. That way characters talk to each other: click them in turns. While a voice message is being recorded, you can already click the next one.
-- **Answers you** says who answers your messages. With "Nobody", your message is only added, and you decide with "Speaks next" how it goes on.
+- **Answers you** says who answers your messages. With "Auto", the chat model first finds out whom you are talking to: after "Hey Bob, …" it is Bob. Without a name, it goes by what the message is about and who you were talking to, and if it can't tell, whoever spoke last answers. That is one more short request to the model before the reply; choose a character to do without it. With "Nobody", your message is only added, and you decide with "Speaks next" how it goes on.
 - "Another reply" under the last message writes only that one again.
 - Everyone hears what is said and knows what everyone is doing. Nobody knows another one's thoughts, personality, backstory or memories: only the name and the few words under it. What else they know about each other belongs in the situation, or in the memories.
 - Each character notes its own memories, and has its own voice and chat model. Different chat models take time to load, so a conversation goes faster if the characters use the same one.
@@ -48,13 +62,13 @@ The menu of a chat saves to JSON files, and "Load" above the list of the charact
 
 | | A character | A scenario |
 |---|---|---|
-| In the file | All settings, the picture, and the memories for every chat | The scene, who is in it, what everyone is doing, and the memories that you wrote for this chat |
+| In the file | All settings, the picture, and the memories for every chat | The scene, who is in it, the current context, what everyone is doing, and the memories that you wrote for this chat |
 | Not in it | Its chats. The voice file: the voice is only named, and has to be in the library of the speech service | The characters themselves, which have files of their own. The messages, and what was learned from them |
 | Loading it | Always makes a new character, also if there is one with that name | Starts a new chat. The characters are found by their id, or else by their name. If one is missing, load it first, or together with the scenario |
 
 ## How a reply is made
 
-1. The chat model gets the character, the scene, the memories, the conversation and what everyone is doing. An agent first uses tools, if it needs any. It answers with JSON: what the character thinks, then the message in up to six parts, then what to remember. Each part has a mood, a direction for the voice ("almost to herself, voice drops") and the seconds of silence before it.
+1. The chat model gets the character, the scene, the memories, the conversation, what is happening and what everyone is doing. An agent first uses tools, if it needs any. It answers with JSON: what the character thinks, then the message in up to six parts, then what to remember. Each part has a mood, a direction for the voice ("almost to herself, voice drops") and the seconds of silence before it.
 2. Each part gets an undertone from the character's temperament.
 3. The text appears in the chat.
 4. The speech service records it.
@@ -135,7 +149,13 @@ curl $S/characters/<id>/chats -H 'Content-Type: application/json' -d '{"title": 
 curl $S/chats/<chat id>/messages -H 'Content-Type: application/json' -d '{"text": "Down here!", "action": "sitting on the floor", "wait": true}'
 curl -X PUT $S/chats/<chat id>/action -H 'Content-Type: application/json' -d '{"character_id": "<id>", "action": "pouring a drink"}'
 
-# Two characters who talk to each other
+# Let the model think up what a character is doing. Once more for something else
+curl $S/chats/<chat id>/action -H 'Content-Type: application/json' -d '{"character_id": "<id>"}'
+
+# What is happening around everyone, alone or as "context" of a message
+curl -X PUT $S/chats/<chat id>/context -H 'Content-Type: application/json' -d '{"context": "The lights just went out."}'
+
+# Two characters who talk to each other. Without "character_id", a message is answered by whoever it is for
 curl $S/characters/<id>/chats -H 'Content-Type: application/json' -d '{"characters": ["<id>", "<other id>"], "situation": "Two guards at a gate, at night."}'
 curl $S/chats/<chat id>/turn -H 'Content-Type: application/json' -d '{"character_id": "<other id>", "wait": true}'
 curl $S/chats/<chat id>/turn -H 'Content-Type: application/json' -d '{"wait": true}'   # the next one in the order of "characters"

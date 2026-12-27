@@ -18,15 +18,18 @@ from .temperament import tint
 
 CHATS = """(
     id TEXT PRIMARY KEY, character_id TEXT NOT NULL REFERENCES characters(id) ON DELETE CASCADE, scene TEXT NOT NULL, created REAL NOT NULL,
-    summary TEXT NOT NULL DEFAULT '', summary_upto INTEGER NOT NULL DEFAULT 0, actions TEXT NOT NULL DEFAULT '{}'
+    summary TEXT NOT NULL DEFAULT '', summary_upto INTEGER NOT NULL DEFAULT 0, actions TEXT NOT NULL DEFAULT '{}',
+    context TEXT NOT NULL DEFAULT ''
 )"""
 MESSAGES = """(
     id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
     role TEXT NOT NULL, text TEXT NOT NULL, parts TEXT, thought TEXT NOT NULL DEFAULT '', audio TEXT, voice TEXT, speech_error TEXT, created REAL NOT NULL,
-    tools TEXT, character_id TEXT, name TEXT, action TEXT NOT NULL DEFAULT ''
+    tools TEXT, character_id TEXT, name TEXT, action TEXT NOT NULL DEFAULT '', context TEXT NOT NULL DEFAULT ''
 )"""
 # chats.character_id is the first character in a chat, and guests are the others. actions: what everyone in it is doing, by id, and by YOU.
-# messages.character_id is who said it, name what it was called if it is deleted by now, and action what the speaker was doing.
+# context: what is happening around them.
+# messages.character_id is who said it, name what it was called if it is deleted by now, action what the speaker was doing, and context
+# what was happening then.
 # A memory without a chat_id belongs to the character in general. learned_in: the chat it comes from, wherever it is kept.
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS characters (
@@ -53,7 +56,9 @@ CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL)
 """
 
 
-MESSAGE = "SELECT m.*, coalesce(c.name, m.name) AS called FROM messages m LEFT JOIN characters c ON c.id = m.character_id"
+MESSAGE = ("SELECT m.*, coalesce(c.name, m.name) AS called, "
+           "coalesce((SELECT p.context FROM messages p WHERE p.chat_id = m.chat_id AND p.id < m.id ORDER BY p.id DESC LIMIT 1), '') AS context_before "
+           "FROM messages m LEFT JOIN characters c ON c.id = m.character_id")
 
 
 class NotFound(LookupError):
@@ -71,9 +76,10 @@ class Store:
         self._add_chats(data_dir / "characters-before-chats.db")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.executescript(SCHEMA)
-        # From before there were agents, and before there could be several characters in a chat.
+        # From before there were agents, several characters in a chat, and something happening around them.
         for table, column, kind in (("messages", "tools", "TEXT"), ("messages", "character_id", "TEXT"), ("messages", "name", "TEXT"),
-                                    ("messages", "action", "TEXT NOT NULL DEFAULT ''"), ("chats", "actions", "TEXT NOT NULL DEFAULT '{}'")):
+                                    ("messages", "action", "TEXT NOT NULL DEFAULT ''"), ("chats", "actions", "TEXT NOT NULL DEFAULT '{}'"),
+                                    ("messages", "context", "TEXT NOT NULL DEFAULT ''"), ("chats", "context", "TEXT NOT NULL DEFAULT ''")):
             if column not in {r["name"] for r in self._db.execute(f"PRAGMA table_info({table})")}:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
         self._db.execute("UPDATE messages SET character_id = (SELECT character_id FROM chats WHERE id = chat_id) WHERE role = 'character' AND character_id IS NULL")
@@ -222,7 +228,7 @@ class Store:
         characters = [row["character_id"], *guests]
         actions = {who: action for who, action in json.loads(row["actions"]).items() if who in (YOU, *characters)}
         return {"id": row["id"], "character_id": row["character_id"], "characters": characters, **Scene(**json.loads(row["scene"])).model_dump(),
-                "actions": actions, "created": row["created"]}
+                "actions": actions, "context": row["context"], "created": row["created"]}
 
     def add_chat(self, characters: Sequence[str], scene: Scene) -> dict[str, Any]:
         first, *others = self._existing(characters)
@@ -263,6 +269,11 @@ class Store:
         actions = {key: text for key, text in (chat["actions"] | {who: action}).items() if text}
         self._run("UPDATE chats SET actions = ? WHERE id = ?", json.dumps(actions, ensure_ascii=False), chat_id)
 
+    def set_context(self, chat_id: str, context: str) -> None:
+        """What is happening around everyone from now on. Empty: nothing in particular."""
+        self.chat(chat_id)
+        self._run("UPDATE chats SET context = ? WHERE id = ?", context, chat_id)
+
     def delete_chat(self, chat_id: str) -> None:
         """With its messages and its own memories. What the character learned there for good stays."""
         self.chat(chat_id)
@@ -272,12 +283,14 @@ class Store:
     # ------------------------------------------------------------------ messages
 
     def _message(self, row: sqlite3.Row, learned: Optional[list[str]] = None) -> dict[str, Any]:
+        """``context``: what is happening from this message on. None: the same as before it."""
         audio, recorded = row["audio"], None
         try:
             recorded = (self.outputs / audio).stat().st_mtime if audio else None
         except OSError:  # deleted in the file manager
             audio = None
-        return {"id": row["id"], "role": row["role"], "character_id": row["character_id"], "name": row["called"], "action": row["action"], "text": row["text"], "created": row["created"], "audio": audio, "recorded": recorded, "speech_error": row["speech_error"],
+        return {"id": row["id"], "role": row["role"], "character_id": row["character_id"], "name": row["called"], "action": row["action"],
+                "context": row["context"] if row["context"] != row["context_before"] else None, "text": row["text"], "created": row["created"], "audio": audio, "recorded": recorded, "speech_error": row["speech_error"],
                 "parts": [Part(**p).model_dump() for p in json.loads(row["parts"])] if row["parts"] else [],
                 "voice": json.loads(row["voice"]) if row["voice"] else None, "thought": row["thought"], "learned": learned or [],
                 "tools": json.loads(row["tools"]) if row["tools"] else []}
@@ -320,9 +333,10 @@ class Store:
     def add_message(self, chat_id: str, character_id: Optional[str], text: str, parts: Sequence[Part] = (), thought: str = "",
                     tools: Sequence[ToolUse] = ()) -> int:
         """``character_id``: who says it. None: you."""
-        action = self.chat(chat_id)["actions"].get(character_id or YOU, "")
-        return self._run("INSERT INTO messages (chat_id, role, character_id, action, text, parts, thought, tools, created) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                         chat_id, "character" if character_id else "user", character_id, action, text, _json(parts) if parts else None, thought,
+        chat = self.chat(chat_id)
+        return self._run("INSERT INTO messages (chat_id, role, character_id, action, context, text, parts, thought, tools, created) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", chat_id, "character" if character_id else "user", character_id,
+                         chat["actions"].get(character_id or YOU, ""), chat["context"], text, _json(parts) if parts else None, thought,
                          _json(tools) if tools else None, time.time()).lastrowid
 
     def set_speech_error(self, message_id: int, error: str) -> None:
