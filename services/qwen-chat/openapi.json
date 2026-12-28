@@ -1141,8 +1141,8 @@
     "tags": [
      "openai"
     ],
-    "summary": "The configured model",
-    "description": "In OpenAI's and Anthropic's format at once.",
+    "summary": "The configured model and the others on the disk",
+    "description": "In OpenAI's and Anthropic's format at once. The configured model is first. An `id` is what to put in `model`.",
     "operationId": "models_v1_models_get",
     "responses": {
      "200": {
@@ -1386,6 +1386,18 @@
    },
    "ChatCompletion": {
     "properties": {
+     "model": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Model",
+      "description": "An `id` from `GET /v1/models`: that model answers, and loading it takes a while. With any other name, the configured one does, because many programs put a name of their own there"
+     },
      "messages": {
       "items": {
        "additionalProperties": true,
@@ -1478,7 +1490,7 @@
        }
       ],
       "title": "Use Model",
-      "description": "Answer with this model instead of the configured one: anything that `CHAT_MODEL` can be, or a `model` from `GET /api/models`. Loading it takes a while. The usual `model` field is ignored, because many programs put a name of their own there"
+      "description": "Answer with this model instead of the configured one: anything that `CHAT_MODEL` can be, or a `model` from `GET /api/models`. Loading it takes a while. Counts more than `model`"
      },
      "leave_gb": {
       "type": "number",
@@ -1515,7 +1527,7 @@
      "model": {
       "type": "string",
       "title": "Model",
-      "description": "Any name: the configured model answers, or the one in `use_model`",
+      "description": "As in `/v1/chat/completions`: an `id` from `GET /v1/models`, or any other name for the configured model",
       "default": ""
      },
      "use_model": {
@@ -1644,7 +1656,7 @@
      "model": {
       "type": "string",
       "title": "Model",
-      "description": "Any name: the configured model answers, or the one in `use_model`",
+      "description": "As in `/v1/chat/completions`: an `id` from `GET /v1/models`, or any other name for the configured model",
       "default": ""
      },
      "use_model": {

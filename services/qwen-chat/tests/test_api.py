@@ -9,7 +9,7 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import read_events
+from conftest import qwen, read_events
 from poly_chat import store as store_module
 from poly_chat.app import create_app
 
@@ -234,6 +234,30 @@ def test_another_model_for_one_request(client, chat, settings):
     assert r.status_code == 400 and "does not exist" in r.json()["error"]["message"]
     assert client.get("/api/health").json()["loaded"] == "mock"  # a wrong name doesn't unload anything
     assert client.post("/api/unload").json()["unloaded"] == ["mock"]
+
+
+def test_choosing_a_model_by_its_name(client, settings):
+    def loaded():
+        return client.get("/api/health").json()["loaded"]
+
+    def names():
+        return [m["id"] for m in client.get("/v1/models").json()["data"]]
+
+    settings.model = client.app.state.engine.model = "a/b-GGUF:Q4_K_M"
+    assert names() == ["b-GGUF:Q4_K_M"]  # not downloaded yet
+    qwen(settings.models_dir / "mine.gguf")
+    for file in ("a--b-GGUF/b-Q4_K_M.gguf", "a--b-GGUF/b-Q8_0.gguf"):
+        qwen(settings.cache_dir / "hub" / file)
+    assert names() == ["b-Q4_K_M", "mine", "b-Q8_0"]
+    assert ask(client, model="b-Q8_0").status_code == 200 and loaded() == "b-Q8_0"
+    assert names() == ["b-Q4_K_M", "mine", "b-Q8_0"]  # the same, whichever is loaded
+    ask(client, model="mine")
+    assert loaded() == "mine"
+    ask(client, model="mine", use_model="owner/other-GGUF:Q4_K_M")
+    assert loaded() == "other-GGUF:Q4_K_M"
+    for name in ("b-Q4_K_M", "gpt-4", "../elsewhere.gguf", None):
+        ask(client, model="mine")
+        assert ask(client, model=name).status_code == 200 and loaded() == "mock"  # the configured one
 
 
 def test_a_chat_with_another_model(client, chat):

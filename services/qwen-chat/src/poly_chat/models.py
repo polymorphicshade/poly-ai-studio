@@ -10,7 +10,7 @@ import re
 import shutil
 import tempfile
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePath, PurePosixPath
 from typing import Any, Callable, Iterable, Optional, Union
 from urllib.parse import quote, unquote, urlsplit
 
@@ -502,6 +502,44 @@ def on_disk(settings: Settings) -> list[dict[str, Any]]:
         repo = root.name.replace("--", "/", 1)
         look(root, False, lambda file, repo=repo: "" if file.startswith("revision-") else f"https://huggingface.co/{repo}/blob/main/{quote(file)}")
     return rows
+
+
+def _configured(settings: Settings, rows: list[dict[str, Any]]) -> Optional[dict[str, Any]]:
+    """Which of the models on the disk is the configured one, if it is there."""
+    def whole(path: PurePath) -> PurePath:  # any part of a split model stands for all of it
+        return path.with_name(SHARD.sub("", path.stem)) if path.suffix.lower() == ".gguf" else path
+
+    inside: dict[str, list[Any]] = {}
+    try:
+        ref = parse_ref(settings.model, settings.models_dir)
+        for row in rows:
+            other = parse_ref(row["model"], settings.models_dir)
+            if isinstance(ref, LocalRef) and isinstance(other, LocalRef):
+                wanted, path = ref.path.resolve(), other.path.resolve()
+            elif isinstance(ref, HubRef) and isinstance(other, HubRef) and (ref.repo.lower(), ref.revision) == (other.repo.lower(), other.revision):
+                wanted, path = PurePosixPath(ref.path), PurePosixPath(other.path)
+            else:
+                continue
+            if whole(path) == whole(wanted):
+                return row
+            if path.is_relative_to(wanted):
+                inside[whole(path).as_posix()] = [row]
+        return pick_variant(inside, ref.quant)[0] if inside else None
+    except ModelError:
+        return None
+
+
+def choices(settings: Settings, running: str = "") -> dict[str, str]:
+    """The models for programs that choose one by its name: name -> what to load. The configured one is first, with nothing to load.
+
+    ``running``: the configured model's name if it runs, which is when it is known for sure."""
+    rows = on_disk(settings)
+    configured = _configured(settings, rows)
+    found = {running or (configured["name"] if configured else describe(settings.model)): ""}
+    for row in rows:
+        if row is not configured:
+            found[row["model"] if row["name"] in found else row["name"]] = row["model"]
+    return found
 
 
 def describe(model: str) -> str:

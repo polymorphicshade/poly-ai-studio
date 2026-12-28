@@ -8,7 +8,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from conftest import read_events
+from conftest import qwen, read_events
 from poly_chat import app as app_module
 from poly_chat.app import create_app
 from poly_chat.claude_api import OURS, RequestError, to_llama
@@ -50,6 +50,14 @@ def test_a_message(client):
     assert client.post("/v1/messages/count_tokens", json={"model": "m", "messages": [user("one two three")]}).json() == {"input_tokens": 4}
     model = client.get("/v1/models?limit=1000").json()["data"][0]
     assert model["id"] == model["display_name"] == "mock" and model["type"] == "model" and model["max_input_tokens"] == 65536
+
+
+def test_choosing_a_model_by_its_name(client, settings):
+    qwen(settings.models_dir / "mine.gguf")
+    loaded = lambda: client.get("/api/health").json()["loaded"]
+    assert client.post("/v1/messages", json={"model": "mine", "max_tokens": 100, "messages": [user("Hi")]}).status_code == 200 and loaded() == "mine"
+    ask(client, user("Hi"))
+    assert loaded() == "mock"
 
 
 def test_another_model_for_one_request(client):

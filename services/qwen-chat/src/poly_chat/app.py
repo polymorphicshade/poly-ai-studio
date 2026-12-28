@@ -22,7 +22,7 @@ from . import __version__, claude_api, export
 from .config import Settings
 from .documents import DocumentError, read_document
 from .engine import Busy, Engine, EngineError, read_vram
-from .models import ModelError, describe, on_disk, parse_chosen
+from .models import ModelError, choices, describe, on_disk, parse_chosen
 from .replies import Options, Replies, Reply, file_parts
 from .store import UNTITLED, Store, title_from
 from .tools import ToolError, Tools, clean_search_url, find as find_on_web, search
@@ -95,6 +95,8 @@ class ChatCompletion(BaseModel):
     """Passed on to llama.cpp as it is. Any other field it knows works too."""
 
     model_config = ConfigDict(extra="allow")
+    model: str | None = Field(None, description="An `id` from `GET /v1/models`: that model answers, and loading it takes a while. With any other name, "
+                                                "the configured one does, because many programs put a name of their own there")
     messages: list[dict[str, Any]]
     stream: bool = False
     reasoning_effort: str | None = Field(None, description="How much the model thinks: off, low, high or xhigh. A level that the model doesn't know is left out")
@@ -104,8 +106,7 @@ class ChatCompletion(BaseModel):
     top_k: int | None = None
     presence_penalty: float | None = None
     use_model: str | None = Field(None, max_length=500, description="Answer with this model instead of the configured one: anything that `CHAT_MODEL` can "
-                                  "be, or a `model` from `GET /api/models`. Loading it takes a while. The usual `model` field is ignored, because many "
-                                  "programs put a name of their own there")
+                                  "be, or a `model` from `GET /api/models`. Loading it takes a while. Counts more than `model`")
     leave_gb: float = Field(0, ge=0, le=1000, description="Load the model so that others can use this much of the GPU's memory, in GB. What doesn't fit "
                                   "then stays in RAM, which is slower. A model that was loaded without it, or with another number, loads again")
 
@@ -114,7 +115,7 @@ class Message(BaseModel):
     """Anthropic's Messages request. Fields that only concern Anthropic's servers are ignored."""
 
     model_config = ConfigDict(extra="allow")
-    model: str = Field("", description="Any name: the configured model answers, or the one in `use_model`")
+    model: str = Field("", description="As in `/v1/chat/completions`: an `id` from `GET /v1/models`, or any other name for the configured model")
     use_model: str | None = Field(None, max_length=500, description="Answer with this model instead of the configured one, as in `/v1/chat/completions`")
     messages: list[dict[str, Any]]
     system: str | list[dict[str, Any]] | None = None
@@ -232,6 +233,12 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
             except ModelError as e:
                 raise HTTPException(400, str(e)) from e
         return name
+
+    async def chosen(body: ChatCompletion | Message) -> str | None:
+        """The model that a request for /v1 wants, or None for the configured one."""
+        if body.use_model or not body.model:
+            return body.use_model
+        return (await asyncio.to_thread(choices, settings)).get(body.model) or None
 
     # ------------------------------------------------------------------ the model
 
@@ -546,12 +553,15 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
 
     # ------------------------------------------------------------------ OpenAI-compatible
 
-    @app.get("/v1/models", tags=["openai"], summary="The configured model", description="In OpenAI's and Anthropic's format at once.")
+    @app.get("/v1/models", tags=["openai"], summary="The configured model and the others on the disk",
+             description="In OpenAI's and Anthropic's format at once. The configured model is first. An `id` is what to put in `model`.")
     async def models():
-        name = engine.loaded or engine.status()["model"]
-        return {"object": "list", "has_more": False, "first_id": name, "last_id": name, "data": [
+        running = engine.loaded if engine.model == settings.model else None
+        names = list(await asyncio.to_thread(choices, settings, running or ""))
+        return {"object": "list", "has_more": False, "first_id": names[0], "last_id": names[-1], "data": [
             {"id": name, "object": "model", "owned_by": "local", "type": "model", "display_name": name,
-             "created_at": "1970-01-01T00:00:00Z", "max_input_tokens": engine.context, "max_tokens": engine.context}]}
+             "created_at": "1970-01-01T00:00:00Z", "max_input_tokens": context, "max_tokens": context}
+            for name in names for context in [engine.context if name == engine.loaded else settings.context]]}
 
     @app.post("/v1/chat/completions", tags=["openai"], summary="OpenAI-compatible chat completions",
               description="For other programs. Loads the model if needed and passes the request on to llama.cpp, so its own fields "
@@ -559,7 +569,7 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
     async def completions(body: ChatCompletion):
         release = engine.hold()
         try:
-            await engine.ensure(release, body.use_model, body.leave_gb)
+            await engine.ensure(release, await chosen(body), body.leave_gb)
             fields = body.model_dump(exclude_unset=True, exclude={"use_model", "leave_gb"})
             if engine.efforts and body.reasoning_effort not in (None, "off", *engine.efforts):
                 del fields["reasoning_effort"]  # a template can reject levels it doesn't know
@@ -602,7 +612,7 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
 
         async def run() -> AsyncIterator[dict[str, Any]]:
             """The events if the answer is streamed, or else all of it at once."""
-            await engine.ensure(release, body.use_model)
+            await engine.ensure(release, await chosen(body))
             request = await asyncio.to_thread(claude_api.to_llama, body.model_dump(exclude_unset=True), engine.efforts, engine.context * 7 // 10)
             if count:
                 async with engine.request(request, "/v1/messages/count_tokens") as response:

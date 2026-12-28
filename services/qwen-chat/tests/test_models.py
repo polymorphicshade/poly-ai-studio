@@ -11,7 +11,7 @@ from conftest import gguf, qwen
 from poly_chat import models
 from poly_chat.config import DEFAULT_MODEL, Settings
 from poly_chat.engine import build_command, prompt_cache, read_free_ram, still_to_leave
-from poly_chat.models import HubRef, LocalRef, ModelError, ModelFiles, Resolver, on_disk, parse_chosen, parse_ref
+from poly_chat.models import HubRef, LocalRef, ModelError, ModelFiles, Resolver, choices, on_disk, parse_chosen, parse_ref
 from poly_chat.replies import build_request
 
 # The file names of the real repos.
@@ -128,6 +128,28 @@ def test_models_on_disk(settings, tmp_path):
         ("https://huggingface.co/a/b-GGUF/blob/main/x%20y-Q4_K_M.gguf", "x y-Q4_K_M", False)]
     assert parse_chosen(rows[-1]["model"], own) == HubRef("a/b-GGUF", path="x y-Q4_K_M.gguf")
     assert all(parse_chosen(r["model"], own).path.exists() for r in rows[:3])
+
+
+@pytest.mark.parametrize("model, first", [
+    ("a/b-GGUF:Q8_0", "b-Q8_0"), ("a/b-GGUF", "b-Q4_K_M"), ("https://huggingface.co/a/b-GGUF/blob/main/b-Q8_0.gguf", "b-Q8_0"),
+    ("big", "big-Q4_K_M"), ("big/big-Q4_K_M-00002-of-00002.gguf", "big-Q4_K_M"), ("mine.gguf", "mine"),
+    ("c/d-GGUF:Q8_0", "d-GGUF:Q8_0"), ("a/b-GGUF:Q5_K_M", "b-GGUF:Q5_K_M")])
+def test_models_to_choose_from(settings, model, first):
+    own, hub = settings.models_dir, settings.cache_dir / "hub"
+    for file in (own / "mine.gguf", own / "big/big-Q4_K_M-00001-of-00002.gguf", own / "big/big-Q4_K_M-00002-of-00002.gguf",
+                 hub / "a--b-GGUF/b-Q4_K_M.gguf", hub / "a--b-GGUF/b-Q8_0.gguf"):
+        qwen(file)
+    settings.model = model
+    found = choices(settings)
+    everything = {"mine", "big-Q4_K_M", "b-Q4_K_M", "b-Q8_0"}
+    assert next(iter(found.items())) == (first, "") and set(found) == everything | {first}  # the configured one isn't there twice
+    assert all(parse_chosen(ref, own) for ref in found.values() if ref)
+
+
+def test_two_models_with_the_same_name(settings):
+    for repo in ("a--b", "c--d"):
+        qwen(settings.cache_dir / "hub" / repo / "same.gguf")
+    assert list(choices(settings))[1:] == ["same", "https://huggingface.co/c/d/blob/main/same.gguf"]
 
 
 def test_local_references(tmp_path):

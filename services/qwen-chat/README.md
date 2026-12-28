@@ -41,7 +41,9 @@ For a split model, any one of its parts will do. The vision part (`mmproj-*.gguf
 - Pictures, videos, tools and thinking only work with models that can handle them.
 - In the API, it is the `model` of a chat: `POST /api/chats` and `PATCH /api/chats/{id}`.
 
-**Another model for one request.** `POST /v1/chat/completions` and `POST /v1/messages` take `use_model`, with the same values as above (your own files only from `CHAT_MODELS_DIR`). It loads in place of the running model once that has finished its replies, and the next request without `use_model` brings the configured one back. `GET /api/models` lists what is on the disk. This is how characters, assistants, 3D projects and coding agents can have a model of their own.
+**Another model for one request.** `POST /v1/chat/completions` and `POST /v1/messages` take `use_model`, with the same values as above (your own files only from `CHAT_MODELS_DIR`). It loads in place of the running model once that has finished its replies, and the next request without it brings the configured one back. `GET /api/models` lists what is on the disk. This is how characters, assistants, 3D projects and coding agents can have a model of their own.
+
+**Choosing a model in other programs.** `GET /v1/models` lists the configured model first, then all others that are on the disk. A program that sends one of these names as `model` gets that model, which is loaded in the same way. Any other name, such as `gpt-4`, gets the configured one. If a program uses several models by turns, for example a second one for chat titles, set them all to the same: each change loads a model again.
 
 ### Uncensored Qwen4
 ```ini
@@ -123,7 +125,7 @@ The app only reads public web pages, never addresses on your own network. Still,
 Then start it with `claude --settings qwen.json`. Without that option, Claude Code uses Claude as before.
 
 - **Context:** set `CHAT_CONTEXT=131072` in `.env`, because Claude Code's instructions and the files it reads soon fill the default of 65536. `CLAUDE_CODE_MAX_CONTEXT_TOKENS` must be the same number: it tells Claude Code when to shorten the conversation. If the model gets too slow, lower both.
-- **Names and token:** any model name works, and any token too, unless `AUTH` is set in `.env`: then the token is the password from it. The loaded model always answers.
+- **Names and token:** any model name works, and any token too, unless `AUTH` is set in `.env`: then the token is the password from it. The configured model answers, unless the name is one of those that `GET /v1/models` lists.
 - **Thinking** follows `/effort`. Medium counts as high and max as extra high, because Qwen4 doesn't have those levels.
 - **Web search:** Claude Code's WebSearch tool searches through your SearXNG, once that is set up as described [above](#web-search). It finds pages; to read one, Claude Code uses its own WebFetch, from the computer it runs on.
 - **One at a time:** requests wait for each other, so subagents don't make it faster.
@@ -170,7 +172,7 @@ If the model runs out of GPU memory, for example on a large image, keep more of 
 |---|---|
 | `POST /v1/chat/completions` | OpenAI-compatible, for other programs. Nothing is saved |
 | `POST /v1/messages`, `/v1/messages/count_tokens` | Anthropic-compatible, for [Claude Code](#claude-code) and others. Nothing is saved |
-| `GET /v1/models` | The configured model, for both |
+| `GET /v1/models` | The configured model and the others on the disk, for both |
 | `GET /api/chats`, `POST /api/chats` | List the chats or search them (`?q=`), start one |
 | `GET`, `PATCH`, `DELETE /api/chats/{id}` | Read a chat, rename it or change its instructions, delete it |
 | `POST /api/chats/{id}/messages` | Send a message and get the reply, streamed or (`"stream": false`) in one piece. `edit_of` replaces an earlier message |
