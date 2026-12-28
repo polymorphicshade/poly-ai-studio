@@ -1,0 +1,22 @@
+{
+  "id": "talk",
+  "name": "Talk",
+  "group": "Video",
+  "order": 92,
+  "description": "Makes the face in a picture speak, for videos and for assistants in your own apps",
+  "url": "http://talk:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/talk": "/api"
+  },
+  "gpu": "/api/(load|clips/[^/]+/render)",
+  "jobs": [
+    {"path": "/api/faces/([^/]+)/(clips(/audio)?|idle)", "follow": "/api/clips/{id}", "cancel": "POST /api/clips/{id}/cancel", "adopt": true}
+  ]
+}

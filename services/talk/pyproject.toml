@@ -1,0 +1,42 @@
+[project]
+name = "ai-studio-talk"
+version = "0.1.0"
+description = "Makes the face in a picture speak, with SoulX-FlashHead: an HTTP API for videos and for assistants with a face."
+requires-python = ">=3.10"
+# Without the model. What that needs is in requirements.txt, with exact versions, and only the Dockerfile installs it.
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "pydantic>=2.7",
+    "python-multipart>=0.0.9",
+    "httpx>=0.27",
+    "pillow>=10.3",
+    "numpy>=1.26",
+    "imageio-ffmpeg>=0.5",
+    "huggingface-hub>=0.30,<1",
+    "ai-studio-character",
+]
+
+[project.scripts]
+talk = "talk_studio.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/talk_studio"]
+
+[tool.uv]
+python-preference = "managed"
+
+# Voices, moods and the way to the other services are the same as there. The Dockerfile puts it in the same place.
+[tool.uv.sources]
+ai-studio-character = { path = "../character", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

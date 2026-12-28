@@ -251,6 +251,25 @@ services:
       - ${CONFIG_DIR:-./data/config}/face:/data/faces
       - ${OUTPUTS_DIR:-./data/outputs}/face:/data/outputs
 
+  # Makes the videos itself. The voices come from qwen-tts or chatterbox.
+  talk:
+    <<: *service
+    build:
+      context: ./services/talk
+      additional_contexts:
+        character: ./services/character   # whose code it shares
+    image: ai-studio-talk
+    environment:
+      GATEWAY_URL: http://gateway:8090   # where the voices are, and where it asks for its turn on the GPU
+      TALK_KEEP_IN_RAM: ${TALK_KEEP_IN_RAM:-1}
+      TALK_COMPILE: ${TALK_COMPILE:-1}
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_HUB_OFFLINE: ${OFFLINE:-0}
+    volumes:
+      - ${MODELS_DIR:-./data/models}/talk:/data/cache
+      - ${CONFIG_DIR:-./data/config}/talk:/data/faces
+      - ${OUTPUTS_DIR:-./data/outputs}/talk:/data/outputs
+
   # -------------------------------------------------------------------------------------------------------------- 3D
   # Has no models: they are asked through the gateway. What they write runs in blender-worker.
   blender:
@@ -424,13 +443,13 @@ services:
       - |
         for dir in \
             models/qwen-chat models/chatterbox models/qwen-tts models/stable-audio models/ace-step \
-            models/qwen-image models/stable-diffusion models/framepack models/wan \
+            models/qwen-image models/stable-diffusion models/framepack models/wan models/talk \
             outputs/character outputs/assistant outputs/chatterbox outputs/qwen-tts outputs/stable-audio outputs/ace-step \
-            outputs/qwen-image outputs/stable-diffusion outputs/framepack outputs/wan outputs/animation outputs/face \
+            outputs/qwen-image outputs/stable-diffusion outputs/framepack outputs/wan outputs/animation outputs/face outputs/talk \
             config/gateway/tls config/qwen-chat config/character config/assistant config/chatterbox/library config/chatterbox/prompts config/qwen-tts \
             config/stable-diffusion/models config/stable-diffusion/outputs config/stable-diffusion \
             config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack \
-            config/wan config/animation config/face config/blender config/blender-desktop config/code \
+            config/wan config/animation config/face config/talk config/blender config/blender-desktop config/code \
             code/homes code/work code/games
         do
             mkdir -p "$$dir"

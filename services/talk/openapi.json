@@ -1,0 +1,1753 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Talk",
+  "description": "Makes the face in a picture speak. Its mouth follows the words, and it moves its head and blinks.\n\nCreate a face with a picture, and `POST` a text to its `/clips`. A voice is optional: without one, the mouth moves in silence. If your app\nhas a voice already, send its recordings to `/clips/audio` instead.\n\n**For assistants**: `/faces/{id}/screen` is a page that shows the face. It looks around until you `POST` a clip, speaks it, and waits for the\nnext one. With the quality `live`, it begins to speak while the video is still being made; `/clips/{id}/live` is that video, for a player of\nyour own. `POST /load` gets the model ready beforehand.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/options": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "The qualities to choose from, and whether the services this one uses are running",
+    "description": "One of `needs` has to run for text to be spoken, also for a face without a voice: its mouth follows the sound.",
+    "operationId": "options_api_options_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/load": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Get a model ready, so that the next clip begins sooner",
+    "description": "It downloads the first time.",
+    "operationId": "load_api_load_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Load"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Take the model off the GPU",
+    "description": "It waits in RAM if there is room, and is back in seconds.",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Let the running video finish first, instead of a 409",
+       "default": false,
+       "title": "Wait"
+      },
+      "description": "Let the running video finish first, instead of a 409"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/speak": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Try out a voice",
+    "description": "Only the sound. Nothing is stored.",
+    "operationId": "speak_api_speak_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Try"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "audio/wav": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/faces": {
+   "get": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "All faces, newest first",
+    "description": "`square` is the part of the picture that speaks. `found` is false if no face was found in the picture, and it has to be moved by\nhand. `idle` is null as long as there is no loop to show while the face is silent.",
+    "operationId": "faces_api_faces_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "Create a face from a picture",
+    "description": "The square is put around the largest face. `PATCH` it to move the square, and to give the face a voice.",
+    "operationId": "create_api_faces_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_create_api_faces_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/faces/{face_id}": {
+   "get": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "A face",
+    "operationId": "get_api_faces__face_id__get",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "Change the name, the voice, the square or the quality",
+    "operationId": "change_api_faces__face_id__patch",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeFace"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "Delete a face",
+    "description": "Its finished clips stay.",
+    "operationId": "delete_api_faces__face_id__delete",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/faces/{face_id}/picture": {
+   "put": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "Give a face another picture",
+    "operationId": "set_picture_api_faces__face_id__picture_put",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_set_picture_api_faces__face_id__picture_put"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "The whole picture",
+    "operationId": "get_picture_api_faces__face_id__picture_get",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/faces/{face_id}/portrait": {
+   "get": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "The part of it that speaks",
+    "description": "With 512 × 512 pixels, like the videos. Each one begins with it.",
+    "operationId": "portrait_api_faces__face_id__portrait_get",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/faces/{face_id}/idle": {
+   "post": {
+    "tags": [
+     "idle"
+    ],
+    "summary": "Make a loop in which the face only looks and blinks",
+    "description": "To show while it isn't speaking. It begins and ends with the picture, as clips begin with it, so one goes over into the other. The\nanswer is a clip to ask for. Another picture or square makes a new one necessary.",
+    "operationId": "make_idle_api_faces__face_id__idle_post",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Ways"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "idle"
+    ],
+    "summary": "The loop",
+    "operationId": "get_idle_api_faces__face_id__idle_get",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "video/mp4": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/faces/{face_id}/next": {
+   "get": {
+    "tags": [
+     "idle"
+    ],
+    "summary": "Wait for the next clip of a face",
+    "description": "Answers as soon as somebody has asked for a clip, or with null when none came. For players: see `/screen`.",
+    "operationId": "following_api_faces__face_id__next_get",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     },
+     {
+      "name": "after",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "number",
+       "description": "`created` of the last clip you know, or the time in seconds since 1970",
+       "title": "After"
+      },
+      "description": "`created` of the last clip you know, or the time in seconds since 1970"
+     },
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "maximum": 60,
+       "minimum": 0,
+       "description": "The most seconds to wait",
+       "default": 25,
+       "title": "Wait"
+      },
+      "description": "The most seconds to wait"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/faces/{face_id}/screen": {
+   "get": {
+    "tags": [
+     "idle"
+    ],
+    "summary": "A page with nothing but the face, for apps",
+    "description": "Show it in a window, a web view or OBS. The face speaks each clip that is made for it from then on, wherever it was asked for.",
+    "operationId": "screen_api_faces__face_id__screen_get",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     },
+     {
+      "name": "background",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "pattern": "^[\\w#]{1,30}$",
+       "description": "A colour, such as black or #202020",
+       "default": "transparent",
+       "title": "Background"
+      },
+      "description": "A colour, such as black or #202020"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "text/html": {
+        "schema": {
+         "type": "string"
+        }
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/faces/{face_id}/clips": {
+   "post": {
+    "tags": [
+     "clips"
+    ],
+    "summary": "Have a face say something",
+    "description": "The answer comes at once, unless you `wait`. Ask for the clip until its `status` is `done`, or `error` or `cancelled`; then `videos` has\nit. `live` has it before that, as soon as there is something to see. Clips are made in the order in which they came.\n\nWithout a voice, neither here nor for the face, there is no sound.",
+    "operationId": "say_api_faces__face_id__clips_post",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Say"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/faces/{face_id}/clips/audio": {
+   "post": {
+    "tags": [
+     "clips"
+    ],
+    "summary": "Have a face say a recording",
+    "description": "For apps with a voice of their own, and for the messages of characters and assistants.",
+    "operationId": "say_recording_api_faces__face_id__clips_audio_post",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_say_recording_api_faces__face_id__clips_audio_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/clips": {
+   "get": {
+    "tags": [
+     "clips"
+    ],
+    "summary": "The clips, newest first",
+    "operationId": "list_clips_api_clips_get",
+    "parameters": [
+     {
+      "name": "face",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only those of this face",
+       "title": "Face"
+      },
+      "description": "Only those of this face"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/clips/{clip_id}": {
+   "get": {
+    "tags": [
+     "clips"
+    ],
+    "summary": "A clip",
+    "operationId": "get_clip_api_clips__clip_id__get",
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Clip Id"
+      }
+     },
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Answer when it is finished",
+       "default": false,
+       "title": "Wait"
+      },
+      "description": "Answer when it is finished"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "clips"
+    ],
+    "summary": "Delete a clip, and stop making it",
+    "operationId": "delete_clip_api_clips__clip_id__delete",
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/clips/{clip_id}/video": {
+   "get": {
+    "tags": [
+     "clips"
+    ],
+    "summary": "The finished video",
+    "description": "512 × 512 pixels, 25 frames per second.",
+    "operationId": "get_video_api_clips__clip_id__video_get",
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Clip Id"
+      }
+     },
+     {
+      "name": "download",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Save it instead of showing it",
+       "default": false,
+       "title": "Download"
+      },
+      "description": "Save it instead of showing it"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "video/mp4": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/clips/{clip_id}/live": {
+   "get": {
+    "tags": [
+     "clips"
+    ],
+    "summary": "The video while it is being made",
+    "description": "From its beginning, and it goes on until it is finished: an MP4 in fragments, which Chrome, Edge, Firefox, VLC and FFmpeg play as it comes. With\nthe quality `best` it comes more slowly than it plays.",
+    "operationId": "live_api_clips__clip_id__live_get",
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "video/mp4": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/clips/{clip_id}/cancel": {
+   "post": {
+    "tags": [
+     "clips"
+    ],
+    "summary": "Stop making a clip",
+    "operationId": "cancel_api_clips__clip_id__cancel_post",
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/clips/{clip_id}/render": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Only for this service itself",
+    "description": "How it asks the gateway for its turn on the GPU: with this request, when the sound of a clip is ready.",
+    "operationId": "render_api_clips__clip_id__render_post",
+    "parameters": [
+     {
+      "name": "clip_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Clip Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_create_api_faces_post": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image",
+      "description": "Best sharp and from the front, with the whole head, and the mouth closed. Photos and realistic pictures work best: the mouths of simple cartoon characters often stay shut"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 80,
+      "title": "Name",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "image"
+    ],
+    "title": "Body_create_api_faces_post"
+   },
+   "Body_say_recording_api_faces__face_id__clips_audio_post": {
+    "properties": {
+     "audio": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Audio",
+      "description": "WAV, MP3, M4A, OGG, FLAC or WebM, from any voice. Music in it confuses the mouth"
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 8000,
+      "title": "Text",
+      "description": "What is said, only to remember it",
+      "default": ""
+     },
+     "quality": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "best",
+         "live"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quality"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 2147483647.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed"
+     },
+     "silent": {
+      "type": "boolean",
+      "title": "Silent",
+      "default": false
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "audio"
+    ],
+    "title": "Body_say_recording_api_faces__face_id__clips_audio_post"
+   },
+   "Body_set_picture_api_faces__face_id__picture_put": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image"
+     }
+    },
+    "type": "object",
+    "required": [
+     "image"
+    ],
+    "title": "Body_set_picture_api_faces__face_id__picture_put"
+   },
+   "ChangeFace": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 80,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "voice": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Voice"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Speaks for the face. null: none, and its mouth moves without a sound"
+     },
+     "square": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Square"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "The part of the picture that speaks, in its pixels. The head and a little of the shoulders should be in it"
+     },
+     "quality": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "best",
+         "live"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quality",
+      "description": "What its clips are made with, unless they say something else"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "ChangeFace",
+    "description": "Only what is given changes."
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "Load": {
+    "properties": {
+     "quality": {
+      "type": "string",
+      "enum": [
+       "best",
+       "live"
+      ],
+      "title": "Quality",
+      "default": "live"
+     }
+    },
+    "type": "object",
+    "title": "Load"
+   },
+   "Part": {
+    "properties": {
+     "emotion": {
+      "type": "string",
+      "enum": [
+       "neutral",
+       "joy",
+       "excitement",
+       "tenderness",
+       "calm",
+       "sadness",
+       "anger",
+       "fear",
+       "panic",
+       "surprise",
+       "incredulity",
+       "disgust",
+       "sarcasm",
+       "nervousness",
+       "pride"
+      ],
+      "title": "Emotion",
+      "default": "neutral"
+     },
+     "intensity": {
+      "type": "string",
+      "enum": [
+       "slight",
+       "moderate",
+       "strong",
+       "extreme"
+      ],
+      "title": "Intensity",
+      "default": "moderate"
+     },
+     "delivery": {
+      "type": "string",
+      "enum": [
+       "normal",
+       "whisper",
+       "soft",
+       "breathy",
+       "loud",
+       "shouting",
+       "crying",
+       "laughing",
+       "trembling"
+      ],
+      "title": "Delivery",
+      "default": "normal"
+     },
+     "pace": {
+      "type": "string",
+      "enum": [
+       "very_slow",
+       "slow",
+       "normal",
+       "fast",
+       "very_fast"
+      ],
+      "title": "Pace",
+      "default": "normal"
+     },
+     "direction": {
+      "type": "string",
+      "maxLength": 400,
+      "title": "Direction",
+      "description": "How to say it, in plain words, as you would tell an actor. Only qwen-tts follows it",
+      "default": ""
+     },
+     "pause": {
+      "type": "number",
+      "maximum": 5.0,
+      "minimum": 0.0,
+      "title": "Pause",
+      "description": "Seconds of silence before it",
+      "default": 0
+     },
+     "undertone": {
+      "type": "string",
+      "enum": [
+       "neutral",
+       "joy",
+       "excitement",
+       "tenderness",
+       "calm",
+       "sadness",
+       "anger",
+       "fear",
+       "panic",
+       "surprise",
+       "incredulity",
+       "disgust",
+       "sarcasm",
+       "nervousness",
+       "pride"
+      ],
+      "title": "Undertone",
+      "description": "A second mood that shines through, from the character's temperament. neutral: none",
+      "default": "neutral"
+     },
+     "undertone_intensity": {
+      "type": "string",
+      "enum": [
+       "slight",
+       "moderate",
+       "strong"
+      ],
+      "title": "Undertone Intensity",
+      "default": "slight"
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Text"
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "Part",
+    "description": "A stretch of a reply that is said in one way. A new one starts where the tone changes, or after a pause."
+   },
+   "Say": {
+    "properties": {
+     "emotion": {
+      "type": "string",
+      "enum": [
+       "neutral",
+       "joy",
+       "excitement",
+       "tenderness",
+       "calm",
+       "sadness",
+       "anger",
+       "fear",
+       "panic",
+       "surprise",
+       "incredulity",
+       "disgust",
+       "sarcasm",
+       "nervousness",
+       "pride"
+      ],
+      "title": "Emotion",
+      "default": "neutral"
+     },
+     "intensity": {
+      "type": "string",
+      "enum": [
+       "slight",
+       "moderate",
+       "strong",
+       "extreme"
+      ],
+      "title": "Intensity",
+      "default": "moderate"
+     },
+     "delivery": {
+      "type": "string",
+      "enum": [
+       "normal",
+       "whisper",
+       "soft",
+       "breathy",
+       "loud",
+       "shouting",
+       "crying",
+       "laughing",
+       "trembling"
+      ],
+      "title": "Delivery",
+      "default": "normal"
+     },
+     "pace": {
+      "type": "string",
+      "enum": [
+       "very_slow",
+       "slow",
+       "normal",
+       "fast",
+       "very_fast"
+      ],
+      "title": "Pace",
+      "default": "normal"
+     },
+     "direction": {
+      "type": "string",
+      "maxLength": 400,
+      "title": "Direction",
+      "description": "How to say it, in plain words, as you would tell an actor. Only qwen-tts follows it",
+      "default": ""
+     },
+     "pause": {
+      "type": "number",
+      "maximum": 5.0,
+      "minimum": 0.0,
+      "title": "Pause",
+      "description": "Seconds of silence before it",
+      "default": 0
+     },
+     "undertone": {
+      "type": "string",
+      "enum": [
+       "neutral",
+       "joy",
+       "excitement",
+       "tenderness",
+       "calm",
+       "sadness",
+       "anger",
+       "fear",
+       "panic",
+       "surprise",
+       "incredulity",
+       "disgust",
+       "sarcasm",
+       "nervousness",
+       "pride"
+      ],
+      "title": "Undertone",
+      "description": "A second mood that shines through, from the character's temperament. neutral: none",
+      "default": "neutral"
+     },
+     "undertone_intensity": {
+      "type": "string",
+      "enum": [
+       "slight",
+       "moderate",
+       "strong"
+      ],
+      "title": "Undertone Intensity",
+      "default": "slight"
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Text"
+     },
+     "quality": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "best",
+         "live"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quality",
+      "description": "best: a clearer picture and mouth. live: can be watched while it is made. Empty: what the face uses"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 2147483647.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "The same one moves the head the same way again. Empty: a random one"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when the video is finished",
+      "default": false
+     },
+     "voice": {
+      "anyOf": [
+       {
+        "$ref": "#/components/schemas/Voice"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "description": "Another voice, only for this clip"
+     },
+     "silent": {
+      "type": "boolean",
+      "title": "Silent",
+      "description": "Leave the sound out, although there is a voice",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "Say",
+    "description": "The text, and how it is said, as for a character. Without a mood, the voice speaks evenly."
+   },
+   "Square": {
+    "properties": {
+     "x": {
+      "type": "integer",
+      "minimum": 0.0,
+      "title": "X"
+     },
+     "y": {
+      "type": "integer",
+      "minimum": 0.0,
+      "title": "Y"
+     },
+     "size": {
+      "type": "integer",
+      "minimum": 64.0,
+      "title": "Size"
+     }
+    },
+    "type": "object",
+    "required": [
+     "x",
+     "y",
+     "size"
+    ],
+    "title": "Square",
+    "description": "A part of the picture, in its pixels."
+   },
+   "Try": {
+    "properties": {
+     "voice": {
+      "$ref": "#/components/schemas/Voice"
+     },
+     "parts": {
+      "items": {
+       "$ref": "#/components/schemas/Part"
+      },
+      "type": "array",
+      "maxItems": 20,
+      "minItems": 1,
+      "title": "Parts"
+     }
+    },
+    "type": "object",
+    "required": [
+     "voice",
+     "parts"
+    ],
+    "title": "Try"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   },
+   "Voice": {
+    "properties": {
+     "engine": {
+      "type": "string",
+      "enum": [
+       "qwen-tts",
+       "chatterbox"
+      ],
+      "title": "Engine"
+     },
+     "id": {
+      "type": "string",
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Id",
+      "description": "A voice from that service's library: GET /api/<engine>/voices. POST a recording there to add one"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 1500,
+      "title": "Description",
+      "description": "In plain words: how the voice sounds and how it changes, e.g. 'Tired and husky, with an Irish accent. Gets quiet instead of loud when angry.'",
+      "default": ""
+     },
+     "language": {
+      "type": "string",
+      "maxLength": 40,
+      "title": "Language",
+      "description": "What the character speaks, as the service names it: English for qwen-tts, en for chatterbox. Empty: detect it (qwen-tts) or English (chatterbox)",
+      "default": ""
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "engine",
+     "id"
+    ],
+    "title": "Voice",
+    "description": "The sound comes from a voice file in a speech service's library. How it is used changes with every reply: the mood and the\nmoment direct it, along the lines of the description."
+   },
+   "Ways": {
+    "properties": {
+     "quality": {
+      "anyOf": [
+       {
+        "type": "string",
+        "enum": [
+         "best",
+         "live"
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Quality",
+      "description": "best: a clearer picture and mouth. live: can be watched while it is made. Empty: what the face uses"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 2147483647.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "The same one moves the head the same way again. Empty: a random one"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when the video is finished",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Ways"
+   }
+  }
+ }
+}

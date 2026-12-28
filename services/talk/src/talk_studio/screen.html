@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Talk</title>
+<style>
+  html, body { height: 100%; margin: 0; background: {{background}}; overflow: hidden }
+  img, video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain }
+  #clip { opacity: 0; transition: opacity .15s }
+  #clip.on { opacity: 1 }
+  button { position: absolute; inset: auto 0 1rem; margin: auto; width: max-content; padding: .6rem 1rem; border: 0; border-radius: 99rem; font: 500 1rem system-ui; background: #000b; color: #fff }
+</style>
+<img id="still" src="portrait" alt="">
+<video id="idle" muted loop autoplay playsinline></video>
+<video id="clip" playsinline></video>
+<button id="sound" hidden>Turn the sound on</button>
+<script>
+  // All addresses are relative: this page is .../faces/<id>/screen, wherever AI Studio is.
+  const idle = document.getElementById("idle"), video = document.getElementById("clip"), sound = document.getElementById("sound")
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms))
+  const get = async (url) => {
+    const response = await fetch(url)
+    if (!response.ok) throw new Error(response.status)
+    return response.json()
+  }
+
+  idle.onerror = () => { idle.hidden = true } // there is no loop yet: the picture shows
+  let loop = null
+  function showIdle(face) {
+    if (face.idle === loop) return
+    loop = face.idle
+    idle.hidden = !loop
+    if (loop) idle.src = "idle?" + loop
+    document.getElementById("still").src = "portrait?" + face.version
+  }
+
+  /** Plays a video to its end. Browsers only play sound by themselves after a click: until then, it is silent. */
+  function play(src) {
+    return new Promise((done) => {
+      video.onplaying = () => video.classList.add("on")
+      video.onended = video.onerror = () => {
+        video.classList.remove("on")
+        done()
+      }
+      video.src = src
+      video.play().catch((e) => {
+        if (e.name !== "NotAllowedError") return done()
+        video.muted = true
+        sound.hidden = false
+        video.play().catch(done)
+      })
+    })
+  }
+  sound.onclick = () => {
+    video.muted = false
+    sound.hidden = true
+  }
+
+  async function run() {
+    let after = {{now}}
+    for (;;) {
+      try {
+        showIdle(await get("../" + location.pathname.split("/").at(-2)))
+        let clip = await get("next?after=" + after)
+        if (!clip) continue
+        after = clip.created
+        const url = "../../clips/" + clip.id
+        // Only this quality is made as fast as it plays.
+        if (clip.quality !== "live") clip = await get(url + "?wait=true")
+        if (clip.status === "error" || clip.status === "cancelled") continue
+        await play(url + "/live")
+      } catch {
+        await pause(3000) // AI Studio starts again, or the network is gone
+      }
+    }
+  }
+  run()
+</script>
+</html>

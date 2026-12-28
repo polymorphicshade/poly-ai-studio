@@ -14,6 +14,7 @@ import qwenImage from "@services/qwen-image/service.json"
 import qwenTts from "@services/qwen-tts/service.json"
 import stableAudio from "@services/stable-audio-3/service.json"
 import stableDiffusion from "@services/stable-diffusion-webui/service.json"
+import talk from "@services/talk/service.json"
 import wan from "@services/wan/service.json"
 
 export type Tool = { id: string; name: string; group: string; order: number; description: string; Component: ComponentType }
@@ -33,6 +34,7 @@ export const tools: Tool[] = [
   { ...wan, Component: lazy(() => import("@services/wan/ui")) },
   { ...animation, Component: lazy(() => import("@services/animation/ui")) },
   { ...face, Component: lazy(() => import("@services/face/ui")) },
+  { ...talk, Component: lazy(() => import("@services/talk/ui")) },
   { ...blender, Component: lazy(() => import("@services/blender/ui")) },
   { ...code, Component: lazy(() => import("@services/code/ui")) },
   { ...godot, Component: lazy(() => import("@services/godot/ui")) },

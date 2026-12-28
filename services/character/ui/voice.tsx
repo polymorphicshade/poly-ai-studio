@@ -47,7 +47,16 @@ function useLibrary(engine: Engine | undefined) {
   return { library, error, reload }
 }
 
-type VoiceEditorProps = { value: CharacterVoice | null; onChange: (voice: CharacterVoice | null) => void; name: string; /** me: your own. message: only for one message, which needs a voice and is heard as it is. */ use?: "character" | "me" | "message"; /** Which service tries it out. */ api?: string }
+type Purpose = "character" | "me" | "face" | "message"
+const SILENT: Record<Purpose, string> = { character: "Replies are text only.", me: "Your messages are text only.", face: "The mouth says the words in silence.", message: "" }
+const DIRECTED: Record<Purpose, string> = {
+  character: "In a chat, the character decides both for every part of a reply.",
+  me: "In a chat, you can choose both for each message, with the sound waves under it.",
+  face: "You choose both for each text.",
+  message: "",
+}
+
+type VoiceEditorProps = { value: CharacterVoice | null; onChange: (voice: CharacterVoice | null) => void; name: string; /** me: your own. face: of a picture that speaks. message: only for one message, which needs a voice and is heard as it is. */ use?: Purpose; /** Which service tries it out. */ api?: string }
 
 /** A voice file gives the sound; the description and the mood say how it is used. */
 export function VoiceEditor({ value, onChange, name, use: purpose = "character", api = API }: VoiceEditorProps) {
@@ -83,7 +92,7 @@ export function VoiceEditor({ value, onChange, name, use: purpose = "character",
           }}
           options={[...(purpose === "message" ? [] : [{ value: "none" as const, label: "No voice" }]), { value: "qwen-tts", label: NAMES["qwen-tts"] }, { value: "chatterbox", label: NAMES.chatterbox }]}
         />
-        <p className="text-muted-foreground text-xs">{engine ? NOTES[engine] : purpose === "me" ? "Your messages are text only." : "Replies are text only."}</p>
+        <p className="text-muted-foreground text-xs">{engine ? NOTES[engine] : SILENT[purpose]}</p>
       </div>
       {engine && error && <Notice tone="warning">{`${error}. Start it with: docker compose up -d ${engine}`}</Notice>}
       {engine && !library && !error && <Loader2 className="text-muted-foreground mx-auto size-5 animate-spin" />}
@@ -107,7 +116,7 @@ export function VoiceEditor({ value, onChange, name, use: purpose = "character",
             {source === "make" && <Make name={name} description={value.description} language={value.language} onUse={use} />}
           </div>
           <SelectField label="Speaks" value={value.language} onChange={(language) => set({ language })} options={library.languages} />
-          {purpose !== "message" && value.id && source === "library" && <Try voice={value} mine={purpose === "me"} api={api} />}
+          {purpose !== "message" && value.id && source === "library" && <Try voice={value} use={purpose} api={api} />}
         </>
       )}
     </div>
@@ -174,7 +183,7 @@ function UseVoice({ name, disabled, onUse }: { name: string; disabled?: boolean;
   )
 }
 
-function Try({ voice, mine, api }: { voice: CharacterVoice; mine: boolean; api: string }) {
+function Try({ voice, use, api }: { voice: CharacterVoice; use: Purpose; api: string }) {
   const [text, setText] = useState("Oh, really? I would never have guessed.")
   const [emotion, setEmotion] = useState("sarcasm")
   const [direction, setDirection] = useState("")
@@ -195,7 +204,7 @@ function Try({ voice, mine, api }: { voice: CharacterVoice; mine: boolean; api: 
         <TextField label="Try it" value={text} onChange={setText} />
         <SelectField label="Mood" value={emotion} onChange={setEmotion} options={Object.entries(MOODS).map(([value, m]) => ({ value, label: `${m.emoji} ${m.label}` }))} />
       </div>
-      {voice.engine === "qwen-tts" && <TextField label="How to say it" hint={mine ? "In a chat, you can choose both for each message, with the sound waves under it." : "In a chat, the character decides both for every part of a reply."} placeholder="Slowly, stressing 'never', barely holding back a laugh" maxLength={400} value={direction} onChange={setDirection} />}
+      {voice.engine === "qwen-tts" && <TextField label="How to say it" hint={DIRECTED[use]} placeholder="Slowly, stressing 'never', barely holding back a laugh" maxLength={400} value={direction} onChange={setDirection} />}
       <div className="flex items-center gap-3">
         <Button type="button" variant="outline" size="sm" disabled={busy || !text.trim()} onClick={speak}>
           {busy ? <Loader2 className="animate-spin" /> : <Play />} Listen

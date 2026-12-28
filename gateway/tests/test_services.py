@@ -9,8 +9,8 @@ services = load_services(SERVICES, {"QWEN_CHAT_URL": "http://127.0.0.1:9000/", "
 
 
 def test_the_manifests():
-    assert list(services) == ["qwen-chat", "character", "assistant", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "framepack", "wan", "animation", "face", "blender", "code", "godot"]
-    assert [s.group for s in services.values()] == ["Chat", "Chat", "Chat", "Audio", "Audio", "Audio", "Audio", "Image", "Image", "Video", "Video", "Video", "Video", "3D", "Code", "Games"]
+    assert list(services) == ["qwen-chat", "character", "assistant", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "framepack", "wan", "animation", "face", "talk", "blender", "code", "godot"]
+    assert [s.group for s in services.values()] == ["Chat", "Chat", "Chat", "Audio", "Audio", "Audio", "Audio", "Image", "Image", "Video", "Video", "Video", "Video", "Video", "3D", "Code", "Games"]
     assert services["qwen-chat"].url == "http://127.0.0.1:9000" and services["chatterbox"].url == "http://chatterbox:8000"
     assert [s.id for s in services.values() if s.embed] == ["stable-diffusion"]
 
@@ -60,6 +60,10 @@ def test_routes(public, service, internal):
     ("wan", "POST", "/api/models/download", False),
     ("animation", "POST", "/api/projects/x/run", False),
     ("face", "POST", "/api/projects/x/run", False),
+    ("talk", "POST", "/api/load", True),
+    ("talk", "POST", "/api/faces/x/clips", False),  # it gets the voice first, and asks for its own turn after that
+    ("talk", "POST", "/api/clips/x/render", True),
+    ("talk", "POST", "/api/unload", False),
     ("blender", "POST", "/api/projects/x/run", False),
     ("code", "POST", "/api/instances", False),
     ("godot", "POST", "/api/games/x/builds", False),
