@@ -31,7 +31,7 @@ from .jobs_api import add_job_routes
 from .preferences import Preferences, add_settings_routes
 from .providers import Providers, add_provider_routes
 from .proxy import Proxy, raw_path
-from .services import Service
+from .services import Service, is_open
 
 METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 HEARTBEAT = 15  # seconds
@@ -100,7 +100,7 @@ def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[P
                                 {"name": "Jobs", "description": "Work that goes on by itself: start it, see how it is going, cancel it, get its results"},
                                 {"name": "Files", "description": "The files the services made"}])
     preferences = preferences or Preferences()
-    app.add_middleware(GuardMiddleware, preferences=preferences)
+    app.add_middleware(GuardMiddleware, preferences=preferences, is_open=lambda method, path: is_open(hub.services, method, path))
     proxy = Proxy(hub, preferences, Keeper(outputs_dir) if outputs_dir and keep_audio else None)
     if jobs_dir is None:
         app.state.jobs_folder = tempfile.TemporaryDirectory(prefix="jobs-", ignore_cleanup_errors=True)

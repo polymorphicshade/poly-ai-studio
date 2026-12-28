@@ -53,6 +53,7 @@ class Instances:
         self.memory = _bytes(settings.memory) if settings.memory else 0
         self.file = settings.config_dir / "instances.json"
         self.homes, self.works = settings.data_dir / "homes", settings.data_dir / "work"
+        self.games = settings.data_dir / "games"  # the Godot service makes these, one folder for each game
         for folder in (settings.config_dir, self.homes, self.works):
             self._own(folder)
         self._all: dict[str, dict[str, Any]] = json.loads(self.file.read_text("utf-8")) if self.file.exists() else {}
@@ -79,11 +80,12 @@ class Instances:
         return next((i for i in self._all.values() if hashlib.sha256(i["token"].encode()).digest() == given), None)
 
     async def create(self, new: NewInstance) -> dict[str, Any]:
-        work = new.work or folder_name(new.name)
-        if new.work is None:
+        work = new.game or new.work or folder_name(new.name)
+        if new.game is None and new.work is None:
             taken = {i["work"] for i in self._all.values()} | {p.name for p in self.works.iterdir()}
             work = next(w for w in (work, *(f"{work}-{n}" for n in range(2, 10_000))) if w not in taken)
         instance = {"id": uuid.uuid4().hex[:12], "name": new.name, "created": time.time(), "work": work, "home": new.home, "clone": new.clone,
+                    "game": new.game, "prompt": new.prompt,
                     "token": secrets.token_urlsafe(32), "setup": Setup(**new.model_dump()).model_dump()}
         self._all[instance["id"]] = instance
         self._save()
@@ -121,12 +123,12 @@ class Instances:
         found = await self.docker.call("GET", "/containers/json", params={"all": "true", "filters": json.dumps({"label": [LABEL]})})
         return {c["Labels"][LABEL]: c["State"] if c["State"] in ("running", "restarting") else "stopped" for c in found or []}
 
-    async def problem(self) -> str | None:
+    async def problem(self, game: bool = False) -> str | None:
         """Why no instance can be started, if so."""
         try:
-            await self.docker.call("GET", f"/images/{self.settings.image}/json")
+            await self.docker.call("GET", f"/images/{self.settings.godot_image if game else self.settings.image}/json")
         except DockerError as e:
-            return "The image of the agents is missing. Build it with: docker compose build code-agent" if e.status == 404 else str(e)
+            return f"The image of the agents is missing. Build it with: docker compose build {'godot' if game else 'code'}-agent" if e.status == 404 else str(e)
         return None
 
     def _own(self, folder: Path) -> None:
@@ -160,6 +162,10 @@ class Instances:
         setup, token = Setup(**instance["setup"]), instance["token"]
         relay, provider = self.settings.relay_url, setup.provider
         env = {"AGENT_CLI": setup.cli, "AGENT_CLONE": instance["clone"], "AGENT_ARGS": ""}
+        if prompt := instance.get("prompt"):
+            env["AGENT_PROMPT"] = prompt
+        if instance.get("game"):  # for the program studio, which asks the Godot service: see relay.py
+            env |= {"AI_STUDIO_URL": relay, "AI_STUDIO_TOKEN": token}
         for part, value in (("NAME", setup.git_name), ("EMAIL", setup.git_email)):
             if value:
                 env |= {f"GIT_AUTHOR_{part}": value, f"GIT_COMMITTER_{part}": value}
@@ -217,15 +223,22 @@ class Instances:
         """In a new container, also if one is running: with the image and the setup as they are now. All that matters is in the folders."""
         instance = self.get(instance_id)
         async with self._locks[instance_id]:
-            if problem := await self.problem():
+            game = instance.get("game")
+            if problem := await self.problem(bool(game)):
                 raise DockerError(problem, 503)
-            home, work = self.homes / instance["home"], self.works / instance["work"]
-            for folder in (home, work):
+            home, work = self.homes / instance["home"], self.games / game / "project" if game else self.works / instance["work"]
+            place = f"/work/games/{game}" if game else f"/work/{instance['work']}"  # a path of its own, because the agents remember conversations by it
+            mounts = [(home, "/home/agent", False), (work, place, False)]
+            if game:
+                if not work.is_dir():
+                    raise Conflict(f"There is no game in games/{game}")
+                # Its versions, which only the Godot service writes. The game's .git says that they are there.
+                mounts.append((self.games / game / "history.git", "/work/games/history.git", True))
+            for folder in (home,) if game else (home, work):
                 self._own(folder)
-            place = f"/work/{instance['work']}"  # a path of its own, because the agents remember conversations by it
             host: dict[str, Any] = {
-                "Mounts": [{"Type": "bind", "Source": await self._outside_path(folder), "Target": target}
-                           for folder, target in ((home, "/home/agent"), (work, place))],
+                "Mounts": [{"Type": "bind", "Source": await self._outside_path(folder), "Target": target} | ({"ReadOnly": True} if fixed else {})
+                           for folder, target, fixed in mounts],
                 "NetworkMode": self.settings.network, "RestartPolicy": {"Name": "unless-stopped"},
                 "CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges"], "PidsLimit": 4096,
             }
@@ -234,7 +247,7 @@ class Instances:
             await self._remove(instance)
             name = self.container(instance)
             await self.docker.call("POST", "/containers/create", params={"name": name}, json={
-                "Image": self.settings.image, "Hostname": instance["work"][:60].strip(".-_").replace("_", "-").replace(".", "-") or "agent",
+                "Image": self.settings.godot_image if game else self.settings.image, "Hostname": instance["work"][:60].strip(".-_").replace("_", "-").replace(".", "-") or "agent",
                 "WorkingDir": place, "Env": [f"{k}={v}" for k, v in self._environment(instance).items()],
                 "Labels": {LABEL: instance_id}, "HostConfig": host})
             try:

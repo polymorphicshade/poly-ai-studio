@@ -1,0 +1,31 @@
+[project]
+name = "ai-studio-godot"
+version = "0.1.0"
+description = "Makes games with Godot: a coding agent writes them, Blender builds their 3D models, and every version is in Git."
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "pydantic>=2.7",
+    "httpx>=0.27",
+]
+
+[project.scripts]
+godot-studio = "godot_studio.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/godot_studio"]
+
+[tool.uv]
+python-preference = "managed"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

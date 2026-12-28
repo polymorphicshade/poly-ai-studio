@@ -4,8 +4,8 @@ import pytest
 from conftest import answer, part
 
 from poly_character import mind
-from poly_character.mind import Unreadable, conversation, read_answer, reply_request, system_prompt, to_summarize
-from poly_character.models import Profile, Scene
+from poly_character.mind import Unreadable, conversation, read_answer, reply_request, reworded, system_prompt, to_summarize
+from poly_character.models import Part, Profile, Scene
 
 MARA = {"id": "mara"} | Profile(name="Mara", personality="Sarcastic.",
                voice={"engine": "qwen-tts", "id": "me", "description": "Husky."}).model_dump()
@@ -32,6 +32,16 @@ def test_the_prompt_tells_what_belongs_to_the_character_and_what_to_the_chat():
     assert "- sarcastic: 80\n- proud, triumphant: 20\n" in text and "# The situation\nOn a ship." in text
     always, here = text.index("# What Mara remembers\n7. Sam has a cat."), text.index("# What Mara remembers from this chat")
     assert always < here < text.index("8. Sam is a pirate.")
+
+
+def test_other_words_keep_how_they_are_said():
+    parts = [Part(text="Well, hello there.", emotion="joy"), Part(text="I mised you.", emotion="sadness", pause=1), Part(text="Come in!", delivery="loud")]
+    said = lambda text: [(p.emotion, p.delivery, p.text) for p in reworded(parts, text)]  # noqa: E731
+    assert said("Well, hello there. I missed you. Come in!") == [("joy", "normal", "Well, hello there."), ("sadness", "normal", "I missed you."), ("neutral", "loud", "Come in!")]
+    assert said("Well, hello there. I mised you. A lot. Come in!")[1] == ("sadness", "normal", "I mised you. A lot.")
+    assert said("Well, hello there. Come in!") == [("joy", "normal", "Well, hello there."), ("neutral", "loud", "Come in!")]
+    assert mind.join([p.text for p in reworded(parts, "Go away")]) == "Go away"
+    assert [p.text for p in reworded([Part(text="你好。"), Part(text="再见。")], "你好。明天见。")] == ["你好。", "明天见。"]
 
 
 def test_a_system_message_of_its_own():

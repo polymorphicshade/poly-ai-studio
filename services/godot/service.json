@@ -1,0 +1,20 @@
+{
+  "id": "godot",
+  "name": "Godot",
+  "group": "Games",
+  "order": 110,
+  "description": "Make games by describing them, play them in the browser, and export them",
+  "url": "http://godot:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/godot": "/api"
+  },
+  "gpu": "(?!)",
+  "open": "/api/play/[\\w-]{20,60}/\\w[\\w.-]*"
+}

@@ -10,7 +10,7 @@ import { API, CLIS, type Cli, freeName, type Instance, instanceUrl, type NewInst
 
 const NEW = "" // a folder that isn't there yet
 
-function SetupFields({ setup, change, options }: { setup: Setup; change: (patch: Partial<Setup>) => void; options: Options }) {
+export function SetupFields({ setup, change, options }: { setup: Setup; change: (patch: Partial<Setup>) => void; options: Options }) {
   const { models, error } = useModels(setup.cli !== "shell" && (setup.provider === "anthropic" || setup.provider === "openrouter") ? setup.provider : null)
   const list = useId()
   const setModel = (id: string) => change({ model: id, context: models?.find((m) => m.id === id)?.context ?? null })
@@ -64,7 +64,7 @@ function SetupFields({ setup, change, options }: { setup: Setup; change: (patch:
   )
 }
 
-function Frame({ title, description, action, onSubmit, onClose, children }: { title: string; description: string; action: string; onSubmit: () => Promise<void>; onClose: () => void; children: React.ReactNode }) {
+export function Frame({ title, description, action, onSubmit, onClose, children }: { title: string; description: string; action: string; onSubmit: () => Promise<void>; onClose: () => void; children: React.ReactNode }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
   return (
@@ -147,7 +147,7 @@ export function SetupDialog({ instance, options, onDone, onClose }: { instance: 
     <Frame title={instance.name} description={running ? "If you change more than the name, the agent starts again and goes on with its last conversation." : "Counts from the next start."} action="Save" onSubmit={save} onClose={onClose}>
       <TextField label="Name" maxLength={60} value={name} onChange={setName} />
       <SetupFields setup={setup} change={(patch) => setSetup((now) => ({ ...now, ...patch }))} options={options} />
-      <Hint>{`Work folder: ${instance.work}. Home folder: ${instance.home}.`}</Hint>
+      <Hint>{instance.game ? `Home folder: ${instance.home}.` : `Work folder: ${instance.work}. Home folder: ${instance.home}.`}</Hint>
     </Frame>
   )
 }

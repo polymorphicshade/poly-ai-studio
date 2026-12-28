@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
-KNOWN = {"id", "name", "group", "order", "description", "url", "status", "openapi", "routes", "gpu", "light", "embed", "saves", "bundles", "jobs"}
+KNOWN = {"id", "name", "group", "order", "description", "url", "status", "openapi", "routes", "gpu", "light", "embed", "saves", "bundles", "jobs", "open"}
 
 NEVER = "(?!)"                      # a pattern that nothing matches
 
@@ -61,6 +61,7 @@ class Service:
     saves: str = NEVER                  # POST paths whose answers are results the service doesn't store: the gateway does
     bundles: str = ""                   # folders in its outputs that are one thing, e.g. frames/*
     jobs: tuple[Rule, ...] = ()         # the first whose path fits counts
+    open: str = NEVER                   # GET paths that everyone can use, also while there is a password: their addresses are secrets
     embed: bool = False                 # it has a web UI of its own, shown inside AI Studio's
     folder: Optional[Path] = None
 
@@ -101,6 +102,11 @@ class Service:
         """The OpenAPI document kept in the service's folder, for when it isn't running."""
         file = self.folder / "openapi.json" if self.folder else None
         return json.loads(file.read_text(encoding="utf-8")) if file and file.is_file() else None
+
+
+def is_open(services: Mapping[str, Service], method: str, path: str) -> bool:
+    """Whether a request to the gateway needs no password. ``path`` is the one that would be forwarded, with its escaped characters."""
+    return method in ("GET", "HEAD") and any((own := s.to_internal(path)) is not None and re.fullmatch(s.open, own, re.ASCII) for s in services.values())
 
 
 def _swap(path: str, prefixes) -> Optional[str]:

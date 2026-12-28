@@ -11,10 +11,11 @@ from gateway.services import load_services
 ROOT = SERVICES.parent
 TEXT = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
 COMPOSE = yaml.safe_load(TEXT)["services"]
-HELPERS = {"code-agent", "blender-worker", "blender-desktop"}  # containers that only their own service knows
+IMAGES = {"code-agent", "godot-agent"}  # only there to be built
+HELPERS = {*IMAGES, "blender-worker", "blender-desktop", "godot-worker"}  # containers that only their own service knows
 CODE = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("#"))
 MANIFESTS = {s.id: s for s in load_services(SERVICES, {}).values()}
-FOLDERS = {"MODELS_DIR": "models", "OUTPUTS_DIR": "outputs", "CONFIG_DIR": "config"}
+FOLDERS = {"MODELS_DIR": "models", "OUTPUTS_DIR": "outputs", "CONFIG_DIR": "config", "CODE_DIR": "code"}
 
 
 def dockerfile(name: str) -> str:
@@ -52,7 +53,7 @@ def test_links_go_through_the_gateway():
         if base := service.get("environment", {}).get("API_BASE_URL"):
             assert MANIFESTS[name].to_internal(base + "/x") == "/api/x"
     assert COMPOSE["stable-diffusion"]["environment"]["GPU_LEASE_URL"] == "http://gateway:8090/lease/stable-diffusion"
-    for name in ("character", "assistant", "animation", "face", "blender", "code"):
+    for name in ("character", "assistant", "animation", "face", "blender", "code", "godot"):
         assert COMPOSE[name]["environment"]["GATEWAY_URL"] == "http://gateway:8090"
 
 
@@ -80,7 +81,7 @@ def test_settings_reach_their_service():
 
 def test_init_makes_every_folder():
     script = COMPOSE["init"]["command"][-1]
-    made = set(re.findall(r"\b(?:models|outputs|config)/[\w/-]+", script))
+    made = set(re.findall(r"\b(?:models|outputs|config|code)/[\w/-]+", script))
     mounted = {f"{FOLDERS[variable]}/{path}" for variable, path in re.findall(r"- \$\{(\w+):-[^}]*\}/([\w/-]+):", CODE)}
     assert mounted and mounted <= made
     # Mount points inside another mounted folder: made by Docker, as root, if they are not there yet.
@@ -94,6 +95,9 @@ def test_what_models_write_is_locked_in():
     assert desktop["network_mode"] == "none" and desktop["cap_drop"] == ["ALL"] and desktop["security_opt"] == worker["security_opt"] == ["no-new-privileges:true"]
     assert desktop["volumes"] == ["blender-socket:/run/blender", "${CONFIG_DIR:-./data/config}/blender-desktop:/data"] and "ports" not in desktop
     assert worker["network_mode"] == "none" and worker["cap_drop"] == ["ALL"] and worker["volumes"] == ["blender-socket:/run/blender"] and "environment" not in worker
+    exporter = COMPOSE["godot-worker"]
+    assert exporter["network_mode"] == "none" and exporter["cap_drop"] == ["ALL"] and exporter["volumes"] == ["godot-socket:/run/godot"] and "environment" not in exporter
+    assert exporter["security_opt"] == ["no-new-privileges:true"]
     assert [name for name, service in COMPOSE.items() if "docker.sock" in str(service)] == ["code"]
     assert [name for name, service in COMPOSE.items() if "agents" in service.get("networks", [])] == ["code"]
     assert [name for name, service in COMPOSE.items() if service.get("privileged") or service.get("user")] == ["code"]
@@ -102,6 +106,25 @@ def test_what_models_write_is_locked_in():
     worker_text, prompt = dockerfile("blender-worker"), (SERVICES / "blender" / "src" / "blender_studio" / "agent.py").read_text(encoding="utf-8")
     version = re.search(r"bpy==(\d+\.\d+\.\d+)", worker_text)[1]
     assert f"Blender {version.rpartition('.')[0]}" in prompt and f"/blender-{version}-linux-x64.tar.xz" in dockerfile("blender-desktop")
+
+
+def test_the_same_godot_everywhere():
+    """The agents try games with the Godot that exports them later, and it knows the presets and the guide that games begin with."""
+    worker, agent = dockerfile("godot-worker"), dockerfile("godot-agent")
+    version = re.search(r"^ARG GODOT_VERSION=(.+)$", worker, re.M)[1]
+    assert f"\nARG GODOT_VERSION={version}\n" in agent
+    assert set(re.findall(r'"(\w{64})  /tmp/godot.zip"', worker)) == set(re.findall(r'"(\w{64})  /tmp/godot.zip"', agent)) != set()
+    template = SERVICES / "godot" / "src" / "godot_studio" / "template"
+    assert f"Godot {version}" in (template / "guide.md").read_text(encoding="utf-8") and f'"{version}"' in (template / "project.godot").read_text(encoding="utf-8")
+
+
+def test_the_agents_images():
+    code, godot = COMPOSE["code-agent"], COMPOSE["godot-agent"]
+    settings = (SERVICES / "code" / "src" / "code_studio" / "config.py").read_text(encoding="utf-8")
+    for service, stage in ((code, "agent"), (godot, "godot")):
+        assert f'"{service["image"]}"' in settings and service["build"]["target"] == stage and re.search(rf"^FROM \S+ AS {stage}$", dockerfile("code-agent"), re.M)
+        assert service["entrypoint"] == ["true"] and service["network_mode"] == "none" and service["restart"] == "no"
+    assert godot["build"]["args"] == code["build"]["args"] and (ROOT / godot["build"]["additional_contexts"]["game-tools"] / "studio").is_file()
 
 
 def test_the_picture_of_blender():
@@ -116,7 +139,7 @@ def test_the_picture_of_blender():
     assert COMPOSE["blender-desktop"]["cap_add"] == ["SETUID", "SETGID"] and "display" in str(COMPOSE["blender-desktop"]["deploy"])
 
 
-@pytest.mark.parametrize("name", [n for n in COMPOSE if n not in ("init", "code-agent")])
+@pytest.mark.parametrize("name", [n for n in COMPOSE if n != "init" and n not in IMAGES])
 def test_containers(name):
     service, text = COMPOSE[name], dockerfile(name)
     assert service["image"].startswith("ai-studio-") and service["restart"] == "unless-stopped"

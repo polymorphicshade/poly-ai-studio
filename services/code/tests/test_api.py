@@ -48,7 +48,7 @@ def test_an_instance_from_start_to_end(world):
     assert world.client.delete(url).status_code == 204 and not world.docker.containers
     assert world.client.get(url).status_code == 404
     assert (world.folder / "work" / "my-game" / "main.py").exists()
-    assert world.client.get("/api/options").json() == {"problem": None, "folders": {"homes": ["default"], "work": ["my-game"]}, "local_context": 65536}
+    assert world.client.get("/api/options").json() == {"problem": None, "game_problem": None, "folders": {"homes": ["default"], "work": ["my-game"]}, "local_context": 65536}
 
 
 def test_folders_are_new_unless_chosen(world):
@@ -90,6 +90,42 @@ def test_opencode_with_each_provider(world):
     assert c["model"] == "ai-studio/a/b" and list(c["provider"]["ai-studio"]["models"]) == ["a/b"]
     env, c = config(provider="own")
     assert "provider" not in c and "AI_STUDIO_TOKEN" not in env
+
+
+def test_an_agent_for_a_game(world):
+    for folder in ("project", "history.git"):
+        (world.folder / "games" / "my-game" / folder).mkdir(parents=True)
+    made = create(world, game="my-game", provider="own", prompt="Make a game")
+    assert made["state"] == "running" and made["game"] == made["work"] == "my-game" and create(world)["game"] is None
+    c, here = container(world, made), str(world.folder.resolve())
+    assert c["Image"] == "ai-studio-godot-agent" and c["WorkingDir"] == "/work/games/my-game"
+    mounts = {m["Target"]: (m["Source"], m.get("ReadOnly", False)) for m in c["HostConfig"]["Mounts"]}
+    assert mounts == {"/home/agent": (f"{here}/homes/default", False), "/work/games/my-game": (f"{here}/games/my-game/project", False),
+                      "/work/games/history.git": (f"{here}/games/my-game/history.git", True)}  # so that no agent can change how Git works for the service
+    env = environment(world, made)
+    assert env["AGENT_PROMPT"] == "Make a game" and env["AI_STUDIO_URL"] == "http://code:8001" and env["AI_STUDIO_TOKEN"]
+    assert not (world.folder / "work" / "my-game").exists()
+
+    gone = create(world, game="gone")
+    assert gone["state"] == "stopped" and "games/gone" in gone["error"]
+    for bad in ({"game": "../x"}, {"game": "a.b"}, {"game": "x", "work": "y"}, {"game": "x", "clone": "https://example.com/a.git"}):
+        assert world.client.post("/api/instances", json={"name": "x"} | bad).status_code == 422, bad
+
+
+def test_what_an_agent_can_ask_about_its_game(world):
+    (world.folder / "games" / "my-game" / "project").mkdir(parents=True)
+    tokens = {p: world.instances.get(create(world, provider=p, game="my-game")["id"])["token"] for p in ("own", "local")}
+    for token in tokens.values():
+        world.relay.post("/studio/models", json={"name": "Tree"}, headers={"authorization": f"Bearer {token}"})
+        request, body = world.asked[-1]
+        assert str(request.url) == "http://gateway:8090/api/godot/games/my-game/models" and json.loads(body) == {"name": "Tree"} and token not in str(request.headers)
+    count = len(world.asked)
+    own, other = {"x-api-key": tokens["local"]}, {"x-api-key": world.instances.get(create(world)["id"])["token"]}
+    for method, path in (("POST", "/studio/link"), ("GET", "/studio/models/../../other/models"), ("DELETE", "/studio/models"), ("GET", "/api/godot/games")):
+        assert world.relay.request(method, path, headers=own).status_code in (404, 405), path
+    assert world.relay.get("/studio/models", headers=other).status_code == 404  # it has no game
+    assert world.relay.post("/v1/messages", json={}, headers={"x-api-key": tokens["own"]}).status_code == 401
+    assert len(world.asked) == count
 
 
 def test_what_docker_refuses(world):

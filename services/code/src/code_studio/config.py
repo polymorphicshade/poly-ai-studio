@@ -13,6 +13,7 @@ class Settings:
     config_dir: Path = Path("data/config/code")     # the list of instances
     data_dir: Path = Path("data/code")              # homes/ and work/, which the agents get
     image: str = "ai-studio-code-agent"
+    godot_image: str = "ai-studio-godot-agent"      # the same with Godot, for games
     network: str = "ai-studio-agents"
     relay_url: str = "http://code:8001"             # where the agents find the models
     chat_context: int = 65536                       # how much the local model can hold, in tokens
@@ -26,5 +27,5 @@ class Settings:
         return cls(
             get("GATEWAY_URL", cls.gateway_url).rstrip("/"), get("DOCKER_HOST", cls.docker_host),
             Path(get("CODE_CONFIG_DIR", cls.config_dir)), Path(get("CODE_DATA_DIR", cls.data_dir)),
-            get("CODE_IMAGE", cls.image), get("CODE_NETWORK", cls.network), get("CODE_RELAY_URL", cls.relay_url).rstrip("/"),
+            get("CODE_IMAGE", cls.image), get("CODE_GODOT_IMAGE", cls.godot_image), get("CODE_NETWORK", cls.network), get("CODE_RELAY_URL", cls.relay_url).rstrip("/"),
             int(get("CHAT_CONTEXT", cls.chat_context)), get("CODE_MEMORY", ""))

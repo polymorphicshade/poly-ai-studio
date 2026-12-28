@@ -1,6 +1,7 @@
 #!/bin/bash
 # What is in the terminal: the agent, and a shell once it has ended.
 # AGENT_CLI: claude, opencode or shell. AGENT_ARGS: its arguments. AGENT_CLONE: a Git repository for an empty work folder.
+# AGENT_PROMPT: what to begin with, as long as there is no conversation about the folder yet.
 
 if [ -n "$AGENT_CLONE" ] && [ -z "$(ls -A .)" ]; then
     echo "Cloning $AGENT_CLONE"
@@ -8,6 +9,8 @@ if [ -n "$AGENT_CLONE" ] && [ -z "$(ls -A .)" ]; then
 fi
 
 read -r -a args <<<"$AGENT_ARGS"
+prompt=$AGENT_PROMPT
+[ "${prompt#-}" = "$prompt" ] || prompt=" $prompt" # it isn't an option
 case "$AGENT_CLI" in
 claude)
     # With a key or a model from AI Studio there is nothing to sign in to.
@@ -17,12 +20,16 @@ claude)
     # Claude Code keeps the conversations about a folder under its path, with - for everything else than letters and digits.
     if compgen -G ~/.claude/projects/"${PWD//[^A-Za-z0-9]/-}"/'*.jsonl' >/dev/null; then
         args+=(--continue)
+    elif [ -n "$prompt" ]; then
+        args+=("$prompt")
     fi
     claude "${args[@]}"
     ;;
 opencode)
     if [ -n "$(opencode session list 2>/dev/null)" ]; then
         args+=(--continue)
+    elif [ -n "$prompt" ]; then
+        args+=("--prompt=$prompt")
     fi
     opencode "${args[@]}"
     ;;

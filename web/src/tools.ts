@@ -8,6 +8,7 @@ import chatterbox from "@services/chatterbox/service.json"
 import code from "@services/code/service.json"
 import face from "@services/face/service.json"
 import framepack from "@services/framepack-studio/service.json"
+import godot from "@services/godot/service.json"
 import qwenChat from "@services/qwen-chat/service.json"
 import qwenImage from "@services/qwen-image/service.json"
 import qwenTts from "@services/qwen-tts/service.json"
@@ -34,6 +35,7 @@ export const tools: Tool[] = [
   { ...face, Component: lazy(() => import("@services/face/ui")) },
   { ...blender, Component: lazy(() => import("@services/blender/ui")) },
   { ...code, Component: lazy(() => import("@services/code/ui")) },
+  { ...godot, Component: lazy(() => import("@services/godot/ui")) },
 ].sort((a, b) => a.order - b.order)
 
 export const groups = [...new Set(tools.map((t) => t.group))]

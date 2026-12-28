@@ -323,7 +323,7 @@ services:
 
   # ------------------------------------------------------------------------------------------------------------ code
   # Starts a container for each coding agent. For that it needs Docker's socket, and whoever has that can do anything on this
-  # machine: this service has it, the agents don't. Without the Code tab, remove code and code-agent here.
+  # machine: this service has it, the agents don't. Without the Code and the Godot tab, remove everything from here to godot-worker.
   code:
     <<: *container
     depends_on:
@@ -348,10 +348,58 @@ services:
   code-agent:
     build:
       context: ./services/code/agent
-      args:
+      target: agent
+      args: &agents
         CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-2.1.358}
         OPENCODE_VERSION: ${OPENCODE_VERSION:-1.19.6}
     image: ai-studio-code-agent
+    entrypoint: ["true"]
+    network_mode: none
+    restart: "no"
+
+  # ----------------------------------------------------------------------------------------------------------- games
+  # Has no models: the code service runs the agents that write the games, and blender builds what is in them.
+  godot:
+    <<: *container
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      godot-worker:
+        condition: service_started
+      godot-agent:
+        condition: service_completed_successfully
+    build: ./services/godot
+    image: ai-studio-godot
+    environment:
+      GATEWAY_URL: http://gateway:8090   # where the other services are
+      GODOT_TIMEOUT: ${GODOT_TIMEOUT:-900}
+      GODOT_AUTOSAVE_MINUTES: ${GODOT_AUTOSAVE_MINUTES:-5}
+    volumes:
+      - ${CODE_DIR:-./data/code}/games:/data/games   # inside the folder of the code service, whose agents work on them
+      - godot-socket:/run/godot
+
+  # Godot itself, to export games. They run code that a model wrote, so it has no network and none of your folders: only the socket.
+  godot-worker:
+    <<: *container
+    build: ./services/godot/worker
+    image: ai-studio-godot-worker
+    network_mode: none
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 2048
+    mem_limit: ${GODOT_MEMORY:-8g}
+    volumes:
+      - godot-socket:/run/godot
+
+  # Only here to build the image of the agents that write games: the one above, with Godot. It ends right away.
+  godot-agent:
+    build:
+      context: ./services/code/agent
+      target: godot
+      additional_contexts:
+        game-tools: ./services/godot/agent
+      args: *agents
+    image: ai-studio-godot-agent
     entrypoint: ["true"]
     network_mode: none
     restart: "no"
@@ -383,7 +431,7 @@ services:
             config/stable-diffusion/models config/stable-diffusion/outputs config/stable-diffusion \
             config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack \
             config/wan config/animation config/face config/blender config/blender-desktop config/code \
-            code/homes code/work
+            code/homes code/work code/games
         do
             mkdir -p "$$dir"
             [ "$$(stat -c %u "$$dir")" != 0 ] || chown -R 1000:1000 "$$dir" || echo "$$dir belongs to root, which can't be changed"
@@ -394,6 +442,7 @@ services:
 
 volumes:
   blender-socket:
+  godot-socket:
   stable-diffusion-packages:   # Python packages, with those the WebUI's extensions add (filled from the image at first)
 
 networks:

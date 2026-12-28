@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import re
 import time
+from difflib import SequenceMatcher
 from typing import Any, Optional, Sequence, get_args
 
 from pydantic import BaseModel
@@ -215,7 +216,7 @@ def recalled(memories: Sequence[dict[str, Any]], messages: Sequence[dict[str, An
 
 def system_prompt(character: dict[str, Any], chat: dict[str, Any], memories: list[dict[str, Any]], summary: str, others: Sequence[dict[str, Any]] = (),
                   narrated: bool = False) -> str:
-    """The character's own system message, or else the usual one, with everything there is to know in its places. ``others``: the other
+    """The character's ``system_message``, or if that is empty the one that comes with this service, with everything there is to know in its places. ``others``: the other
     characters in the chat. ``narrated``: the narrator has said something."""
     values = _sections(character, chat, memories, summary, others)
     if narrated:
@@ -521,6 +522,25 @@ def join(texts: list[str]) -> str:
     for text in texts:
         out += ("" if not out or re.search(r"[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]$", out) else " ") + text
     return out
+
+
+def _words(text: str) -> list[str]:
+    """With the space after each. Chinese and Japanese have none between words, so there it is the characters."""
+    return re.findall(r"[\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]\s*|[^\s\u3000-\u30ff\u4e00-\u9fff\uff00-\uffef]+\s*", text)
+
+
+def reworded(parts: Sequence[Part], text: str) -> list[Part]:
+    """The parts of a message after its text was changed. Each keeps how it is said, and new words belong to the part they are in or come after.
+    A part of which nothing is left is gone."""
+    before = [(word.strip(), i) for i, part in enumerate(parts) for word in _words(part.text)]
+    after = _words(text)
+    said = [""] * len(parts)
+    matcher = SequenceMatcher(None, [word for word, _ in before], [word.strip() for word in after], autojunk=False)
+    for _, i1, i2, j1, j2 in matcher.get_opcodes():
+        for j in range(j1, j2):
+            i = i1 + (j - j1) * (i2 - i1) // (j2 - j1) if i2 > i1 else max(0, i1 - 1)
+            said[before[i][1]] += after[j]
+    return [part.model_copy(update={"text": words.strip()}) for part, words in zip(parts, said) if words.strip()]
 
 
 def word(data: dict[str, Any], key: str) -> Optional[str]:

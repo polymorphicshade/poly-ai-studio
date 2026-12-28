@@ -12,7 +12,7 @@ import secrets
 import time
 from concurrent.futures import ThreadPoolExecutor
 from http.cookies import CookieError, SimpleCookie
-from typing import TYPE_CHECKING, Optional
+from typing import TYPE_CHECKING, Callable, Optional
 
 from starlette.responses import HTMLResponse, JSONResponse, Response
 
@@ -87,6 +87,12 @@ class Password:
         return f"{_cookie_name(scope)}={expires}.{self._sign(expires)}; Path=/; Max-Age={SESSION_SECONDS}; HttpOnly; SameSite=Lax{secure}"
 
 
+def raw_path(scope) -> str:
+    """The path as it was sent, with its escaped characters."""
+    raw = scope.get("raw_path")
+    return raw.decode("latin-1").split("?")[0] if raw else scope["path"]
+
+
 def _secure(scope) -> bool:
     return scope["scheme"] in ("https", "wss")
 
@@ -134,9 +140,11 @@ class GuardMiddleware:
     function, ``request.is_disconnected()`` never notices that the client has gone.
     """
 
-    def __init__(self, app, preferences: "Preferences"):
+    def __init__(self, app, preferences: "Preferences", is_open: Callable[[str, str], bool] = lambda method, path: False):
+        """``is_open``: whether everyone may send a request with this method to this path."""
         self.app = app
         self.preferences = preferences
+        self.is_open = is_open
 
     async def __call__(self, scope, receive, send):
         if scope["type"] not in ("http", "websocket"):
@@ -149,7 +157,7 @@ class GuardMiddleware:
         password = self.preferences.password
         if http and scope["path"] == LOGIN_PATH and scope["method"] == "POST":
             return await (await self._login(password, scope, receive))(scope, receive, send)
-        if password is None or (http and scope["path"] in OPEN_PATHS) or password.has_session(scope, headers):
+        if password is None or (http and (scope["path"] in OPEN_PATHS or self.is_open(scope["method"], raw_path(scope)))) or password.has_session(scope, headers):
             return await self.app(scope, receive, send)
 
         basic = _basic(headers.get(b"authorization", b""))

@@ -133,8 +133,8 @@
     "tags": [
      "characters"
     ],
-    "summary": "The usual system message",
-    "description": "What the chat model is told about a character that has no ``system_message`` of its own. ``places`` are filled in for each reply.\nThose that are ``always`` sent come at the end of a message that has no place for them.",
+    "summary": "The system message for all characters",
+    "description": "What the chat model is told about every character that has no ``system_message`` of its own. ``original`` is the one that comes with AI Studio,\nwhich is used until you change it. ``places`` are filled in for each reply. Those that are ``always`` sent come at the end of a message that has no place for them.",
     "operationId": "system_message_api_system_message_get",
     "responses": {
      "200": {
@@ -142,6 +142,44 @@
       "content": {
        "application/json": {
         "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "characters"
+    ],
+    "summary": "Change the system message for all characters",
+    "description": "It counts from the next reply on, in every chat, for new characters and for those there are. Characters with a ``system_message`` of their own keep that.",
+    "operationId": "set_system_message_api_system_message_put",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/SystemMessage"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
        }
       }
      }
@@ -1466,6 +1504,64 @@
    }
   },
   "/api/chats/{chat_id}/messages/{message_id}": {
+   "patch": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "Change the words of a message",
+    "description": "Whoever said it. From the next reply on, it is what was said. Each part of it keeps how it is spoken, but the recording is deleted: ask for a new one with\n``/speak``. What a character noted because of the message stays, and so does the summary of a long conversation, if the message is in it already.",
+    "operationId": "edit_message_api_chats__chat_id__messages__message_id__patch",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     },
+     {
+      "name": "message_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Message Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Words"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
    "delete": {
     "tags": [
      "chat"
@@ -1966,7 +2062,7 @@
       "type": "string",
       "maxLength": 30000,
       "title": "System Message",
-      "description": "What the chat model is told before the conversation, instead of the usual system message. `{name}`, `{personality}`, `{memories}` and so on are filled in; what has no place in it isn't sent. GET /api/system-message has the usual one and all the places. Empty: the usual one",
+      "description": "What the chat model is told before the conversation, instead of the one for all characters. `{name}`, `{personality}`, `{memories}` and so on are filled in; what has no place in it isn't sent. GET /api/system-message has the shared one and all the places. Empty: the shared one",
       "default": ""
      },
      "agent": {
@@ -2346,7 +2442,7 @@
       "type": "string",
       "maxLength": 30000,
       "title": "System Message",
-      "description": "What the chat model is told before the conversation, instead of the usual system message. `{name}`, `{personality}`, `{memories}` and so on are filled in; what has no place in it isn't sent. GET /api/system-message has the usual one and all the places. Empty: the usual one",
+      "description": "What the chat model is told before the conversation, instead of the one for all characters. `{name}`, `{personality}`, `{memories}` and so on are filled in; what has no place in it isn't sent. GET /api/system-message has the shared one and all the places. Empty: the shared one",
       "default": ""
      },
      "agent": {
@@ -2735,7 +2831,7 @@
       "type": "string",
       "maxLength": 30000,
       "title": "System Message",
-      "description": "What the chat model is told before the conversation, instead of the usual system message. `{name}`, `{personality}`, `{memories}` and so on are filled in; what has no place in it isn't sent. GET /api/system-message has the usual one and all the places. Empty: the usual one",
+      "description": "What the chat model is told before the conversation, instead of the one for all characters. `{name}`, `{personality}`, `{memories}` and so on are filled in; what has no place in it isn't sent. GET /api/system-message has the shared one and all the places. Empty: the shared one",
       "default": ""
      },
      "agent": {
@@ -2941,6 +3037,21 @@
     ],
     "title": "Speech"
    },
+   "SystemMessage": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "maxLength": 30000,
+      "title": "Text",
+      "description": "With places in curly brackets. Empty: the one that comes with AI Studio"
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "SystemMessage"
+   },
    "Turn": {
     "properties": {
      "speak": {
@@ -3059,6 +3170,21 @@
     ],
     "title": "Voice",
     "description": "The sound comes from a voice file in a speech service's library. How it is used changes with every reply: the mood and the\nmoment direct it, along the lines of the description."
+   },
+   "Words": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "maxLength": 8000,
+      "minLength": 1,
+      "title": "Text"
+     }
+    },
+    "type": "object",
+    "required": [
+     "text"
+    ],
+    "title": "Words"
    }
   }
  }

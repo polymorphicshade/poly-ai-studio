@@ -16,6 +16,7 @@ import { Room } from "./room"
 import { useRooms, wide } from "./rooms"
 import { LoadButton } from "./saved"
 import { SceneEditor, type SceneSubject } from "./scene"
+import { TemplateEditor } from "./template"
 
 export default function Character() {
   return (
@@ -31,6 +32,7 @@ function CharacterPage({ first }: { first: CharacterType[] }) {
   const [scene, setScene] = useState<SceneSubject | null>(null)
   const [menuOpen, setMenuOpen] = useState(false)
   const [managing, setManaging] = useState(false) // the characters
+  const [templating, setTemplating] = useState(false) // the system message for all characters
   const { me, reload } = useMe()
   const [choosing, setChoosing] = useState(false) // your own voice
   const host = room && people.find((p) => p.id === room.character_id)
@@ -116,11 +118,12 @@ function CharacterPage({ first }: { first: CharacterType[] }) {
           <Welcome onStart={setEditing} onLoaded={loaded} />
         )}
       </div>
-      <People open={managing} people={people} onClose={() => setManaging(false)} onNew={() => setEditing({})} onEdit={(character) => setEditing({ character })} onChat={(character) => setScene({ characters: [character.id] })} onDelete={remove} onLoaded={loaded} />
+      <People open={managing} people={people} onClose={() => setManaging(false)} onNew={() => setEditing({})} onEdit={(character) => setEditing({ character })} onChat={(character) => setScene({ characters: [character.id] })} onDelete={remove} onLoaded={loaded} onTemplate={() => setTemplating(true)} />
       <Editor subject={editing} onClose={() => setEditing(null)} onSaved={async (character) => {
         await refresh()
         if (!editing?.character) go(character.chats[0].id) // a new one comes with a chat
       }} />
+      <TemplateEditor open={templating} people={people} onClose={() => setTemplating(false)} onSaved={refresh} />
       <MeEditor open={choosing} onClose={() => setChoosing(false)} onSaved={reload} />
       <SceneEditor subject={scene} people={people} onClose={() => setScene(null)} onSaved={(saved) => loaded(saved.id)} />
     </div>

@@ -3,14 +3,14 @@ import json
 import pytest
 from conftest import SERVICES
 
-from gateway.services import load_services
+from gateway.services import is_open, load_services
 
 services = load_services(SERVICES, {"QWEN_CHAT_URL": "http://127.0.0.1:9000/", "CHATTERBOX_URL": " "})
 
 
 def test_the_manifests():
-    assert list(services) == ["qwen-chat", "character", "assistant", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "framepack", "wan", "animation", "face", "blender", "code"]
-    assert [s.group for s in services.values()] == ["Chat", "Chat", "Chat", "Audio", "Audio", "Audio", "Audio", "Image", "Image", "Video", "Video", "Video", "Video", "3D", "Code"]
+    assert list(services) == ["qwen-chat", "character", "assistant", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "framepack", "wan", "animation", "face", "blender", "code", "godot"]
+    assert [s.group for s in services.values()] == ["Chat", "Chat", "Chat", "Audio", "Audio", "Audio", "Audio", "Image", "Image", "Video", "Video", "Video", "Video", "3D", "Code", "Games"]
     assert services["qwen-chat"].url == "http://127.0.0.1:9000" and services["chatterbox"].url == "http://chatterbox:8000"
     assert [s.id for s in services.values() if s.embed] == ["stable-diffusion"]
 
@@ -62,12 +62,28 @@ def test_routes(public, service, internal):
     ("face", "POST", "/api/projects/x/run", False),
     ("blender", "POST", "/api/projects/x/run", False),
     ("code", "POST", "/api/instances", False),
+    ("godot", "POST", "/api/games/x/builds", False),
     ("stable-diffusion", "POST", "/sdapi/v1/txt2img", True),
     ("stable-diffusion", "POST", "/sdapi/v1/interrupt", False),
     ("stable-diffusion", "POST", "/run/predict", False),  # the web UI's: it asks for a lease itself
 ])
 def test_what_needs_the_gpu(service, method, path, gpu):
     assert services[service].needs_gpu(method, path) is gpu
+
+
+@pytest.mark.parametrize("method, path, everyone", [
+    ("GET", "/api/godot/play/0123456789abcdefghij_-AB/index.html", True),
+    ("HEAD", "/api/godot/play/0123456789abcdefghij_-AB/index.audio.worklet.js", True),
+    ("POST", "/api/godot/play/0123456789abcdefghij_-AB/index.html", False),
+    ("GET", "/api/godot/play/short/index.html", False),
+    ("GET", "/api/godot/play/0123456789abcdefghij_-AB/../../games", False),
+    ("GET", "/api/godot/play/0123456789abcdefghij_-AB/..%2f..%2fgames", False),
+    ("GET", "/api/godot/play/0123456789abcdefghij_-AB/..", False),
+    ("GET", "/api/godot/games", False),
+    ("GET", "/api/code/instances", False),
+])
+def test_what_everyone_can_use(method, path, everyone):
+    assert is_open(services, method, path) is everyone
 
 
 def test_every_light_path_exists():

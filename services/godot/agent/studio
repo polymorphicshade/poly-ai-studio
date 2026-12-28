@@ -1,0 +1,222 @@
+#!/usr/bin/python3
+"""What the agents in the Godot tab can do beside writing files: AGENTS.md in each game explains it.
+
+check and look run Godot in here. save and model ask the Godot service, through the only door that agents have."""
+
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from pathlib import Path
+
+FPS = 20
+SIZE = "1280x720"
+COLOURS = re.compile(r"\x1b\[[0-9;]*m")
+# Presses actions while pictures are taken, without a trace in the game.
+PRESS = '''extends Node
+var presses: Array = {presses}
+func _process(_delta: float) -> void:
+	for press in presses:
+		var now := Engine.get_process_frames()
+		if now == press[1] or now == press[1] + 4:
+			var event := InputEventAction.new()
+			event.action = press[0]
+			event.pressed = now == press[1]
+			Input.parse_input_event(event)
+'''
+PRESSING = b'\n[autoload]\n\nStudioPress="*res://.godot/look/press.gd"\n'
+
+
+def project() -> Path:
+    here = Path.cwd()
+    for folder in (here, *here.parents):
+        if (folder / "project.godot").is_file():
+            return folder
+    sys.exit("There is no game here: no project.godot in this folder or above it")
+
+
+def godot(*arguments: str, seconds: float, window: bool = False) -> str:
+    """Runs it and returns what it said."""
+    command = ["godot", "--path", str(project()), *arguments]
+    if window:
+        command = ["xvfb-run", "-a", "-s", f"-screen 0 {SIZE}x24", *command]
+    env = os.environ | ({"LIBGL_ALWAYS_SOFTWARE": "1"} if window else {})
+    with tempfile.TemporaryFile() as log:
+        process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=log, stderr=subprocess.STDOUT, env=env, start_new_session=True)
+        late = ""
+        try:
+            process.wait(seconds)
+        except subprocess.TimeoutExpired:
+            late = f"\nERROR: It took longer than {seconds:g} seconds and was stopped"
+        finally:
+            if process.poll() is None:
+                os.killpg(process.pid, 9)
+                process.wait()
+        log.seek(0)
+        return COLOURS.sub("", log.read().decode("utf-8", "replace")) + late
+
+
+def errors(log: str) -> list[str]:
+    lines, found = log.splitlines(), []
+    for i, line in enumerate(lines):
+        if re.match(r"\s*(SCRIPT ERROR|USER ERROR|ERROR|WARNING|USER WARNING|Parse Error)\b", line):
+            entry = line.strip()
+            for more in lines[i + 1:i + 6]:
+                if not re.match(r"\s+(at:|GDScript|\[\d+\])", more):
+                    break
+                entry += f"\n    {more.strip()}"
+            if entry not in found:
+                found.append(entry)
+    return found
+
+
+def show(title: str, log: str, bad: bool = False) -> bool:
+    """Whether there were errors."""
+    found = errors(log)
+    if found:
+        print(f"{title}:\n")
+        print("\n".join(found[:40]))
+        print(f"\n... and {len(found) - 40} more" if len(found) > 40 else "")
+    return any("ERROR" in f.split(":")[0] or f.startswith("Parse Error") for f in found)
+
+
+def prepare() -> bool:
+    settings = project() / "override.cfg"  # left behind by a look that was interrupted
+    if settings.is_file() and (text := settings.read_bytes()).endswith(PRESSING):
+        settings.write_bytes(text.removesuffix(PRESSING)) if text != PRESSING else settings.unlink()
+    return show("While importing", godot("--headless", "--import", seconds=600))
+
+
+def check(options) -> int:
+    bad = prepare()
+    log = godot("--headless", "--fixed-fps", "60", "--quit-after", str(int(options.seconds * 60)), *([options.scene] if options.scene else []), seconds=options.seconds * 10 + 60)
+    bad = show("While running", log) or bad
+    said = [line for line in log.splitlines() if line.strip() and not line.startswith("Godot Engine v")]
+    if not bad and said:
+        print("\n".join(["The game printed:", *said[-40:]]))
+    print("\nThere are errors: fix them." if bad else f"No errors in {options.seconds:g} seconds. Whether it is right is another question: studio look")
+    return int(bad)
+
+
+def look(options) -> int:
+    bad = prepare()
+    times = sorted({max(0.1, t) for t in options.at})
+    folder = project() / ".godot" / "look"
+    shutil.rmtree(folder, ignore_errors=True)
+    folder.mkdir(parents=True)
+    arguments = [options.scene] if options.scene else []
+    with tempfile.TemporaryDirectory() as shots:
+        presses = []
+        for press in options.press:
+            action, _, when = press.partition("@")
+            presses.append([action, int(float(when or 1) * FPS)])
+        settings, usual = project() / "override.cfg", None
+        try:
+            if presses:  # override.cfg counts like project.godot, and is only there for as long as this takes
+                (folder / "press.gd").write_text(PRESS.replace("{presses}", json.dumps(presses)), "utf-8")
+                usual = settings.read_bytes() if settings.exists() else None
+                settings.write_bytes((usual or b"") + PRESSING)
+            log = godot("--rendering-method", "gl_compatibility", "--rendering-driver", "opengl3", "--audio-driver", "Dummy", "--resolution", SIZE, "--fixed-fps", str(FPS),
+                        "--write-movie", f"{shots}/shot.png", "--quit-after", str(int(times[-1] * FPS) + 2), *arguments, seconds=120 + times[-1] * 30, window=True)
+        finally:
+            if presses:
+                if usual is None:
+                    settings.unlink(missing_ok=True)
+                else:
+                    settings.write_bytes(usual)
+        bad = show("While running", log) or bad
+        pictures = sorted(Path(shots).glob("shot*.png"))
+        if not pictures:
+            print("The game showed nothing. What Godot said:\n" + "\n".join(log.splitlines()[-30:]))
+            return 1
+        print("Look at these pictures:")
+        for at in times:
+            target = folder / f"{at:g}s.png"
+            shutil.copyfile(pictures[min(int(at * FPS), len(pictures) - 1)], target)
+            print(f"  {target}")
+    return int(bad)
+
+
+def ask(method: str, path: str, body: dict | None = None) -> dict | list:
+    url, token = os.environ.get("AI_STUDIO_URL"), os.environ.get("AI_STUDIO_TOKEN")
+    if not url or not token:
+        sys.exit("AI Studio can't be asked from here")
+    request = urllib.request.Request(f"{url}/studio/{path}", json.dumps(body).encode() if body is not None else None, method=method,
+                                     headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=300) as response:
+            return json.load(response)
+    except urllib.error.HTTPError as e:
+        text = e.read().decode("utf-8", "replace")
+        try:
+            said = json.loads(text)
+            text = said.get("detail") or said["error"]["message"]
+        except (ValueError, KeyError, TypeError, AttributeError):
+            pass
+        sys.exit(f"That didn't work: {text}")
+    except OSError as e:
+        sys.exit(f"AI Studio can't be reached: {e}")
+
+
+def save(options) -> int:
+    saved = ask("POST", "versions", {"title": options.title})["saved"]
+    print(f"Saved as {saved['id'][:7]}: {saved['title']}" if saved else "Nothing has changed since the last version")
+    return 0
+
+
+def told(model: dict) -> str:
+    state = {"building": "is being built", "ready": f"is ready: res://{model['file']}", "failed": f"didn't work: {model['error']}"}[model["state"]]
+    return f"{model['name']} {state}"
+
+
+def model(options) -> int:
+    print(told(ask("POST", "models", {"name": options.name, "description": options.description})))
+    print("This takes a few minutes. Go on with something else; studio models says how it is going.")
+    return 0
+
+
+def models(options) -> int:
+    while True:
+        there = ask("GET", "models")
+        if not options.wait or all(m["state"] != "building" for m in there):
+            break
+        time.sleep(5)
+    print("\n".join(map(told, there)) or 'There are none. Order one: studio model "Name" "description"')
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="studio", description="Checks, shows and saves the game in this folder, and has 3D models built for it.")
+    commands = parser.add_subparsers(dest="command", required=True)
+    new = commands.add_parser("check", help="import the assets, run the game without a window, and show its errors")
+    new.add_argument("--seconds", type=float, default=5, help="how long it runs, in the game's time (default: 5)")
+    new.add_argument("--scene", help="another scene than the main one, e.g. res://level.tscn")
+    new.set_defaults(do=check)
+    new = commands.add_parser("look", help="take pictures of the running game")
+    new.add_argument("--at", type=float, nargs="+", default=[1.0, 3.0], metavar="SECONDS", help="when, in the game's time (default: 1 3)")
+    new.add_argument("--scene", help="another scene than the main one")
+    new.add_argument("--press", nargs="+", default=[], metavar="ACTION@SECONDS", help="press an action of the input map, e.g. ui_accept@1.5")
+    new.set_defaults(do=look)
+    new = commands.add_parser("save", help="save a version")
+    new.add_argument("title", help="what is new in it")
+    new.set_defaults(do=save)
+    new = commands.add_parser("model", help="have a 3D model built or changed")
+    new.add_argument("name")
+    new.add_argument("description", help="what it should look like, or what should be different")
+    new.set_defaults(do=model)
+    new = commands.add_parser("models", help="the 3D models of this game")
+    new.add_argument("--wait", action="store_true", help="until all of them are done")
+    new.set_defaults(do=models)
+    options = parser.parse_args()
+    return options.do(options)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

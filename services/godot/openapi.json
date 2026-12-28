@@ -1,0 +1,1206 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Godot",
+  "description": "Makes games with Godot.\n\nA coding agent writes a game: Claude Code or OpenCode, in a container of the Code service that has Godot in it. The Blender service builds\nits 3D models. Every version is a commit in a Git repository. A version, or the game as it is now, can be exported for browsers, Windows, Linux and\nmacOS, and a build for browsers can get an address that everyone can play it at.\n\nTo write to the agent, use the Code service with the ID in ``agent``: `POST /api/code/instances/{id}/input`.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Unload",
+    "description": "There is nothing to unload: the models belong to other services.",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Wait"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/options": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "What games can be exported for, and whether Godot is running",
+    "description": "``problem`` says why nothing can be exported, if so.",
+    "operationId": "options_api_options_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games": {
+   "get": {
+    "tags": [
+     "games"
+    ],
+    "summary": "All games, the one last changed first",
+    "operationId": "games_api_games_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "games"
+    ],
+    "summary": "Create a game",
+    "description": "Its ``id`` is also the name of its folder on the server. If its agent can't be started, it is there anyway, and the answer has the reason in ``error``.",
+    "operationId": "create_api_games_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewGame"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}": {
+   "get": {
+    "tags": [
+     "games"
+    ],
+    "summary": "A game",
+    "description": "``versions`` and ``builds`` have the newest first, ``changed`` says that there is something which isn't in a version yet, and ``agent`` is the ID of an\ninstance in the Code service.",
+    "operationId": "get_api_games__game_id__get",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "games"
+    ],
+    "summary": "Change the name, or who builds the 3D models",
+    "operationId": "change_api_games__game_id__patch",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeGame"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "games"
+    ],
+    "summary": "Delete a game with all its versions, its builds and its agent",
+    "description": "Its 3D models stay as projects in the Blender service.",
+    "operationId": "delete_api_games__game_id__delete",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/agent": {
+   "post": {
+    "tags": [
+     "games"
+    ],
+    "summary": "Give a game another agent",
+    "description": "With the setup of an instance in the Code service. The one it had is stopped. A new one with the same ``home`` and ``cli`` goes on with the conversation.",
+    "operationId": "hire_api_games__game_id__agent_post",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object",
+        "additionalProperties": true,
+        "title": "Agent"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/versions": {
+   "get": {
+    "tags": [
+     "versions"
+    ],
+    "summary": "The versions of a game, the newest first",
+    "operationId": "versions_api_games__game_id__versions_get",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "versions"
+    ],
+    "summary": "Save the game as it is now",
+    "description": "``saved`` is null if nothing is different from the newest version.",
+    "operationId": "save_api_games__game_id__versions_post",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewVersion"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/versions/{version_id}/restore": {
+   "post": {
+    "tags": [
+     "versions"
+    ],
+    "summary": "Go back to a version",
+    "description": "It is saved as a new version, so the ones in between stay. What wasn't saved yet becomes a version first.",
+    "operationId": "restore_api_games__game_id__versions__version_id__restore_post",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     },
+     {
+      "name": "version_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Version Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/versions/{version_id}/preview": {
+   "get": {
+    "tags": [
+     "versions"
+    ],
+    "summary": "A picture of a version, three seconds after its start",
+    "operationId": "preview_api_games__game_id__versions__version_id__preview_get",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     },
+     {
+      "name": "version_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Version Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/versions/{version_id}/project": {
+   "get": {
+    "tags": [
+     "versions"
+    ],
+    "summary": "Download the Godot project of a version",
+    "description": "A ZIP to open in the Godot editor. ``version_id`` can be ``latest``.",
+    "operationId": "project_api_games__game_id__versions__version_id__project_get",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     },
+     {
+      "name": "version_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Version Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/zip": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/models": {
+   "get": {
+    "tags": [
+     "3D models"
+    ],
+    "summary": "The 3D models that were made for a game",
+    "operationId": "models_api_games__game_id__models_get",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "3D models"
+    ],
+    "summary": "Have a 3D model built or changed, or take one over from the Blender service",
+    "description": "With a ``description``, Blender builds it in the background, and it then is in the game as ``models/<name>.glb``: ask for the models to follow that.\nFor one that is there, say what should be different.",
+    "operationId": "order_api_games__game_id__models_post",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewModel"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/models/{slug}/update": {
+   "post": {
+    "tags": [
+     "3D models"
+    ],
+    "summary": "Take over what was changed in the Blender service",
+    "operationId": "update_api_games__game_id__models__slug__update_post",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     },
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Slug"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/models/{slug}": {
+   "delete": {
+    "tags": [
+     "3D models"
+    ],
+    "summary": "Remove a 3D model from a game",
+    "description": "Scenes that use it don't work any more then. Its project in the Blender service stays.",
+    "operationId": "drop_api_games__game_id__models__slug__delete",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     },
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Slug"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/builds": {
+   "post": {
+    "tags": [
+     "builds"
+    ],
+    "summary": "Export a game",
+    "description": "The work goes on by itself: ask for the game to follow it. The same files aren't exported twice. The last three for each platform are kept.",
+    "operationId": "build_api_games__game_id__builds_post",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewBuild"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/builds/{build_id}/file": {
+   "get": {
+    "tags": [
+     "builds"
+    ],
+    "summary": "Download an exported game",
+    "description": "A ZIP. The one for browsers can be uploaded to a web server, or to sites like itch.io.",
+    "operationId": "build_file_api_games__game_id__builds__build_id__file_get",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     },
+     {
+      "name": "build_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Build Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/zip": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/link": {
+   "put": {
+    "tags": [
+     "builds"
+    ],
+    "summary": "Let everyone play a build for browsers",
+    "description": "``link.url`` is where, under this API. It needs no password, and stays the same when another build takes its place.",
+    "operationId": "link_api_games__game_id__link_put",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewLink"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "builds"
+    ],
+    "summary": "Take it back",
+    "operationId": "unlink_api_games__game_id__link_delete",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/play/{token}/{name}": {
+   "get": {
+    "tags": [
+     "builds"
+    ],
+    "summary": "Play a game",
+    "description": "The files of a build for browsers. Its address is a secret, and all that is needed.",
+    "operationId": "play_api_play__token___name__get",
+    "parameters": [
+     {
+      "name": "token",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Token"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "text/html": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "ChangeGame": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 60,
+        "minLength": 1,
+        "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "assets": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assets",
+      "description": "Who builds its 3D models from now on"
+     }
+    },
+    "type": "object",
+    "title": "ChangeGame",
+    "description": "What is left out stays."
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "NewBuild": {
+    "properties": {
+     "platform": {
+      "type": "string",
+      "enum": [
+       "web",
+       "windows",
+       "linux",
+       "macos"
+      ],
+      "title": "Platform",
+      "default": "web"
+     },
+     "version": {
+      "type": "string",
+      "maxLength": 64,
+      "title": "Version",
+      "description": "A version's ID. Empty: the game as it is now",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "title": "NewBuild"
+   },
+   "NewGame": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 60,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+      "title": "Name"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 20000,
+      "title": "Description",
+      "description": "What kind of game it is. The agent begins with this",
+      "default": ""
+     },
+     "agent": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Agent",
+      "description": "Who writes it: cli, provider, model and so on, as in POST /api/code/instances. Empty: nobody yet"
+     },
+     "assets": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Assets",
+      "description": "Who builds its 3D models: the settings of a project in the Blender service. Empty: the agent's provider, if Blender has it"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "NewGame"
+   },
+   "NewLink": {
+    "properties": {
+     "build": {
+      "type": "string",
+      "maxLength": 64,
+      "title": "Build",
+      "description": "The ID of a build for browsers"
+     }
+    },
+    "type": "object",
+    "required": [
+     "build"
+    ],
+    "title": "NewLink"
+   },
+   "NewModel": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 60,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+      "title": "Name",
+      "description": "What it is. With the name of one that is there, that one is changed"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 20000,
+      "title": "Description",
+      "description": "What it should look like, or what should be different",
+      "default": ""
+     },
+     "project": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^[a-z0-9-]{1,60}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Project",
+      "description": "Instead of a description: the ID of a project in the Blender service, to take its model over"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "NewModel"
+   },
+   "NewVersion": {
+    "properties": {
+     "title": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Title",
+      "description": "What is new in it",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "title": "NewVersion"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

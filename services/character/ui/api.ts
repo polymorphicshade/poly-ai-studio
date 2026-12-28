@@ -15,13 +15,13 @@ export type Profile = {
   voice: CharacterVoice | null
   /** The chat model that plays the character. Empty: the one Qwen Chat uses. */
   model: string
-  /** What the chat model is told, instead of the usual text. Empty: the usual one. */
+  /** What the chat model is told, instead of the message for all characters. Empty: that one. */
   system_message: string
   /** Can use the tools of Qwen Chat. */
   agent: boolean
 }
-/** The usual one, and the places in it that are filled in. always: sent even if the message has no place for it. */
-export type SystemMessage = { text: string; places: { name: string; description: string; always: boolean }[] }
+/** The one for all characters, the one that comes with AI Studio, and the places that are filled in. always: sent even if the message has no place for it. */
+export type SystemMessage = { text: string; original: string; places: { name: string; description: string; always: boolean }[] }
 /** What a system message leaves out. */
 export const unusedPlaces = (text: string, { places }: SystemMessage) => places.filter((p) => !p.always && !text.includes(`{${p.name}}`))
 /** thinking: writing a reply; speaking: a message is there and is being recorded */
@@ -79,6 +79,7 @@ export type Memory = { id: number; text: string; learned: boolean; chat_id: stri
 
 export const EMPTY_PROFILE: Profile = { name: "", tagline: "", personality: "", backstory: "", temperament: {}, voice: null, model: "", system_message: "", agent: false }
 export const EMPTY_SCENE: Scene = { title: "", style: "", situation: "", user: "", greeting: "", learns: "character" }
+export const profileOf = (character: Character): Profile => Object.fromEntries(Object.keys(EMPTY_PROFILE).map((k) => [k, character[k as keyof Profile]])) as Profile
 export const sceneOf = (chat: Chat): Scene => ({ title: chat.title, style: chat.style, situation: chat.situation, user: chat.user, greeting: chat.greeting, learns: chat.learns })
 /** The chat's name, or else when it began. */
 export const chatName = (chat: Pick<Chat, "title" | "created">) => chat.title || `Chat of ${new Date(chat.created * 1000).toLocaleDateString(undefined, { day: "numeric", month: "long" })}`

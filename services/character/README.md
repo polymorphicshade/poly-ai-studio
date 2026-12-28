@@ -18,7 +18,8 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 - You can have a voice too, for your own messages.
 - New voice messages play by themselves. The speaker button turns the voice off, which is faster.
 - The microphone button turns speech into text (Whisper).
-- A character can have a chat model of its own, and a system message of its own.
+- You can change the words of any message, whoever said it, for example to put a mistake right.
+- One system message is for all characters, and you can change it. A character can also have one of its own, and a chat model of its own.
 - A character can be an agent, which searches the web, reads pages and calculates when it needs to.
 - Replies go on when you close the page. You can stop one, or ask for another one: the old reply stays until the new one is there.
 
@@ -28,7 +29,14 @@ The panel on the left lists every chat once, whoever is in it, with the one last
 
 - **New chat** asks who is in it and what the scene is. A chat without a name goes by its characters.
 - **The menu of a chat** (the three dots) renames it, opens its scene, characters and memories, starts another one like it, saves its scenario and deletes it.
-- **Characters**, at the bottom, is where you make, change, save and delete characters, or start a chat with one. A character stays when its chats are deleted.
+- **Characters**, at the bottom, is where you make, change, save and delete characters, or start a chat with one. A character stays when its chats are deleted. The system message for all of them is there, too.
+
+## Changing what was said
+
+The pencil under a message changes its words, whether they are yours, a character's or the narrator's. From the next reply on, everyone takes it for what was said, which also keeps a model from repeating its own mistakes.
+
+- Each part of a voice message keeps its mood. The recording is made again, or only deleted if the voice is turned off.
+- What a character noted because of the message stays: see its memories. In a very long conversation, the summary of the start isn't written again.
 
 ## What is happening, and what everyone is doing
 
@@ -128,12 +136,15 @@ A character with a temperament hardly ever sounds neutral, so with Qwen TTS and 
 - How well this works depends on the chat model. A character with a model of its own needs one that can use tools.
 - A web page can contain text that tries to steer the model. The tools only read public pages, but an agent can remember, or repeat, what such a page says.
 
-**The system message** is what the chat model is told before the conversation: how to be a person in a chat, what the answer looks like, and all about the character. To change it for a character, open "System message" in its settings.
+**The system message** is what the chat model is told before the conversation: how to be a person in a chat, what the answer looks like, and all about the character. All characters share one: **Characters**, then **System message for all**, changes it for those you have and for new ones, from their next reply on. "Back to the original" brings back the one that comes with AI Studio.
+
+To give a single character other rules, open "System message" in its settings. From then on, changes to the shared one don't reach it. The window with the shared one lists such characters, and a click makes them use it again.
 
 - Places in curly brackets are filled in for each reply: `{name}` is the name, and `{personality}`, `{memories}` and the others are sections with a heading, or nothing if there is nothing to say. A click on one under the text adds it.
 - What has no place in it isn't sent. Without `{memories}`, for example, the character doesn't know what it remembers, and without `{summary}` it forgets the start of a long conversation.
 - `{format}` explains the form of the answer, with a thought, parts and memories, and lists the moods that the voice has. It can't be left out, because the voice would have no moods without it: if it has no place, it comes at the end. The same goes for `{others}`, the other characters in the chat, if there are any.
-- A character without a message of its own always has the usual one, also when a new version improves it. "Use the usual one" goes back to it.
+- As long as you don't change the shared one, new versions of AI Studio can improve it.
+- A character that is saved as a file only takes a message of its own with it, not the shared one.
 - The summaries of long conversations are written without it.
 
 **Your own voice** is the same in every chat: choose it with "Your voice" under the list of the chats. The speaker button under a message of yours then records it. If you turn on "Speak my messages when I send them", that happens by itself, before the character answers, which makes you wait longer for the reply. The sound waves give a message a mood or another voice. This is only for your ears: the character reads your words. It is fastest when you and the character use the same speech service, because only one stays loaded next to the chat model.
@@ -193,6 +204,13 @@ curl $S/characters/<id>/chats -H 'Content-Type: application/json' -d '{"characte
 curl $S/chats/<chat id>/turn -H 'Content-Type: application/json' -d '{"character_id": "<other id>", "wait": true}'
 curl $S/chats/<chat id>/turn -H 'Content-Type: application/json' -d '{"wait": true}'   # the next one in the order of "characters"
 
+# Put a message right, whoever said it. "speak" records it again
+curl -X PATCH $S/chats/<chat id>/messages/<message id> -H 'Content-Type: application/json' -d '{"text": "I grew up in Bristol."}'
+curl -X POST $S/chats/<chat id>/messages/<message id>/speak
+
+# The system message for all characters. An empty text brings back the original
+curl -X PUT $S/system-message -H 'Content-Type: application/json' -d '{"text": "You are {name}, in a story for children. {personality} {memories} {summary}"}'
+
 # To files and back
 curl $S/characters/<id>/export -o mara.character.json
 curl $S/chats/<chat id>/export -o bar.scenario.json
@@ -209,7 +227,7 @@ curl -X PUT $S/me -H 'Content-Type: application/json' -d '{"voice": {"engine": "
 
 Without `wait`, the answer comes at once. Then ask for `GET /chats/<chat id>/messages` until `state` is `idle`: it is `thinking` while the text is written, and `speaking` while the text is there and being recorded.
 
-`model` gives a character its own chat model, in the forms that `CHAT_MODEL` in [.env.example](../../.env.example) can have. `GET /api/qwen-chat/models` lists those that are on the disk. `system_message` replaces the usual system message, which `GET /api/character/system-message` returns with the places it can have.
+`model` gives a character its own chat model, in the forms that `CHAT_MODEL` in [.env.example](../../.env.example) can have. `GET /api/qwen-chat/models` lists those that are on the disk. `system_message` replaces the one for all characters, which `GET /api/character/system-message` returns with the places it can have.
 
 ## Files
 

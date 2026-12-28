@@ -640,6 +640,26 @@
       "description": "A Git repository to start with, if the work folder is empty",
       "default": ""
      },
+     "game": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,59}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Game",
+      "description": "For the Godot service: work on this game of its, with Godot at hand, instead of in a folder of work/"
+     },
+     "prompt": {
+      "type": "string",
+      "maxLength": 40000,
+      "title": "Prompt",
+      "description": "What to begin with. Counts until there is a conversation in that folder",
+      "default": ""
+     },
      "start": {
       "type": "boolean",
       "title": "Start",

@@ -1,4 +1,4 @@
-import { Download, MessageSquarePlus, Pencil, Plus, Trash2 } from "lucide-react"
+import { Download, MessageSquarePlus, Pencil, Plus, ScrollText, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { avatarUrl, type Character } from "./api"
@@ -14,10 +14,12 @@ type PeopleProps = {
   onChat: (character: Character) => void
   onDelete: (character: Character) => void
   onLoaded: (chat: string) => Promise<void>
+  /** To change the system message for all characters. */
+  onTemplate: () => void
 }
 
 /** Every character, whichever chats it is in. */
-export function People({ open, people, onClose, onNew, onEdit, onChat, onDelete, onLoaded }: PeopleProps) {
+export function People({ open, people, onClose, onNew, onEdit, onChat, onDelete, onLoaded, onTemplate }: PeopleProps) {
   /** What opens something else takes the place of this. */
   const instead = (then: () => void) => () => {
     onClose()
@@ -30,7 +32,7 @@ export function People({ open, people, onClose, onNew, onEdit, onChat, onDelete,
           <DialogTitle>Characters</DialogTitle>
           <DialogDescription>Everyone who can be in a chat. Each can be in any number of them.</DialogDescription>
         </DialogHeader>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button onClick={instead(onNew)}>
             <Plus /> New character
           </Button>
@@ -38,6 +40,9 @@ export function People({ open, people, onClose, onNew, onEdit, onChat, onDelete,
             await onLoaded(chat)
             onClose()
           }} />
+          <Button variant="outline" className="sm:ml-auto" title="What the chat model is told about every character" onClick={instead(onTemplate)}>
+            <ScrollText /> System message for all
+          </Button>
         </div>
         <ul className="min-h-0 flex-1 divide-y overflow-y-auto rounded-lg border empty:hidden">
           {people.map((p) => (

@@ -126,6 +126,51 @@ def test_a_system_message_of_its_own(client, gateway):
     assert "private online chat room" in gateway.chats[1]["messages"][0]["content"]
 
 
+def test_the_system_message_for_all_characters(client, gateway):
+    original = client.get("/api/system-message").json()["original"]
+    mara, teo = client.make(), client.make(system_message="Only for Teo.")
+    said = lambda: gateway.chats[-1]["messages"][0]["content"]  # noqa: E731
+    changed = client.put("/api/system-message", json={"text": " You are {name}, a pirate. "}).json()
+    assert changed["text"] == "You are {name}, a pirate." and changed["original"] == original
+    client.say(mara, "Hi")
+    assert said().startswith("You are Mara, a pirate.\n\nAnswer with JSON:")
+    client.say(teo, "Hi")
+    assert said().startswith("Only for Teo.")
+    client.say(client.make(), "Hi")  # a new one, too
+    assert "a pirate" in said()
+    for back in ("", original):
+        client.put("/api/system-message", json={"text": "Be brief."})
+        assert client.put("/api/system-message", json={"text": back}).json()["text"] == original
+    client.say(mara, "Hi")
+    assert "private online chat room" in said()
+
+
+def test_the_words_of_a_message_can_be_changed(client, gateway):
+    mara = client.make()
+    gateway.answers = [answer("I am form Bristol.")]
+    question, reply = client.say(mara, "Where are you from?")["messages"]
+    url = f"/api/chats/{mara}/messages"
+    assert client.patch(f"{url}/{reply['id']}", json={"text": " I am from Bristol. "}).json()["text"] == "I am from Bristol."
+    assert client.patch(f"{url}/{question['id']}", json={"text": "Where were you born?"}).json()["yours"]
+    client.say(mara, "Nice")
+    told = json.dumps(gateway.chats[-1]["messages"][1:])
+    assert "from Bristol" in told and "form Bristol" not in told and "Where were you born?" in told
+    assert client.patch(f"{url}/{reply['id']}", json={"text": " "}).status_code == 422
+    assert client.patch(f"{url}/999", json={"text": "x"}).status_code == 404
+
+
+def test_other_words_need_another_recording(client, gateway):
+    mara = client.make(voice={"engine": "qwen-tts", "id": "ryan"})
+    reply = client.say(mara, "Hi")["messages"][-1]
+    assert reply["audio"]
+    url = f"/api/chats/{mara}/messages/{reply['id']}"
+    assert client.patch(url, json={"text": reply["text"]}).json()["audio"]  # nothing is different
+    changed = client.patch(url, json={"text": "Something else"}).json()
+    assert not changed["audio"] and changed["parts"][0] == reply["parts"][0] | {"text": "Something else"}
+    assert client.get(f"{url}/audio").status_code == 404
+    assert client.post(f"{url}/speak").json()["audio"]
+
+
 def test_another_reply_forgets_what_the_first_one_learned(client, gateway):
     mara = client.make(greeting="Hello.")
     gateway.answers = [answer("Hi Sam", remember=[("The other person is called Sam.", 0)]), answer("Oh hi")]

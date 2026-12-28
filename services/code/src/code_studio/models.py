@@ -12,6 +12,8 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 Folder = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9._-]{0,59}$")]
 Repository = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500, pattern=r"^((https?|ssh|git)://[^\s-]\S*|[\w.-]+@[\w.-]+:\S+)?$")]
 Line = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^[^\x00-\x1f\x7f]*$")]
+# The Godot service makes these folders, and names them like this.
+Game = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,59}$")]
 KEYS = ("Enter", "Escape", "Tab", "BTab", "Up", "Down", "Left", "Right", "PageUp", "PageDown", "Space", "BSpace", "C-c", "C-d", "C-l")
 
 
@@ -38,7 +40,15 @@ class NewInstance(Setup):
     work: Folder | None = Field(None, description="The folder with its work, in work/. Instances with the same one work on the same files. Empty: one named after it")
     home: Folder = Field("default", description="The folder with its settings, sign-ins, skills and conversations, in homes/. Can be shared too")
     clone: Repository = Field("", description="A Git repository to start with, if the work folder is empty")
+    game: Game | None = Field(None, description="For the Godot service: work on this game of its, with Godot at hand, instead of in a folder of work/")
+    prompt: str = Field("", max_length=40_000, description="What to begin with. Counts until there is a conversation in that folder")
     start: bool = True
+
+    @model_validator(mode="after")
+    def _folder(self):
+        if self.game and (self.work or self.clone):
+            raise ValueError("A game has its own folder")
+        return self
 
 
 class ChangeInstance(BaseModel):

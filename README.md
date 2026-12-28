@@ -1,6 +1,6 @@
 # AI Studio
 
-One web UI and one REST API for text, audio, image and video models on your own NVIDIA GPU, and for 3D scenes and coding agents that use them.
+One web UI and one REST API for text, audio, image and video models on your own NVIDIA GPU, and for 3D scenes, coding agents and games that use them.
 
 | Tab | Tool | What it does |
 |---|---|---|
@@ -19,12 +19,13 @@ One web UI and one REST API for text, audio, image and video models on your own 
 | Video | [Face](services/face/README.md) | Gives someone in a finished video the face of a picture, or keeps a face the same in every frame |
 | 3D | [Blender](services/blender/README.md) | 3D scenes and models, built by a model and by you in the same Blender, in the browser, with every version in Git, for Blender, Unity, Godot and others |
 | Code | [Code](services/code/README.md) | Claude Code and OpenCode in containers of their own, used in the browser |
+| Games | [Godot](services/godot/README.md) | Games that a coding agent writes, with 3D models from Blender and every version in Git. Play and share them in the browser, or export them for Windows, Linux and macOS |
 
 The tools share the GPU by themselves. When a request needs another tool's model, it waits until the running work is done, the other tools' models are unloaded, and then it starts. **Unload models** at the top right frees the GPU for other programs.
 
 Work goes on when you close the page, and is there when you come back. The jobs button at the top right shows what waits, runs and was made, whichever tool, browser or program started it, and cancels it.
 
-The file button lists everything the tools have made, to look at, download and delete. The settings button has a password for the web UI and the API, and **Auto Unload Models**: turn it off to leave models loaded when you go back and forth between tools whose models fit on the GPU together. It also takes keys for Anthropic and OpenRouter, for Blender and Code: they work with Qwen Chat, but larger models are better at this.
+The file button lists everything the tools have made, to look at, download and delete. The settings button has a password for the web UI and the API, and **Auto Unload Models**: turn it off to leave models loaded when you go back and forth between tools whose models fit on the GPU together. It also takes keys for Anthropic and OpenRouter, for Blender, Code and Godot: they work with Qwen Chat, but larger models are better at this.
 
 ## Quick start
 
@@ -49,9 +50,9 @@ To run only some of the tools, name them. The others show how to start them on t
 docker compose up -d --build gateway qwen-chat qwen-image
 ```
 
-Character and Assistant need `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`. Face needs `wan`, and `qwen-image` only to make or change pictures of faces. Blender and Code need `qwen-chat` unless they use another provider. Naming `blender` also starts the two containers in which Blender runs.
+Character and Assistant need `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`. Face needs `wan`, and `qwen-image` only to make or change pictures of faces. Blender and Code need `qwen-chat` unless they use another provider. Naming `blender` also starts the two containers in which Blender runs. Godot needs `code`, and `blender` for 3D models.
 
-The names are `gateway` (always needed), `qwen-chat`, `character`, `assistant`, `chatterbox`, `qwen-tts`, `stable-audio`, `ace-step`, `qwen-image`, `stable-diffusion`, `framepack`, `wan`, `animation`, `face`, `blender` and `code`.
+The names are `gateway` (always needed), `qwen-chat`, `character`, `assistant`, `chatterbox`, `qwen-tts`, `stable-audio`, `ace-step`, `qwen-image`, `stable-diffusion`, `framepack`, `wan`, `animation`, `face`, `blender`, `code` and `godot`.
 
 ## Settings
 
@@ -65,7 +66,7 @@ The password, **Auto Unload Models** and the keys of other providers are in the 
 | `LORAS_DIR` | `./data/models/framepack-loras` | Your LoRAs for Framepack |
 | `WAN_LORAS_DIR` | `./data/models/wan-loras` | Your LoRAs for Wan |
 | `CHAT_MODELS_DIR` | `./data/models/my-chat-models` | Your own chat models |
-| `CODE_DIR` | `./data/code` | The coding agents' files, in `work`, and their settings and conversations, in `homes` |
+| `CODE_DIR` | `./data/code` | The coding agents' files, in `work`, their settings and conversations, in `homes`, and the games with their versions, in `games` |
 
 Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusion`, its LoRAs in `…/Lora`.
 
@@ -73,7 +74,7 @@ Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusi
 
 **Keys** for Anthropic and OpenRouter are stored in `CONFIG_DIR/gateway/settings.json`, and never shown again. The gateway adds them to requests on their way out, so neither the tools nor the coding agents have them.
 
-**Docker's socket.** The `code` service has it, because it starts containers. That is as much power as an administrator has. If you don't use the Code tab, remove `code` and `code-agent` from `docker-compose.yml`; [what the agents themselves can reach](services/code/README.md#what-an-agent-can-and-cant-reach) is much less.
+**Docker's socket.** The `code` service has it, because it starts containers. That is as much power as an administrator has. If you use neither the Code nor the Godot tab, remove `code`, `code-agent` and everything that begins with `godot` from `docker-compose.yml`; [what the agents themselves can reach](services/code/README.md#what-an-agent-can-and-cant-reach) is much less.
 
 **HTTPS.** Browsers only allow microphone recording, and the picture of Blender, over https or on `localhost`. AI Studio is there at `https://<host>:8443`, too, unless you set `HTTPS=0`. List the addresses you use in `TLS_SAN`. The certificate is self-signed, so the browser warns once for AI Studio and once for the Stable Diffusion tab (open it in a new tab to accept). To use your own certificate, put `server.crt` and `server.key` in `CONFIG_DIR/gateway/tls`.
 
@@ -96,6 +97,7 @@ Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusi
 | `/api/face` | Projects that change a face in a video. `POST /api/face/projects/{id}/run` does it, `/try` only for a short part |
 | `/api/blender` | 3D projects. `POST /api/blender/projects/{id}/run` with a `prompt` builds or changes the scene, `GET …/versions/latest/files/fbx` downloads it. `POST …/desktop` opens the project in the Blender that you can see and use |
 | `/api/code` | Coding agents: start and stop them, read their terminal and type into it, also over a WebSocket |
+| `/api/godot` | Games: have them written, save versions, export them. `POST /api/godot/games/{id}/builds` with a `platform` makes the files, `PUT …/link` lets others play. Only shared games need no password |
 | `/api/stable-diffusion` | The WebUI's API (its `/sdapi/v1`), and `/api/stable-diffusion/controlnet` |
 
 ```bash
@@ -190,8 +192,9 @@ browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, st
                       │   │          one container each, not reachable from outside
                       ▼   │
                     character, assistant, animation, face,       no models: they ask the others through the gateway,
-                    blender, code                                and the last two also Anthropic and OpenRouter
-                       │       │
+                    blender, code, godot                         and blender and code also Anthropic and OpenRouter
+                       │       │     │
+                       │       │     └─► godot-worker, without a network
                        │       └─► a container for each agent, in a network of its own
                        └─► blender-worker and blender-desktop, without a network
 ```
@@ -264,16 +267,16 @@ cd services/chatterbox && uv run chatterbox --backend mock serve --port 8101
 CHATTERBOX_URL=http://127.0.0.1:8101 uv run python -m gateway  # in gateway/
 ```
 
-`<ID>_URL` works for every service: `QWEN_CHAT_URL`, `CHARACTER_URL`, `ASSISTANT_URL`, `QWEN_TTS_URL`, `STABLE_AUDIO_URL`, `ACE_STEP_URL`, `QWEN_IMAGE_URL`, `FRAMEPACK_URL`, `WAN_URL`, `ANIMATION_URL`, `FACE_URL`, `BLENDER_URL`, `CODE_URL`, `STABLE_DIFFUSION_URL`.
+`<ID>_URL` works for every service: `QWEN_CHAT_URL`, `CHARACTER_URL`, `ASSISTANT_URL`, `QWEN_TTS_URL`, `STABLE_AUDIO_URL`, `ACE_STEP_URL`, `QWEN_IMAGE_URL`, `FRAMEPACK_URL`, `WAN_URL`, `ANIMATION_URL`, `FACE_URL`, `BLENDER_URL`, `CODE_URL`, `GODOT_URL`, `STABLE_DIFFUSION_URL`.
 
 Tests, none of which need a GPU:
 
 ```bash
 npm test && npm run typecheck
 cd gateway && uv run pytest                      # also checks docker-compose.yml, .env.example and the Dockerfiles
-cd services/chatterbox && uv run pytest          # the same for qwen-tts, stable-audio-3, ace-step, qwen-chat, character, assistant, animation, face, blender and code; the others: see their README
+cd services/chatterbox && uv run pytest          # the same for qwen-tts, stable-audio-3, ace-step, qwen-chat, character, assistant, animation, face, blender, code and godot; the others: see their README
 ```
 
 **When a service's API changes**, save its new description over `openapi.json`: that copy documents the service in `/docs` while it isn't running. New endpoints that don't use the GPU belong in `light` in `service.json`; every other `POST` waits for its turn and unloads the other tools.
 
-**To add a service**, give it a folder in `services/` with a Dockerfile, a `service.json` and a `ui/`, add it to `web/src/tools.ts` and `docker-compose.yml`, and let it answer `POST /api/unload`. If it has no models of its own, set `"gpu": "(?!)"` in `service.json`; it reaches the other services at `http://gateway:8090`, under the same paths as outside. The file manager shows what it writes to `OUTPUTS_DIR/<id>`. If it only sends its results, name their paths in `saves` in `service.json`, and the gateway stores them. `jobs` in `service.json` says how the gateway asks for the progress of a request and cancels it: see `Rule` in [services.py](gateway/src/gateway/services.py). Without it, the service's requests can be jobs as well, but nobody sees how far they are, and cancelling only hangs up.
+**To add a service**, give it a folder in `services/` with a Dockerfile, a `service.json` and a `ui/`, add it to `web/src/tools.ts` and `docker-compose.yml`, and let it answer `POST /api/unload`. If it has no models of its own, set `"gpu": "(?!)"` in `service.json`; it reaches the other services at `http://gateway:8090`, under the same paths as outside. The file manager shows what it writes to `OUTPUTS_DIR/<id>`. If it only sends its results, name their paths in `saves` in `service.json`, and the gateway stores them. `jobs` in `service.json` says how the gateway asks for the progress of a request and cancels it: see `Rule` in [services.py](gateway/src/gateway/services.py). Without it, the service's requests can be jobs as well, but nobody sees how far they are, and cancelling only hangs up. `open` names paths that can be read without the password; only use it for addresses that nobody can guess.

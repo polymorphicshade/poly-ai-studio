@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any, Optional, Sequence
 
 from .mind import (KEPT_RESULT, MAX_ROUNDS, Answer, Unreadable, action_request, addressee_request, finished, read_action,
-                   read_addressees, read_answer, reply_request, room_for_chat, summary_request, to_summarize, tool_request)
+                   read_addressees, read_answer, reply_request, reworded, room_for_chat, summary_request, to_summarize, tool_request)
 from .models import NARRATOR, YOU, Manner, Part, ToolUse, Voice
 from .speech import speakable
 from .store import NotFound, Store
@@ -223,6 +223,15 @@ class Rooms:
         self.store.set_speech(character, message, wav, used, parts)
         return self.store.message(chat_id, message_id)
 
+    def edit(self, chat_id: str, message_id: int, text: str) -> dict[str, Any]:
+        """Changes the words of a message, whoever says it. From the next reply on, everyone in the chat takes it for what was said."""
+        message = self.store.message(chat_id, message_id)
+        if message_id in self._recording:
+            raise Nothing("This message is being recorded. Wait until that is done, or stop it")
+        if text != message["text"]:
+            self.store.set_text(chat_id, message_id, text, reworded([Part(**p) for p in message["parts"]], text) if message["parts"] else [])
+        return self.store.message(chat_id, message_id)
+
     # ------------------------------------------------------------------ what the character does
 
     async def _cancel(self, room: Room) -> None:
@@ -322,6 +331,7 @@ class Rooms:
         """The request for a reply, with everything the ``speaker`` knows, after what no longer fits was summarized. Also the character, how much the chat
         model reads at most, and the speech service to share the GPU with. The character doesn't know about the messages that this one ``replaces``."""
         chat, character = self.store.chat(chat_id), self.store.get(speaker)
+        character["system_message"] = character["system_message"] or self.store.system_message()
         others = [self.store.get(i) for i in chat["characters"] if i != character["id"]]
         speech = self._speech(speak, character, *others)  # also for one without a voice, or else both models load again when the next one speaks
         summary, upto = self.store.summary(chat_id)

@@ -82,6 +82,14 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
     return attempt(() => refresh(() => send("POST", `${base}/reply`, how)))
   }
   const stop = () => attempt(() => refresh(() => send("POST", `${base}/stop`)))
+  /** Other words for a message. A recording of the old ones is made again. */
+  const reword = async (message: Message, text: string) => {
+    if (player.playing === message.id) player.stop()
+    const done = await attempt(() => refresh(() => send("PATCH", `${base}/messages/${message.id}`, { text })))
+    if (done && message.audio && voiceOn) void speak(message)
+    if (done && message === last) onChange() // the list shows it
+    return done
+  }
   const remove = (message: Message) => attempt(() => refresh(() => request(`${base}/messages/${message.id}`, { method: "DELETE" })))
   const play = (message: Message) => (player.playing === message.id ? player.stop() : player.play({ id: message.id, url: audioUrl(room.id, message) }))
   const speak = (message: Message) =>
@@ -247,7 +255,7 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
                   <MapPin className="mt-0.5 size-3 shrink-0" aria-label="What is happening" /> <span className="line-clamp-4 min-w-0 break-words whitespace-pre-wrap" title={m.context}>{m.context}</span>
                 </p>
               )}
-              {m.role === "narrator" ? <Narration message={m} onRemove={() => remove(m)} /> : <Bubble
+              {m.role === "narrator" ? <Narration message={m} onReword={(text) => reword(m, text)} onRemove={() => remove(m)} /> : <Bubble
                 message={m}
                 character={speakerOf(m)}
                 named={m.role === "character" && (group || m.character_id !== character.id)}
@@ -270,6 +278,7 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
                   setTuning(m.id)
                 }}
                 onAgain={m === last && !m.yours && !(chat?.total === 1 && m.text === room.greeting) ? again : undefined}
+                onReword={(text) => reword(m, text)}
                 onRemove={() => remove(m)}
               />}
             </div>
@@ -315,9 +324,56 @@ const emphasized = (text: string) => text.split(/(\*\*[^*\n]+\*\*|\*[^*\n]+\*)/)
   return part
 })
 
+/** A message to be put right. Enter saves, except on a phone. */
+function Rewrite({ text, onSave, onClose }: { text: string; onSave: (text: string) => Promise<boolean>; onClose: () => void }) {
+  const [draft, setDraft] = useState(text)
+  const [saving, setSaving] = useState(false)
+  const save = async () => {
+    if (!draft.trim() || saving) return
+    setSaving(true)
+    if (draft.trim() === text || (await onSave(draft.trim()))) onClose()
+    else setSaving(false)
+  }
+  return (
+    <form
+      className="w-full min-w-0 space-y-2"
+      onSubmit={(e) => {
+        e.preventDefault()
+        void save()
+      }}
+    >
+      <Textarea
+        autoFocus
+        aria-label="The words of this message"
+        maxLength={8000}
+        className="bg-card max-h-[50dvh] rounded-2xl px-4 py-2.5 leading-relaxed"
+        value={draft}
+        onChange={(e) => setDraft(e.target.value)}
+        onFocus={(e) => e.currentTarget.setSelectionRange(draft.length, draft.length)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape") return onClose()
+          if (!isSend(e)) return
+          e.preventDefault()
+          void save()
+        }}
+      />
+      <div className="flex justify-end gap-2">
+        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button type="submit" size="sm" disabled={!draft.trim() || saving}>
+          {saving && <Loader2 className="animate-spin" />} Save
+        </Button>
+      </div>
+    </form>
+  )
+}
+
 /** What happens, told by nobody. */
-function Narration({ message, onRemove }: { message: Message; onRemove: () => void }) {
+function Narration({ message, onReword, onRemove }: { message: Message; onReword: (text: string) => Promise<boolean>; onRemove: () => void }) {
+  const [editing, setEditing] = useState(false)
   const tools = "size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
+  if (editing) return <Rewrite text={message.text} onSave={onReword} onClose={() => setEditing(false)} />
   return (
     <div className="group flex items-start justify-center gap-1 pl-14">
       <p className="text-muted-foreground max-w-[85%] border-y px-3 py-2 text-center leading-relaxed break-words whitespace-pre-wrap italic">
@@ -325,6 +381,9 @@ function Narration({ message, onRemove }: { message: Message; onRemove: () => vo
         {message.text}
       </p>
       <span className="flex pt-1.5">
+        <Button variant="ghost" size="icon" className={tools} aria-label="Edit this message" title="Edit this message" onClick={() => setEditing(true)}>
+          <Pencil />
+        </Button>
         <CopyButton text={message.text} label="" variant="ghost" size="icon" className={tools} aria-label="Copy" title="Copy" />
         <Button variant="ghost" size="icon" className={tools} aria-label="Delete this message" title="Delete this message" onClick={onRemove}>
           <Trash2 />
@@ -336,9 +395,10 @@ function Narration({ message, onRemove }: { message: Message; onRemove: () => vo
 
 /** character: who says it, if it isn't you. named: show the name. action: what the speaker does from here on. doing: what the
  * character does now, if that is something else, and how to find another action. voiced: whoever says it has a voice. */
-type BubbleProps = { message: Message; character: Character; named: boolean; action: string; doing?: { now: string; busy: boolean; disabled: boolean; onNew: () => void }; voiced: boolean; first: boolean; playing: boolean; recording: string | null; onPlay: () => void; onSpeak: () => Promise<unknown>; onTune: () => void; onAgain?: () => void; onRemove: () => void }
+type BubbleProps = { message: Message; character: Character; named: boolean; action: string; doing?: { now: string; busy: boolean; disabled: boolean; onNew: () => void }; voiced: boolean; first: boolean; playing: boolean; recording: string | null; onPlay: () => void; onSpeak: () => Promise<unknown>; onTune: () => void; onAgain?: () => void; onReword: (text: string) => Promise<boolean>; onRemove: () => void }
 
-function Bubble({ message, character, named, action, doing, voiced, first, playing, recording, onPlay, onSpeak, onTune, onAgain, onRemove }: BubbleProps) {
+function Bubble({ message, character, named, action, doing, voiced, first, playing, recording, onPlay, onSpeak, onTune, onAgain, onReword, onRemove }: BubbleProps) {
+  const [editing, setEditing] = useState(false)
   const [speaking, setSpeaking] = useState(false)
   const mine = message.role === "user"
   const feeling = mood(message.parts)
@@ -353,7 +413,7 @@ function Bubble({ message, character, named, action, doing, voiced, first, playi
   return (
     <div className={cn("group flex items-start gap-2.5", mine && "flex-row-reverse")}>
       {!mine && (first ? <Avatar name={character.name} src={avatarUrl(character)} className="size-8 text-xs" /> : <span className="w-8 shrink-0" />)}
-      <div className={cn("flex max-w-[85%] min-w-0 flex-col gap-1", mine ? "items-end" : "items-start")}>
+      <div className={cn("flex max-w-[85%] min-w-0 flex-col gap-1", editing && "flex-1", mine ? "items-end" : "items-start")}>
         {((named && first) || action) && (
           <p className="text-muted-foreground px-1 text-xs break-words">
             {named && first && <span className="text-foreground font-medium">{character.name}</span>}
@@ -361,7 +421,11 @@ function Bubble({ message, character, named, action, doing, voiced, first, playi
             {action && <em>{action}</em>}
           </p>
         )}
-        <div className={cn("rounded-2xl px-4 py-2.5 leading-relaxed break-words whitespace-pre-wrap", mine ? "bg-accent rounded-tr-md" : "bg-card rounded-tl-md border", playing && "border-primary")}>{emphasized(message.text)}</div>
+        {editing ? (
+          <Rewrite text={message.text} onSave={onReword} onClose={() => setEditing(false)} />
+        ) : (
+          <div className={cn("rounded-2xl px-4 py-2.5 leading-relaxed break-words whitespace-pre-wrap", mine ? "bg-accent rounded-tr-md" : "bg-card rounded-tl-md border", playing && "border-primary")}>{emphasized(message.text)}</div>
+        )}
         <div className="text-muted-foreground flex min-h-7 flex-wrap items-center gap-x-2 text-xs">
           {(mine || voiced) && (message.audio || busy) && (
             <Button variant="outline" size="sm" className="h-7 rounded-full px-2.5 text-xs" disabled={!!busy} aria-label={busy ? undefined : playing ? "Stop playing" : "Play"} onClick={onPlay}>
@@ -392,6 +456,11 @@ function Bubble({ message, character, named, action, doing, voiced, first, playi
             {onAgain && (
               <Button variant="ghost" size="icon" className={tools} aria-label="Another reply" title="Another reply" onClick={onAgain}>
                 <RotateCw />
+              </Button>
+            )}
+            {!editing && !recording && (
+              <Button variant="ghost" size="icon" className={tools} aria-label="Edit this message" title="Edit this message. The conversation goes on as if it had been said this way" onClick={() => setEditing(true)}>
+                <Pencil />
               </Button>
             )}
             <CopyButton text={message.text} label="" variant="ghost" size="icon" className={tools} aria-label="Copy" title="Copy" />

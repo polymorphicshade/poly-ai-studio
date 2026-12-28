@@ -14,17 +14,20 @@ export type Setup = {
   git_name: string
   git_email: string
 }
-export type Instance = { id: string; name: string; created: number; work: string; home: string; clone: string; setup: Setup; state: "running" | "restarting" | "stopped" }
+export type State = "running" | "restarting" | "stopped"
+export type Instance = { id: string; name: string; created: number; work: string; home: string; clone: string; /** The one it works on, if it belongs to the Godot tab */ game: string | null; setup: Setup; state: State }
 export type NewInstance = Setup & { name: string; work: string | null; home: string; clone: string }
-/** ``problem``: why nothing can be started, if so */
-export type Options = { problem: string | null; folders: { homes: string[]; work: string[] }; local_context: number }
+/** ``problem``: why nothing can be started, if so, and ``game_problem`` the same for games */
+export type Options = { problem: string | null; game_problem: string | null; folders: { homes: string[]; work: string[] }; local_context: number }
 
 export const CLIS: Record<Cli, string> = { claude: "Claude Code", opencode: "OpenCode", shell: "Shell" }
 export const PROVIDERS: Record<Provider, string> = { local: "Qwen Chat, on this machine", anthropic: "Anthropic, with the key in the settings", openrouter: "OpenRouter, with the key in the settings", own: "Sign in inside of it" }
 
 export const SETUP: Setup = { cli: "claude", provider: "local", model: "", context: null, auto_approve: false, git_name: "", git_email: "" }
 
-export const load = () => getJson<Instance[]>(`${API}/instances`)
+export const loadAll = () => getJson<Instance[]>(`${API}/instances`)
+/** Those of games are in the Godot tab. */
+export const load = async () => (await loadAll()).filter((i) => !i.game)
 export const instanceUrl = (id: string) => `${API}/instances/${id}`
 
 /** A name for a new instance that no other one has. */
@@ -35,6 +38,9 @@ export function freeName(cli: Cli, instances: { name: string }[]): string {
     if (!taken.has(name)) return name
   }
 }
+
+/** The colours of the dot that shows a state. */
+export const stateDot = (state: State) => (state === "running" ? "bg-success" : state === "restarting" ? "bg-warning" : "border-muted-foreground border")
 
 /** What it runs with, in a few words. */
 export function summary({ cli, provider, model }: Setup): string {

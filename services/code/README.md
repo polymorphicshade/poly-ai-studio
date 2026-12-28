@@ -2,7 +2,7 @@
 
 This is one of the services of [AI Studio](../../README.md), which has its web UI (the `ui` folder here), starts it with `docker-compose.yml` and passes requests on to it. Paths below are the service's own: AI Studio serves `/api/…` as `http://<host>:8080/api/code/…`, and `http://<host>:8080/docs` documents them all.
 
-Runs [Claude Code](https://code.claude.com/docs) and [OpenCode](https://opencode.ai), as many as you like, each in a container of its own. You use them in the browser, in their real terminal. They go on when you close the page, and several browsers can look at the same one.
+Runs [Claude Code](https://code.claude.com/docs) and [OpenCode](https://opencode.ai), as many as you like, each in a container of its own. You use them in the browser, in their real terminal. They go on when you close the page, and several browsers can look at the same one. The [Godot service](../godot/README.md) has its games written by these agents, too; you find those in its tab.
 
 **Set a password for AI Studio first** (the settings button at the top right). Whoever can open AI Studio can type into these terminals.
 
@@ -23,7 +23,7 @@ Every instance has two folders in `CODE_DIR` (`./data/code`). They stay when it 
 
 To work on a project you have, put it into `CODE_DIR/work/` with a name of small letters, digits, dots and dashes, and give it to user 1000 (`chown -R 1000:1000`). For private repositories, sign in once in an instance with `gh auth login`, or make a key with `ssh-keygen`.
 
-An instance that is started again gets a new container and goes on with the last conversation in its folder. That is also how it gets a new version: change `CLAUDE_CODE_VERSION` or `OPENCODE_VERSION` in `.env`, run `docker compose build code-agent`, and start it again. The containers have Node.js, Python with uv, a C compiler, Git with LFS, `gh` and ripgrep. What else is needed from Debian's packages goes in [agent/Dockerfile](agent/Dockerfile).
+An instance that is started again gets a new container and goes on with the last conversation in its folder. That is also how it gets a new version: change `CLAUDE_CODE_VERSION` or `OPENCODE_VERSION` in `.env`, run `docker compose build code-agent godot-agent`, and start it again. The containers have Node.js, Python with uv, a C compiler, Git with LFS, `gh` and ripgrep. What else is needed from Debian's packages goes in [agent/Dockerfile](agent/Dockerfile).
 
 **In the terminal**, the mouse wheel scrolls back, and text you select there is copied. Hold Shift (Option on a Mac) to select as in any other page. The box below the terminal is for longer texts and for phones.
 
@@ -33,7 +33,7 @@ An agent runs as a normal user without any special rights, in a network away fro
 
 It can also open AI Studio's own port like everyone else in your network. That is the second reason for a password.
 
-This service itself has Docker's socket, because it has to start containers. Anyone who takes it over controls the whole computer. If you don't use the Code tab, remove `code` and `code-agent` from `docker-compose.yml`.
+This service itself has Docker's socket, because it has to start containers. Anyone who takes it over controls the whole computer. If you use neither the Code nor the Godot tab, remove `code`, `code-agent`, `godot`, `godot-worker` and `godot-agent` from `docker-compose.yml`.
 
 Stop the instances before `docker compose down`: otherwise they keep running, and Docker can't remove their network. They start again by themselves after a restart of the computer.
 
@@ -50,8 +50,8 @@ curl -X POST $S/instances/<id>/stop
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/options` | The folders there are, and in `problem` why nothing can be started, if so |
-| GET / POST | `/api/instances` | All of them · a new one: `name`, `cli` (`claude`, `opencode`, `shell`), `provider` (`local`, `anthropic`, `openrouter`, `own`), `model`, `auto_approve`, `work`, `home`, `clone`, `git_name`, `git_email` |
+| GET | `/api/options` | The folders there are, and in `problem` why nothing can be started, if so (`game_problem` for games) |
+| GET / POST | `/api/instances` | All of them · a new one: `name`, `cli` (`claude`, `opencode`, `shell`), `provider` (`local`, `anthropic`, `openrouter`, `own`), `model`, `auto_approve`, `work`, `home`, `clone`, `git_name`, `git_email`, `prompt` (what to begin with) and `game` (for the Godot service) |
 | GET / PATCH / DELETE | `/api/instances/{id}` | One · change its `name` or `setup` · stop and delete it, but not its folders |
 | POST | `…/start` · `…/stop` | Start it, again if it is running · stop it |
 | GET | `…/output?lines=200` | The text in the terminal, with that much of what has scrolled away |
@@ -65,4 +65,4 @@ uv run pytest                 # with a stand-in for Docker
 DOCKER_HOST=unix:///var/run/docker.sock uv run code serve --port 8105
 ```
 
-Layout: `src/code_studio/` contains `instances.py` (the list and the containers), `docker.py` (Docker's API), `relay.py` (the way to the models), `models.py` and `app.py` (FastAPI). `agent/` is the image of the agents: tmux keeps the terminal, `session` starts the agent in it.
+Layout: `src/code_studio/` contains `instances.py` (the list and the containers), `docker.py` (Docker's API), `relay.py` (the way to the models), `models.py` and `app.py` (FastAPI). `agent/` has the images of the agents, one of them with Godot: tmux keeps the terminal, `session` starts the agent in it.

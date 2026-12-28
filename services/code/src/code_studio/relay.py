@@ -1,6 +1,7 @@
 """The way to the models, and the only thing here that the agents can reach.
 
-Each has a token, which stands for the provider chosen for it. The gateway adds the real key."""
+Each has a token, which stands for the provider chosen for it. The gateway adds the real key. An agent that works on a game can
+also ask the Godot service for 3D models and versions of that game: for nothing else, and for no other game."""
 
 from __future__ import annotations
 
@@ -16,6 +17,7 @@ from .config import Settings
 from .instances import Instances
 
 ALLOWED = re.compile(r"GET v1/models(/[\w.:/-]+)?|POST v1/(messages|messages/count_tokens|chat/completions|responses)")
+FOR_GAMES = re.compile(r"(GET|POST) studio/(models|versions)")
 FORWARDED = ("content-type", "accept", "anthropic-version", "anthropic-beta")
 RETURNED = ("content-type", "content-encoding", "retry-after", "request-id", "x-should-retry")
 
@@ -34,12 +36,17 @@ def create_relay(settings: Settings, instances: Instances, transport: httpx.Asyn
         token = request.headers.get("x-api-key") or request.headers.get("authorization", "").partition(" ")[2]
         instance = instances.by_token(token.strip()) if token else None
         provider = instance["setup"]["provider"] if instance else "own"
-        if provider == "own":
+        game = instance.get("game") if instance else None
+        about_game = bool(game and FOR_GAMES.fullmatch(f"{request.method} {path}"))
+        if provider == "own" and not about_game:
             return _error("AI Studio doesn't know this token", 401)
-        if not ALLOWED.fullmatch(f"{request.method} {path}") or ".." in path:
+        if not about_game and (not ALLOWED.fullmatch(f"{request.method} {path}") or ".." in path):
             return _error("Only requests to models are passed on", 404)
         headers = {k: v for k in FORWARDED if (v := request.headers.get(k))} | {"accept-encoding": "identity"}
-        target = f"/{path}" if provider == "local" else f"/providers/{provider}/{path}"
+        if about_game:
+            target = f"/api/godot/games/{game}/{path.removeprefix('studio/')}"
+        else:
+            target = f"/{path}" if provider == "local" else f"/providers/{provider}/{path}"
         query = f"?{request.url.query}" if request.url.query else ""
         try:
             response = await client.send(client.build_request(request.method, target + query, headers=headers, content=await request.body() or None), stream=True)

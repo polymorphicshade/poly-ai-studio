@@ -16,7 +16,7 @@ from starlette.responses import Response, StreamingResponse
 from starlette.websockets import WebSocket, WebSocketDisconnect
 from websockets.asyncio.client import connect
 
-from .auth import COOKIE
+from .auth import COOKIE, raw_path
 from .files import Keeper
 from .hub import Hub
 from .preferences import Preferences
@@ -85,12 +85,6 @@ def free_results(services: dict[str, Service], results: Optional[list[dict[str, 
     if failed:
         headers["X-GPU-Warning"] = _header_text("Could not free " + "; ".join(failed))
     return headers
-
-
-def raw_path(scope) -> str:
-    """The path as it was sent, with its escaped characters."""
-    raw = scope.get("raw_path")
-    return raw.decode("latin-1").split("?")[0] if raw else scope["path"]
 
 
 def query_of(scope) -> str:

@@ -140,3 +140,12 @@ def test_what_cannot_be_stored_does_not_count(make_world, tmp_path):
         r = c.patch("/api/settings", json={"password": "x", "auto_unload": False})
         assert r.status_code == 500 and "stored" in r.json()["detail"]
         assert c.get("/api/settings").json() == {"auto_unload": True, "password": False, "password_from_env": False, "keys": NO_KEYS}
+
+
+def test_a_shared_game_needs_no_password(make_world):
+    with TestClient(make_world(password="me:secret").app) as c:
+        # The stand-in doesn't have it: what counts is that the question gets there.
+        assert c.get("/api/godot/play/0123456789abcdefghij_-AB/index.html").json() == {"detail": "Not Found"}
+        for path in ("/api/godot/games", "/api/godot/play/0123456789abcdefghij_-AB/..%2f..%2fgames"):
+            assert c.get(path).status_code == 401, path
+        assert c.post("/api/godot/play/0123456789abcdefghij_-AB/index.html").status_code == 401

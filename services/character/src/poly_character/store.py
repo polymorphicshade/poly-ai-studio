@@ -143,6 +143,19 @@ class Store:
     def set_me(self, me: Me) -> None:
         self._run("INSERT OR REPLACE INTO settings (name, value) VALUES ('me', ?)", me.model_dump_json())
 
+    # ------------------------------------------------------------------ every character
+
+    def system_message(self) -> str:
+        """Yours for all characters that have none of their own. Empty: the one that comes with this service."""
+        rows = self._all("SELECT value FROM settings WHERE name = 'system_message'")
+        return rows[0]["value"] if rows else ""
+
+    def set_system_message(self, text: str) -> None:
+        if text:
+            self._run("INSERT OR REPLACE INTO settings (name, value) VALUES ('system_message', ?)", text)
+        else:
+            self._run("DELETE FROM settings WHERE name = 'system_message'")
+
     # ------------------------------------------------------------------ characters
 
     def list(self) -> list[dict[str, Any]]:
@@ -343,6 +356,12 @@ class Store:
         return self._run("INSERT INTO messages (chat_id, role, character_id, action, context, text, parts, thought, tools, created, yours) "
                          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", chat_id, role, who, chat["actions"].get(character_id or YOU, ""), chat["context"], text, _json(parts) if parts else None, thought,
                          _json(tools) if tools else None, time.time(), int(yours or not who)).lastrowid
+
+    def set_text(self, chat_id: str, message_id: int, text: str, parts: Sequence[Part]) -> None:
+        """Other words for a message. Its recording, which has the old ones, is gone."""
+        self.message(chat_id, message_id)
+        self._delete_audio(self._all("SELECT audio FROM messages WHERE id = ?", message_id))
+        self._run("UPDATE messages SET text = ?, parts = ?, audio = NULL, speech_error = NULL WHERE id = ?", text, _json(parts) if parts else None, message_id)
 
     def set_speech_error(self, message_id: int, error: str) -> None:
         self._run("UPDATE messages SET speech_error = ? WHERE id = ?", error, message_id)

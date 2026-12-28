@@ -66,7 +66,7 @@ def create_app(settings: Settings, instances: Instances) -> FastAPI:
         answers(error, status)
 
     def shown(instance: dict[str, Any], states: dict[str, str]) -> dict[str, Any]:
-        return {k: instance[k] for k in ("id", "name", "created", "work", "home", "clone", "setup")} | {"state": states.get(instance["id"], "stopped")}
+        return {k: instance.get(k) for k in ("id", "name", "created", "work", "home", "clone", "game", "setup")} | {"state": states.get(instance["id"], "stopped")}
 
     async def one(instance_id: str) -> dict[str, Any]:
         return shown(instances.get(instance_id), await instances.states())
@@ -84,7 +84,7 @@ def create_app(settings: Settings, instances: Instances) -> FastAPI:
 
     @app.get("/api/options", tags=["service"], summary="The folders there are, and what is in the way of starting an instance")
     async def options():
-        return {"problem": await instances.problem(), "folders": instances.folders(), "local_context": settings.chat_context}
+        return {"problem": await instances.problem(), "game_problem": await instances.problem(game=True), "folders": instances.folders(), "local_context": settings.chat_context}
 
     # ------------------------------------------------------------------ instances
 
@@ -100,7 +100,7 @@ def create_app(settings: Settings, instances: Instances) -> FastAPI:
         if new.start:
             try:
                 await instances.start(instance["id"])
-            except DockerError as e:
+            except (DockerError, Conflict) as e:
                 error = str(e)
         try:
             states = await instances.states()

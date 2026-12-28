@@ -1,0 +1,6 @@
+# Godot makes these again by itself
+.godot/
+*.tmp
+# Exported games
+/build/
+/export/

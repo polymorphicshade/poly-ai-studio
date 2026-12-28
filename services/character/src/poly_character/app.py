@@ -80,6 +80,14 @@ class Memory(BaseModel):
                                                      "When you change a memory and leave this out, it stays where it is")
 
 
+class Words(BaseModel):
+    text: Text
+
+
+class SystemMessage(BaseModel):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=30000)] = Field(description="With places in curly brackets. Empty: the one that comes with AI Studio")
+
+
 class HowToSpeak(BaseModel):
     parts: list[Manner] = Field(min_length=1, max_length=20, description="One for each part of the message, in the same order")
     voice: Optional[Voice] = Field(None, description="Another voice, only for this message. null: the one it was recorded with, or else the character's or yours")
@@ -166,11 +174,18 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
 
     # ------------------------------------------------------------------ characters
 
-    @app.get("/api/system-message", tags=["characters"], summary="The usual system message")
+    @app.get("/api/system-message", tags=["characters"], summary="The system message for all characters")
     async def system_message():
-        """What the chat model is told about a character that has no ``system_message`` of its own. ``places`` are filled in for each reply.
-        Those that are ``always`` sent come at the end of a message that has no place for them."""
-        return {"text": SYSTEM_MESSAGE, "places": [{"name": name, "description": text, "always": name in ALWAYS} for name, text in PLACES.items()]}
+        """What the chat model is told about every character that has no ``system_message`` of its own. ``original`` is the one that comes with AI Studio,
+        which is used until you change it. ``places`` are filled in for each reply. Those that are ``always`` sent come at the end of a message that has no place for them."""
+        return {"text": store.system_message() or SYSTEM_MESSAGE, "original": SYSTEM_MESSAGE,
+                "places": [{"name": name, "description": text, "always": name in ALWAYS} for name, text in PLACES.items()]}
+
+    @app.put("/api/system-message", tags=["characters"], summary="Change the system message for all characters")
+    async def set_system_message(message: SystemMessage):
+        """It counts from the next reply on, in every chat, for new characters and for those there are. Characters with a ``system_message`` of their own keep that."""
+        store.set_system_message("" if message.text == SYSTEM_MESSAGE else message.text)
+        return await system_message()
 
     def described(chat: dict[str, Any]) -> dict[str, Any]:
         return chat | rooms.status(chat["id"])
@@ -406,6 +421,12 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
         await rooms.leave(chat_id)
         store.clear(chat_id, memories)
         return conversation(chat_id, 100)
+
+    @app.patch("/api/chats/{chat_id}/messages/{message_id}", tags=["chat"], summary="Change the words of a message")
+    async def edit_message(chat_id: str, message_id: int, words: Words):
+        """Whoever said it. From the next reply on, it is what was said. Each part of it keeps how it is spoken, but the recording is deleted: ask for a new one with
+        ``/speak``. What a character noted because of the message stays, and so does the summary of a long conversation, if the message is in it already."""
+        return shown(rooms.edit(chat_id, message_id, words.text))
 
     @app.delete("/api/chats/{chat_id}/messages/{message_id}", tags=["chat"], summary="Delete a message")
     async def delete_message(chat_id: str, message_id: int):
