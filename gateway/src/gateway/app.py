@@ -28,6 +28,7 @@ from .files_api import add_file_routes
 from .hub import Hub, ServiceError
 from .jobs import Jobs
 from .jobs_api import add_job_routes
+from .models_api import add_model_routes
 from .preferences import Preferences, add_settings_routes
 from .providers import Providers, add_provider_routes
 from .proxy import Proxy, raw_path
@@ -90,15 +91,16 @@ def _join(hub: Hub, proxy: Proxy):
 
 def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[Preferences] = None,
                embed: Optional[dict[str, Any]] = None, outputs_dir: Optional[Path] = None, keep_audio: bool = True, jobs_dir: Optional[Path] = None,
-               providers: Optional[Providers] = None) -> FastAPI:
+               providers: Optional[Providers] = None, models_dir: Optional[Path] = None) -> FastAPI:
     """``embed``: where browsers find the services' own web UIs
     ({"port": ..., "https_port": ..., "url": ...}). ``outputs_dir``: the folder with the services' results.
     ``keep_audio``: store the audio there too, which its services only send. ``jobs_dir``: where jobs are kept; None: only until
-    this process ends. ``app.state.jobs.start()`` goes on with those that were there."""
+    this process ends. ``app.state.jobs.start()`` goes on with those that were there. ``models_dir``: the folder with the models."""
     app = FastAPI(title="AI Studio", version=__version__, description=DESCRIPTION, docs_url=None, redoc_url=None, openapi_url=None,
                   openapi_tags=[{"name": "AI Studio", "description": "The services, their status and the GPU's memory"},
                                 {"name": "Jobs", "description": "Work that goes on by itself: start it, see how it is going, cancel it, get its results"},
-                                {"name": "Files", "description": "The files the services made"}])
+                                {"name": "Files", "description": "The files the services made"},
+                                {"name": "Models", "description": "The model files on the disk: what takes how much space, delete them, add your own"}])
     preferences = preferences or Preferences()
     app.add_middleware(GuardMiddleware, preferences=preferences, is_open=lambda method, path: is_open(hub.services, method, path))
     proxy = Proxy(hub, preferences, Keeper(outputs_dir) if outputs_dir and keep_audio else None)
@@ -148,6 +150,8 @@ def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[P
     add_job_routes(app, jobs)
     if outputs_dir is not None:
         add_file_routes(app, outputs_dir, hub.services)
+    if models_dir is not None:
+        add_model_routes(app, models_dir, hub)
 
     # ------------------------------------------------------------------ documentation
 

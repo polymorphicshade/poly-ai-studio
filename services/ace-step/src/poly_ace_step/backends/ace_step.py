@@ -24,6 +24,8 @@ log = logging.getLogger(__name__.removeprefix("poly_"))
 
 TASKS = {"generate": "text2music", "cover": "cover", "repaint": "repaint", "extend": "repaint", "extract": "extract", "add": "lego", "complete": "complete"}
 
+MAIN_FOLDERS = ["acestep-v15-turbo", "vae", "Qwen3-Embedding-0.6B", "acestep-5Hz-lm-1.7B"]  # what MAIN_REPO has
+
 
 class AceStepBackend(Backend):
     name = "ace-step"
@@ -51,7 +53,8 @@ class AceStepBackend(Backend):
     # ------------------------------------------------------------------ models
 
     def downloaded(self, model_id: str) -> bool:
-        return self._done(MAIN_REPO).exists() and self._done(MODELS[model_id].repo).exists()
+        model, root = MODELS[model_id], self.settings.checkpoints
+        return self._done(MAIN_REPO).exists() and self._done(model.repo).exists() and all(complete(root / name) for name in (*MAIN_FOLDERS, model.folder))
 
     def _done(self, repo: str) -> Path:
         """Is written once a download is complete."""
@@ -61,7 +64,7 @@ class AceStepBackend(Backend):
         """Gets a repository, unless it is there. ACE-Step can do this too, but it takes a sharded model for complete
         as soon as its index is there, and may turn to another site than Hugging Face."""
         done = self._done(repo)
-        if done.exists():
+        if done.exists() and all(complete(self.settings.checkpoints / name) for name in folders):  # models can be deleted in the file manager
             return
         from huggingface_hub import snapshot_download
 
@@ -86,7 +89,7 @@ class AceStepBackend(Backend):
         if self._music is not None and self._music_id == model_id:
             return self._music
         model = get_model(model_id)
-        self._download(MAIN_REPO, ["acestep-v15-turbo", "vae", "Qwen3-Embedding-0.6B", "acestep-5Hz-lm-1.7B"])
+        self._download(MAIN_REPO, MAIN_FOLDERS)
         self._download(model.repo, [model.folder])
         self._music, self._music_id = None, ""
         self.free_memory()

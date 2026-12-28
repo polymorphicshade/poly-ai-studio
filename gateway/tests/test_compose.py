@@ -165,3 +165,21 @@ def test_nothing_visible_carries_the_internal_name():
             assert not re.search(r"\bpoly\b|poly[-_ ](?!gon)", line, re.I), f"{path}: {line}"
     for path in (*SERVICES.glob("*/Dockerfile"), *SERVICES.glob("*/pyproject.toml"), *SERVICES.glob("*/README.md"), *SERVICES.glob("*/src/*/config.py")):
         assert not re.search(r"\bpoly-|\bPOLY_", path.read_text(encoding="utf-8")), path
+
+
+def test_the_file_manager_has_the_models():
+    """The gateway finds each service's models, and the folders for your own, where service.json says, wherever .env puts them."""
+    mounts = {inside: outside for outside, inside in (v.rsplit(":", 1) for v in COMPOSE["gateway"]["volumes"])}
+    made = re.findall(r"\bmodels/([\w-]+)", COMPOSE["init"]["command"][-1])
+    assert mounts["/data/models"] == "${MODELS_DIR:-./data/models}" and re.search(r"MODELS_DIR=/data/models$", dockerfile("gateway"), re.M)
+    for name, service in COMPOSE.items():
+        for volume in service.get("volumes", []) if name in MANIFESTS else []:
+            outside = volume.removesuffix(":ro").rsplit(":", 1)[0]
+            if outside.startswith("${MODELS_DIR"):
+                assert outside.endswith(f"/{name}")
+            elif "LORAS_DIR" in outside or "CHAT_MODELS_DIR" in outside:
+                folder = next(inside for inside, there in mounts.items() if there == outside).removeprefix("/data/models/")
+                assert folder in made and folder in [p.folder for p in MANIFESTS[name].own_models]
+    for name, service in MANIFESTS.items():
+        for place in service.own_models:
+            assert place.folder.startswith(f"{name}/") or f"/data/models/{place.folder}" in mounts

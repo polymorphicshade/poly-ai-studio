@@ -32,6 +32,7 @@ class Settings:
     settings_file: Path         # what is changed in the web UI
     jobs_dir: Path              # jobs that wait, and what came of the others
     outputs_dir: Path           # the services' results, a folder for each
+    models_dir: Path            # the models, a folder for each service, and those for your own
     keep_audio: bool
     auth: str                   # "user:password", empty for none
     free_gpu: bool              # unless changed in the web UI
@@ -64,7 +65,8 @@ class Settings:
             tls_dir=Path(get("TLS_DIR", str(root / "data" / "tls"))),
             settings_file=Path(get("SETTINGS_FILE", str(root / "data" / "config" / "gateway" / "settings.json"))),
             jobs_dir=Path(get("JOBS_DIR", str(root / "data" / "config" / "gateway" / "jobs"))),
-            outputs_dir=Path(get("OUTPUTS_DIR", str(root / "data" / "outputs"))), keep_audio=get("KEEP_AUDIO", "1").lower() not in OFF,
+            outputs_dir=Path(get("OUTPUTS_DIR", str(root / "data" / "outputs"))), models_dir=Path(get("MODELS_DIR", str(root / "data" / "models"))),
+            keep_audio=get("KEEP_AUDIO", "1").lower() not in OFF,
             auth=auth, free_gpu=get("FREE_GPU", "1").lower() not in OFF, https=get("HTTPS", "0").lower() not in OFF,
             tls_names=[n.strip() for n in get("TLS_SAN").split(",") if n.strip()],
             port=int(get("GATEWAY_PORT", "8080")), https_port=int(get("GATEWAY_HTTPS_PORT", "8443")),
@@ -89,7 +91,8 @@ async def serve(settings: Settings) -> None:
     preferences = Preferences(settings.settings_file, settings.auth, settings.free_gpu)
     providers = Providers(preferences)
     embed = {"port": settings.public_webui_port, "https_port": settings.public_webui_https_port, "url": settings.public_webui_url}
-    ui = create_app(hub, settings.web_dir, preferences, embed, settings.outputs_dir, settings.keep_audio, settings.jobs_dir, providers)
+    ui = create_app(hub, settings.web_dir, preferences, embed, settings.outputs_dir, settings.keep_audio, settings.jobs_dir, providers,
+                    settings.models_dir)
     apps = [(ui, settings.port, settings.https_port)]
     embedded = [s for s in hub.services.values() if s.embed]
     if len(embedded) > 1:

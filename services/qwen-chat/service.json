@@ -17,6 +17,9 @@
     "/v1": "/v1"
   },
   "light": "/api/(unload|files|files/[^/]+/keep|presets|settings/test-search|tools/[^/]+|chats|chats/[^/]+/(stop|version))",
+  "own_models": [
+    {"name": "Chat models", "folder": "my-chat-models", "types": [".gguf"]}
+  ],
   "jobs": [
     {"path": "/api/chats/([^/]+)/(messages|regenerate)", "cancel": "POST /api/chats/{1}/stop", "together": true},
     {"path": "/v1/.*", "together": true}

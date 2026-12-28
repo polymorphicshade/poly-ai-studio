@@ -311,7 +311,7 @@ function FilesButton() {
             <File />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Files the tools made</TooltipContent>
+        <TooltipContent>Files and models</TooltipContent>
       </Tooltip>
       <FilesDialog open={open} onOpenChange={setOpen} />
     </>

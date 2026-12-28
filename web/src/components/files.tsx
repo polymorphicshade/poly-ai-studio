@@ -6,10 +6,12 @@ import { attempt, getJson, request, send } from "../lib/api"
 import { bytes, plural } from "../lib/format"
 import { confirm } from "./dialogs"
 import { Picker } from "./fields"
+import { ModelsManager, useUploads } from "./models"
 import { Button } from "./ui/button"
 import { Checkbox } from "./ui/checkbox"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "./ui/dialog"
 import { Input } from "./ui/input"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "./ui/tabs"
 
 type Kind = "image" | "video" | "audio" | "folder" | "other"
 type Entry = { path: string; name: string; service: string; kind: Kind; size: number; modified: number; count: number }
@@ -45,16 +47,29 @@ function downloadZip(fields: Record<string, string>) {
   form.remove()
 }
 
-/** Everything the tools made, to look at, download and delete. */
+/** Everything the tools made, to look at, download and delete, and the models they use. */
 export function FilesDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const uploads = useUploads()
+  const view = "flex min-h-0 flex-col gap-3"
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="flex h-[calc(100dvh-2rem)] flex-col gap-3 sm:max-w-[calc(100%-2rem)]">
         <DialogHeader>
           <DialogTitle>Files</DialogTitle>
-          <DialogDescription>What the tools have made and stored on the server.</DialogDescription>
+          <DialogDescription>What the tools have made, and the models they use, on the server.</DialogDescription>
         </DialogHeader>
-        <Manager />
+        <Tabs defaultValue="made" className="min-h-0 flex-1 gap-3">
+          <TabsList>
+            <TabsTrigger value="made">Made by the tools</TabsTrigger>
+            <TabsTrigger value="models">Models</TabsTrigger>
+          </TabsList>
+          <TabsContent value="made" className={view}>
+            <Manager />
+          </TabsContent>
+          <TabsContent value="models" className={view}>
+            <ModelsManager {...uploads} />
+          </TabsContent>
+        </Tabs>
       </DialogContent>
     </Dialog>
   )

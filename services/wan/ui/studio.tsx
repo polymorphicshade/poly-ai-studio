@@ -168,7 +168,7 @@ export function Studio({ storageKey }: WorkspaceProps) {
         )}
       </Section>
       <Section title="LoRAs" note={Object.keys(s.loras).length ? `${Object.keys(s.loras).length} in use` : undefined}>
-        {!loras.loras.length && <Hint>{`None found. Put LoRA files for Wan 2.1 or 2.2 (14B) in ${loras.folder} on the server.`}</Hint>}
+        {!loras.loras.length && <Hint>None found. Add LoRA files for Wan 2.1 or 2.2 (14B) with the file button at the top right, under Models.</Hint>}
         {[...new Set([...loras.loras, ...Object.keys(s.loras)])].map((name) => {
           const { [name]: weight, ...others } = s.loras
           return (

@@ -19,6 +19,13 @@
   "gpu": "/(sdapi/v1|controlnet)/.+",
   "light": "/sdapi/v1/(unload-.+|interrupt|skip|png-info|refresh-.+|server-.+)",
   "embed": true,
+  "own_models": [
+    {"name": "Checkpoints", "folder": "stable-diffusion/Stable-diffusion", "types": [".safetensors", ".ckpt"]},
+    {"name": "LoRAs", "folder": "stable-diffusion/Lora", "types": [".safetensors", ".ckpt", ".pt"]},
+    {"name": "VAEs", "folder": "stable-diffusion/VAE", "types": [".safetensors", ".ckpt", ".pt"]},
+    {"name": "ControlNet models", "folder": "stable-diffusion/ControlNet", "types": [".safetensors", ".pth", ".pt", ".ckpt", ".bin"]},
+    {"name": "Upscalers", "folder": "stable-diffusion/ESRGAN", "types": [".safetensors", ".pth", ".pt"]}
+  ],
   "jobs": [
     {"path": "/sdapi/v1/(txt2img|img2img)", "progress": "/sdapi/v1/progress?skip_current_image=true", "step": "state.sampling_step", "total": "state.sampling_steps", "cancel": "POST /sdapi/v1/interrupt"}
   ]

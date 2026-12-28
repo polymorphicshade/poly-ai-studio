@@ -52,7 +52,12 @@ services:
       WEBUI_URL: ${WEBUI_URL:-}
       KEEP_AUDIO: ${KEEP_AUDIO:-1}
     volumes:
-      - ${OUTPUTS_DIR:-./data/outputs}:/data/outputs   # for the file manager
+      # For the file manager. The folders for your own models are where they are by default, wherever they really are.
+      - ${OUTPUTS_DIR:-./data/outputs}:/data/outputs
+      - ${MODELS_DIR:-./data/models}:/data/models
+      - ${LORAS_DIR:-./data/models/framepack-loras}:/data/models/framepack-loras
+      - ${WAN_LORAS_DIR:-./data/models/wan-loras}:/data/models/wan-loras
+      - ${CHAT_MODELS_DIR:-./data/models/my-chat-models}:/data/models/my-chat-models
       - ${CONFIG_DIR:-./data/config}/gateway:/data/config   # the certificate, and the settings made in the web UI
 
   # ------------------------------------------------------------------------------------------------------------ chat
@@ -444,6 +449,7 @@ services:
         for dir in \
             models/qwen-chat models/chatterbox models/qwen-tts models/stable-audio models/ace-step \
             models/qwen-image models/stable-diffusion models/framepack models/wan models/talk \
+            models/framepack-loras models/wan-loras models/my-chat-models \
             outputs/character outputs/assistant outputs/chatterbox outputs/qwen-tts outputs/stable-audio outputs/ace-step \
             outputs/qwen-image outputs/stable-diffusion outputs/framepack outputs/wan outputs/animation outputs/face outputs/talk \
             config/gateway/tls config/qwen-chat config/character config/assistant config/chatterbox/library config/chatterbox/prompts config/qwen-tts \

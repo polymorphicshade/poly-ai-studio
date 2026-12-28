@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
-KNOWN = {"id", "name", "group", "order", "description", "url", "status", "openapi", "routes", "gpu", "light", "embed", "saves", "bundles", "jobs", "open"}
+KNOWN = {"id", "name", "group", "order", "description", "url", "status", "openapi", "routes", "gpu", "light", "embed", "saves", "bundles", "jobs", "open", "own_models"}
 
 NEVER = "(?!)"                      # a pattern that nothing matches
 
@@ -46,6 +46,14 @@ class Rule:
 
 
 @dataclass(frozen=True)
+class Place:
+    """A folder for models of your own: one of ``own_models`` in a service.json."""
+    name: str
+    folder: str                         # below the models folder
+    types: tuple[str, ...]              # the files it takes, e.g. .safetensors
+
+
+@dataclass(frozen=True)
 class Service:
     id: str
     name: str
@@ -61,6 +69,7 @@ class Service:
     saves: str = NEVER                  # POST paths whose answers are results the service doesn't store: the gateway does
     bundles: str = ""                   # folders in its outputs that are one thing, e.g. frames/*
     jobs: tuple[Rule, ...] = ()         # the first whose path fits counts
+    own_models: tuple[Place, ...] = ()
     open: str = NEVER                   # GET paths that everyone can use, also while there is a password: their addresses are secrets
     embed: bool = False                 # it has a web UI of its own, shown inside AI Studio's
     folder: Optional[Path] = None
@@ -129,7 +138,11 @@ def load_services(folder: Path, env: Mapping[str, str] = os.environ) -> dict[str
             jobs = tuple(Rule(**rule) for rule in data.get("jobs", []))
         except TypeError as e:
             raise ValueError(f"{file}: jobs: {e}") from e
-        services.append(Service(**{**data, "url": url.rstrip("/"), "folder": file.parent, "jobs": jobs}))
+        try:
+            own = tuple(Place(**{**place, "types": tuple(place["types"])}) for place in data.get("own_models", []))
+        except (TypeError, KeyError) as e:
+            raise ValueError(f"{file}: own_models: {e}") from e
+        services.append(Service(**{**data, "url": url.rstrip("/"), "folder": file.parent, "jobs": jobs, "own_models": own}))
     if not services:
         raise ValueError(f"No service.json files under {folder}")
     return {s.id: s for s in sorted(services, key=lambda s: s.order)}

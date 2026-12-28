@@ -9,7 +9,7 @@ export function Loras({ values, onChange }: { values: Record<string, number>; on
   const chosen = Object.keys(values).length
   return (
     <Section title="LoRAs" note={chosen ? `${chosen} in use` : undefined}>
-      {!names.length && <Hint>{`None found. Put LoRA files in ${loras.folder} on the server.`}</Hint>}
+      {!names.length && <Hint>None found. Add LoRA files with the file button at the top right, under Models.</Hint>}
       {names.map((name) => {
         const on = name in values
         return (

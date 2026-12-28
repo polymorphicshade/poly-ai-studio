@@ -19,6 +19,9 @@
   },
   "light": "/api/(unload|analyze|filters|loop|export|join|cleanup|metadata|frames(/.*)?|jobs/[^/]+/save)",
   "bundles": "postprocessed_output/frames/extracted_frames/*",
+  "own_models": [
+    {"name": "LoRAs", "folder": "framepack-loras", "types": [".safetensors", ".pt"]}
+  ],
   "jobs": [
     {"path": ".*", "follow": "/api/jobs/{id}", "cancel": "DELETE /api/jobs/{id}", "adopt": true}
   ]

@@ -12,7 +12,7 @@ export class ApiError extends Error {
 type FieldError = { loc?: (string | number)[]; msg?: string }
 
 /** The reason in an error answer, whichever service it comes from. */
-function reason(body: unknown): string | null {
+export function reason(body: unknown): string | null {
   if (!body || typeof body !== "object") return null
   const { detail, error, errors } = body as { detail?: unknown; error?: unknown; errors?: unknown }
   if (Array.isArray(detail)) {

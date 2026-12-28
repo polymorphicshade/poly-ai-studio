@@ -139,7 +139,7 @@ export function Studio({ id, picker, onChange }: { id: string; picker: React.Rea
         <SliderField label="How close" hint="Higher: more detail. Lower: the model sees more of what is around the head" value={s.share} fallback={0.45} min={0.2} max={0.8} step={0.05} onChange={(v) => change({ share: v ?? 0.45 })} />
       </Section>
       <Section title="LoRAs" note={Object.keys(s.loras).length ? `${Object.keys(s.loras).length} in use` : undefined}>
-        <Hint>{loras && !loras.loras.length ? `None found. Put LoRA files for Wan 2.1 or 2.2 (14B) in ${loras.folder} on the server.` : "One that was trained on the person helps most."}</Hint>
+        <Hint>{loras && !loras.loras.length ? "None found. Add LoRA files for Wan 2.1 or 2.2 (14B) with the file button at the top right, under Models." : "One that was trained on the person helps most."}</Hint>
         {[...new Set([...(loras?.loras ?? []), ...Object.keys(s.loras)])].map((name) => {
           const { [name]: weight, ...others } = s.loras
           return (

@@ -26,7 +26,7 @@ The tools share the GPU by themselves. When a request needs another tool's model
 
 Work goes on when you close the page, and is there when you come back. The jobs button at the top right shows what waits, runs and was made, whichever tool, browser or program started it, and cancels it.
 
-The file button lists everything the tools have made, to look at, download and delete. The settings button has a password for the web UI and the API, and **Auto Unload Models**: turn it off to leave models loaded when you go back and forth between tools whose models fit on the GPU together. It also takes keys for Anthropic and OpenRouter, for Blender, Code and Godot: they work with Qwen Chat, but larger models are better at this.
+The file button lists everything the tools have made, to look at, download and delete. Under **Models**, it shows what each model takes on the disk, deletes those you don't need, and adds your own: LoRAs, chat models (GGUF), and checkpoints and more for Stable Diffusion. A tool that needs a deleted model again downloads it again, except your own. The settings button has a password for the web UI and the API, and **Auto Unload Models**: turn it off to leave models loaded when you go back and forth between tools whose models fit on the GPU together. It also takes keys for Anthropic and OpenRouter, for Blender, Code and Godot: they work with Qwen Chat, but larger models are better at this.
 
 ## Quick start
 
@@ -69,7 +69,7 @@ The password, **Auto Unload Models** and the keys of other providers are in the 
 | `CHAT_MODELS_DIR` | `./data/models/my-chat-models` | Your own chat models |
 | `CODE_DIR` | `./data/code` | The coding agents' files, in `work`, their settings and conversations, in `homes`, and the games with their versions, in `games` |
 
-Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusion`, its LoRAs in `…/Lora`.
+Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusion`, its LoRAs in `…/Lora`. You can add models with the file button, too, or copy them there. Afterwards, press **Look for new files** in Framepack, reload the page for the other tools, or press the refresh button next to the list in Stable Diffusion.
 
 **Password.** Without one, anyone who can reach the ports can use everything, including reading the chats and typing into the terminals of the coding agents, and can set a password. Set it in the web UI's settings, or as `AUTH` in `.env`, before you open the ports to a network you don't trust. `AUTH` counts if both are set, and can't be changed in the web UI. If you forget a password you set in the web UI, delete `CONFIG_DIR/gateway/settings.json` and run `docker compose restart gateway`.
 
@@ -175,6 +175,9 @@ The last 200 finished jobs are kept, with at most 2 GB of answers. Removing one,
 | `POST /api/files/zip` | Several files as one zip: `paths` (JSON list), or all that match the filters |
 | `POST /api/files/delete` | Delete files: `{"paths": ["qwen-image/3f2a/0.png"]}` |
 | `DELETE /api/files` | Delete all files, or all that match the filters |
+| `GET /api/models` | The models on the disk, their sizes, the free space, and in `places` the folders for your own. Filters: `service`, `search`; also `sort` |
+| `GET /api/models/files/{path}` · `PUT` | Download a model, as a zip if it has several files · add one of your own: `curl -T walk.safetensors $S/api/models/files/wan-loras/` |
+| `POST /api/models/delete` | Delete models: `{"paths": ["wan-loras/walk.safetensors"]}`. Their tools are unloaded first; those of a tool that is working stay |
 
 A request that had to unload others says so in the `X-GPU-Freed` header. The header `X-Free-GPU: 0` or `1` decides for one request whether they are unloaded, whatever the setting is.
 
@@ -282,4 +285,4 @@ cd services/chatterbox && uv run pytest          # the same for qwen-tts, stable
 
 **When a service's API changes**, save its new description over `openapi.json`: that copy documents the service in `/docs` while it isn't running. New endpoints that don't use the GPU belong in `light` in `service.json`; every other `POST` waits for its turn and unloads the other tools.
 
-**To add a service**, give it a folder in `services/` with a Dockerfile, a `service.json` and a `ui/`, add it to `web/src/tools.ts` and `docker-compose.yml`, and let it answer `POST /api/unload`. If it has no models of its own, set `"gpu": "(?!)"` in `service.json`; it reaches the other services at `http://gateway:8090`, under the same paths as outside. The file manager shows what it writes to `OUTPUTS_DIR/<id>`. If it only sends its results, name their paths in `saves` in `service.json`, and the gateway stores them. `jobs` in `service.json` says how the gateway asks for the progress of a request and cancels it: see `Rule` in [services.py](gateway/src/gateway/services.py). Without it, the service's requests can be jobs as well, but nobody sees how far they are, and cancelling only hangs up. `open` names paths that can be read without the password; only use it for addresses that nobody can guess.
+**To add a service**, give it a folder in `services/` with a Dockerfile, a `service.json` and a `ui/`, add it to `web/src/tools.ts` and `docker-compose.yml`, and let it answer `POST /api/unload`. If it has no models of its own, set `"gpu": "(?!)"` in `service.json`; it reaches the other services at `http://gateway:8090`, under the same paths as outside. The file manager shows what it writes to `OUTPUTS_DIR/<id>`. If it only sends its results, name their paths in `saves` in `service.json`, and the gateway stores them. Its models are what is in `MODELS_DIR/<id>`; `own_models` names folders to which people can add their own. `jobs` in `service.json` says how the gateway asks for the progress of a request and cancels it: see `Rule` in [services.py](gateway/src/gateway/services.py). Without it, the service's requests can be jobs as well, but nobody sees how far they are, and cancelling only hangs up. `open` names paths that can be read without the password; only use it for addresses that nobody can guess.

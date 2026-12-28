@@ -172,7 +172,16 @@ def test_downloads(backend, monkeypatch, tmp_path):
     download()
     assert len(asked) == 2 and not backend.downloaded("xl-turbo")  # the main repository isn't there
     (tmp_path / "checkpoints" / ".Ace-Step1.5.done").touch()
+    for name in module.MAIN_FOLDERS:
+        (tmp_path / "checkpoints" / name).mkdir()
+        (tmp_path / "checkpoints" / name / "model.safetensors").touch()
     assert backend.downloaded("xl-turbo") and backend.downloaded("turbo") and not backend.downloaded("base")
+    # Deleted in the file manager: it isn't there any more, whatever was noted, and downloads again.
+    (tmp_path / "checkpoints" / "acestep-v15-xl-turbo" / "model-1.safetensors").unlink()
+    assert not backend.downloaded("xl-turbo") and backend.downloaded("turbo")
+    asked.clear()
+    download()
+    assert len(asked) == 1 and backend.downloaded("xl-turbo")
 
 
 def test_without_the_real_thing(monkeypatch, tmp_path):
