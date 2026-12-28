@@ -3,7 +3,7 @@
   "name": "Talk",
   "group": "Video",
   "order": 92,
-  "description": "Makes the face in a picture speak, for videos and for assistants in your own apps",
+  "description": "Makes the face in a picture or a video speak, for videos and for assistants in your own apps",
   "url": "http://talk:8000",
   "status": {
     "path": "/api/health",

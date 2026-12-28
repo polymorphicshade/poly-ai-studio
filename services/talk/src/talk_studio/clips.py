@@ -1,4 +1,4 @@
-"""Making the clips, one after the other: first the sound, then the video.
+"""Making the clips, one after the other: first the sound, then the video. A face in a video is followed through it before that, once.
 
 The video needs the GPU, and whose turn that is, is for the gateway to say. So when everything else is ready, this service sends a
 request to itself through the gateway: ``render``, which only comes back in when the others have made room."""
@@ -12,17 +12,18 @@ import shutil
 import tempfile
 import time
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, AsyncIterator, Optional
+from typing import Any, AsyncIterator, Callable, Iterable, Iterator, Optional
 
 import numpy as np
 from poly_character.models import Part, Voice
 from poly_character.studio import StudioError
 
-from . import pictures, video
-from .engine import FPS, QUALITIES, RATE, Engine, Stopped
+from . import film, pictures, video
+from .engine import FPS, MODELS, RATE, VIDEO, Engine, Stopped
 from .store import Clip, NotFound, Store, new_seed
 from .studio import Studio
 
@@ -43,11 +44,11 @@ class Work:
     """What a clip needs while it is being made."""
 
     clip: Clip
-    picture: Path
-    version: str                            # of the square, when the clip was asked for
+    version: str                            # of the square or the video, when the clip was asked for
+    square: Optional[pictures.Square] = None  # None: the face is in a video
     voice: Optional[Voice] = None           # speaks the text; without one and without a recording, the clip is silent
     upload: Optional[bytes] = None
-    folder: Optional[Path] = None           # for the files that nobody needs afterwards
+    folder: Optional[Path] = None           # for the files that nobody needs afterwards: face.png is the square, whole.png the picture
     sound: Optional[Path] = None
     samples: Optional[np.ndarray] = None
     live: Optional[Path] = None             # the video, while it grows
@@ -59,8 +60,8 @@ class Work:
 
 
 class Clips:
-    def __init__(self, store: Store, studio: Studio, engine: Engine):
-        self.store, self.studio, self.engine = store, studio, engine
+    def __init__(self, store: Store, studio: Studio, engine: Engine, finder: Callable[[Callable[[str], None]], film.Look]):
+        self.store, self.studio, self.engine, self.finder = store, studio, engine, finder
         self.work: dict[str, Work] = {}
         self._line = asyncio.Lock()
         self._added = asyncio.Event()
@@ -74,18 +75,23 @@ class Clips:
     # ------------------------------------------------------------------ what clients do
 
     def start(self, face: dict[str, Any], kind: str, quality: Optional[str], seed: Optional[int], voice: Optional[Voice] = None, part: Optional[Part] = None,
-              text: str = "", silent: bool = False, upload: Optional[bytes] = None) -> Clip:
+              text: str = "", silent: bool = False, upload: Optional[bytes] = None, whole: Optional[bool] = None, to_end: bool = False) -> Clip:
         """``part``: what is said, only with words that can be. ``text``: as it was written."""
-        clip = Clip(id=uuid.uuid4().hex[:12], face=face["id"], kind=kind, name=face["name"], quality=quality or face["quality"], seed=new_seed() if seed is None else seed,
-                    text=text, how=part.model_dump(exclude={"text"}, exclude_defaults=True) if part else {},
-                    voice=voice.model_dump() if voice else None, silent=silent)
+        in_video = bool(face["video"])
+        whole = not in_video and (face["whole"] if whole is None else whole)
+        width, height = self.store.size(face, whole)
+        clip = Clip(id=uuid.uuid4().hex[:12], face=face["id"], kind=kind, name=face["name"], quality=VIDEO.name if in_video else quality or face["quality"],
+                    seed=new_seed() if seed is None else seed, text=text, how=part.model_dump(exclude={"text"}, exclude_defaults=True) if part else {},
+                    voice=voice.model_dump() if voice else None, silent=silent, whole=whole, to_end=in_video and to_end, width=width, height=height)
         # In the order they came, however coarse the clock is.
         clip.created = max([clip.created, *(c.created + 1e-5 for c in self.store.clips.values())])
-        # The square as it is now: it can change while the clip waits.
         folder = Path(tempfile.mkdtemp(prefix="talk-"))
-        work = Work(clip, folder / "face.png", face["version"], voice, upload, folder)
+        work = Work(clip, face["version"], None if in_video else pictures.Square(**face["square"]), voice, upload, folder)
         try:
-            pictures.cut(self.store.path(face, "picture.png"), pictures.Square(**face["square"]), work.picture)
+            if work.square:  # as it is now: it can change while the clip waits
+                pictures.cut(self.store.path(face, "picture.png"), work.square, folder / "face.png")
+                if whole:
+                    shutil.copyfile(self.store.path(face, "picture.png"), folder / "whole.png")
         except OSError:
             shutil.rmtree(folder, ignore_errors=True)
             raise
@@ -104,8 +110,13 @@ class Clips:
             self.store.clips.pop(clip.id)
 
     def coming_loop(self, face: dict[str, Any]) -> Optional[Clip]:
-        """The idle loop that is being made for a face, with the square it has now."""
-        return next((w.clip for w in self.work.values() if w.clip.face == face["id"] and w.clip.kind == "idle" and w.version == face["version"] and not w.clip.over), None)
+        """The idle loop that is being made for a face, as it is now."""
+        return next((w.clip for w in self.work.values() if w.clip.face == face["id"] and w.clip.kind == "idle" and self._fits(w, face) and not w.clip.over), None)
+
+    @staticmethod
+    def _fits(work: Work, face: dict[str, Any]) -> bool:
+        """Whether a loop shows what the videos of the face show now."""
+        return work.version == face["version"] and (work.square is None or work.clip.whole == face["whole"])
 
     async def settled(self, clip: Clip) -> None:
         if work := self.work.get(clip.id):
@@ -164,17 +175,20 @@ class Clips:
             async with self._line:
                 clip.status, clip.started = "running", time.time()
                 try:
-                    speech = await self._sound(work, part)
-                    clip.message, work.ready = "Waiting for the GPU", True
-                    # The Best model may need all of the GPU.
-                    await self.studio.render(clip.id, speech if QUALITIES[clip.quality].live else None)
+                    if work.square is None and not self.store.has_film(face):
+                        await self._prepare(work, face)
+                    if work.square or clip.kind != "idle":
+                        speech = await self._sound(work, part)
+                        clip.message, work.ready = "Waiting for the GPU", True
+                        # The Best model may need all of the GPU.
+                        await self.studio.render(clip.id, speech if MODELS[clip.quality].live else None)
                 finally:
                     if work.making:  # the thread works in the folder, and stops at the next piece
                         await asyncio.wait({work.making})
                 if work.stop:  # just when it was done
                     return
-                if clip.kind == "idle":
-                    if self.store.face(clip.face)["version"] != work.version:
+                if clip.kind == "idle" and work.square:
+                    if not self._fits(work, self.store.face(clip.face)):
                         raise ValueError("The picture was changed in the meantime")
                     self.store.set_idle(face, clip.id)
                 clip.step = clip.total
@@ -187,6 +201,39 @@ class Clips:
             log.exception("The clip %s failed", clip.id)
             if not clip.over:
                 self._finish(work, "error", f"{type(e).__name__}: {e}")
+
+    async def _prepare(self, work: Work, face: dict[str, Any]) -> None:
+        """Follows the face through its video. This takes as long as that is, or longer, but only once."""
+        clip = work.clip
+        clip.step, clip.total = 0, math.ceil(face["video"]["seconds"])
+
+        def report(message: str) -> None:
+            if not clip.over:
+                clip.message = message
+
+        def step(frames: int) -> None:
+            clip.step = min(clip.total, frames // FPS)
+
+        # Next to where it will be, so that it only has to be renamed.
+        folder, size = self.store.path(face, f".film-{clip.id}"), self.store.size(face, True)
+        folder.mkdir()
+        try:
+            work.making = asyncio.ensure_future(asyncio.to_thread(film.prepare, self.store.path(face, "video.mp4"), size, folder, self.finder, report, step, lambda: work.stop))
+            try:
+                frames = await asyncio.shield(work.making)
+            finally:
+                await asyncio.wait({work.making})  # the thread works in the folder
+            if not frames:  # it was stopped
+                return
+            if self.store.face(clip.face)["version"] != work.version:
+                raise ValueError("The video was changed in the meantime")
+            self.store.set_film(face, folder, clip.id)
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+        if clip.kind == "idle":
+            clip.seconds = round(frames / FPS, 2)
+        else:
+            clip.step = clip.total = 0
 
     async def _sound(self, work: Work, part: Optional[Part]) -> Optional[str]:
         """Records what is said. Returns the service that did."""
@@ -225,7 +272,11 @@ class Clips:
     def _make(self, work: Work) -> None:
         """In a thread."""
         clip = work.clip
-        frames = math.ceil(len(work.samples) / RATE * FPS)
+        scene = film.Film(*(self.store.folder / clip.face / name for name in ("idle.mp4", "track.npz", "known.npy"))) if work.square is None else None
+        sound = work.samples
+        if scene and clip.to_end:
+            sound = np.pad(sound, (0, max(0, scene.length * RATE // FPS - len(sound))))
+        frames = math.ceil(len(sound) / RATE * FPS)
         clip.step, clip.total = 0, math.ceil(frames / FPS)
 
         def report(message: str) -> None:
@@ -233,21 +284,39 @@ class Clips:
                 clip.message = message
 
         live = work.folder / "live.mp4"
-        recorder = video.Recorder(live, None if clip.silent or clip.kind == "idle" else work.sound)
+        recorder = video.Recorder(live, None if clip.silent or clip.kind == "idle" else work.sound, (clip.width, clip.height))
         done, kept = 0, []
         try:
-            with closing(self.engine.speak(clip.quality, work.picture, work.samples, clip.seed, report, lambda: work.stop)) as pieces:
-                for piece in pieces:
-                    piece = piece[:frames - done]
-                    recorder.write(piece)
-                    work.live = live  # not before, so that nobody sees the start of a try that ran out of memory
-                    if clip.kind == "idle":
-                        kept.append(piece)
-                    done += len(piece)
-                    clip.step = done // FPS
-            if kept:  # back to the beginning, without the first and the last frame twice
-                recorder.write(np.concatenate(kept)[-2:0:-1])
-                done += max(0, done - 2)
+            with ThreadPoolExecutor(film.threads()) as pool:
+                place = pictures.Place(work.folder / "whole.png", work.square) if clip.whole else None
+
+                def show(squares: np.ndarray) -> Iterable[np.ndarray]:
+                    return pool.map(place.put, squares) if place else squares
+
+                def filmed() -> Iterator[tuple[int, Iterable[np.ndarray]]]:
+                    with closing(self.engine.redraw(scene, sound, frames, report, lambda: work.stop)) as pieces:
+                        for numbers, shown, made in pieces:
+                            yield len(numbers), pool.map(scene.put, numbers, shown, made)
+
+                def pictured() -> Iterator[tuple[int, Iterable[np.ndarray]]]:
+                    with closing(self.engine.speak(clip.quality, work.folder / "face.png", sound, clip.seed, report, lambda: work.stop)) as pieces:
+                        for piece in pieces:
+                            piece = piece[:frames - done]
+                            if clip.kind == "idle":
+                                kept.append(piece)
+                            yield len(piece), show(piece)
+
+                with closing(filmed() if scene else pictured()) as pieces:
+                    for count, piece in pieces:
+                        recorder.write(piece)
+                        work.live = live  # not before, so that nobody sees the start of a try that ran out of memory
+                        done += count
+                        clip.step = done // FPS
+                if kept:  # back to the beginning, without the first and the last frame twice
+                    back = np.concatenate(kept)[-2:0:-1]
+                    for start in range(0, len(back), FPS):
+                        recorder.write(show(back[start:start + FPS]))
+                    done += len(back)
             if work.stop:
                 raise Stopped
             clip.seconds = round(done / FPS, 2)

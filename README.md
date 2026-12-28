@@ -17,7 +17,7 @@ One web UI and one REST API for text, audio, image and video models on your own 
 | Video | [Wan](services/wan/README.md) | A picture of a character moves like the person in a video, or takes that person's place |
 | Video | [Animation](services/animation/README.md) | The same in steps you can look at and correct: key poses from a video, drawn by Qwen Image and joined by Framepack |
 | Video | [Face](services/face/README.md) | Gives someone in a finished video the face of a picture, or keeps a face the same in every frame |
-| Video | [Talk](services/talk/README.md) | The face in a picture says your text, with a voice or without one. For videos, and as the face of an assistant in your own apps |
+| Video | [Talk](services/talk/README.md) | The face in a picture or a video says your text, with a voice or without one. For videos, and as the face of an assistant in your own apps |
 | 3D | [Blender](services/blender/README.md) | 3D scenes and models, built by a model and by you in the same Blender, in the browser, with every version in Git, for Blender, Unity, Godot and others |
 | Code | [Code](services/code/README.md) | Claude Code and OpenCode in containers of their own, used in the browser |
 | Games | [Godot](services/godot/README.md) | Games that a coding agent writes, with 3D models from Blender and every version in Git. Play and share them in the browser, or export them for Windows, Linux and macOS |
@@ -205,7 +205,7 @@ browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, st
 - The gateway keeps the jobs. It sends each request when it is its turn and stores the answer, so no client has to stay connected. The web UI's queues are only a view of that list. Audio tools make one job after the other; the others have queues of their own, which the gateway follows.
 - Requests that don't need a model, such as reading a list or a finished picture, never wait and unload nothing.
 - Character and Assistant have no models and never need the GPU themselves. They ask Qwen Chat for the words and a speech tool for the voice, and each of these requests gets its turn like any other. For them, these two stay loaded side by side: the chat model [leaves room](services/character/README.md#speed) for the speech model. Animation asks Qwen Image and Framepack, and Face asks Wan and Qwen Image, one after the other.
-- Talk has a model of its own and asks a speech tool for the voice. With the quality Live, these two stay loaded side by side as well.
+- Talk has a model of its own and asks a speech tool for the voice. With the quality Live, and for faces in videos, these two stay loaded side by side as well.
 - The Stable Diffusion WebUI works over a connection the gateway can't look into, so it asks for its turn itself. The buttons that its extensions add, such as ControlNet's preprocessor preview, don't ask. If one runs out of memory, press **Unload models** first.
 - The Blender that you see in the browser draws on the GPU, whoever's turn it is, and models make do with the memory that is left. It closes by itself when nobody has looked at it for half an hour.
 - A tool that has used the GPU keeps a few hundred MB of it until its container stops. `docker compose stop <name>` frees that too.

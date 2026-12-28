@@ -1,4 +1,5 @@
 import { MOODS } from "@services/character/ui/api"
+import { cn } from "cn"
 import { Download, Loader2, Trash2, X } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Facts } from "@/components/common"
@@ -9,7 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { attempt, request, send } from "@/lib/api"
 import { seconds } from "@/lib/format"
-import { type Clip, clipUrl, isOver } from "./api"
+import { type Clip, clipUrl, isLive, isOver, LABELS } from "./api"
 
 /** ``plays``: it was asked for on this page just now, so it plays by itself. */
 export function ClipCard({ clip, plays, onChange }: { clip: Clip; plays: boolean; onChange: () => Promise<unknown> }) {
@@ -48,16 +49,16 @@ export function ClipCard({ clip, plays, onChange }: { clip: Clip; plays: boolean
             <X /> Cancel
           </Button>
         )}
-        <Facts items={[clip.seconds != null && seconds(clip.seconds), clip.quality === "live" ? "Live" : "Best", mood && `${mood.emoji} ${mood.label}`, clip.silent && "no sound", `seed ${clip.seed}`]} />
+        <Facts items={[clip.seconds != null && seconds(clip.seconds), LABELS[clip.quality], mood && `${mood.emoji} ${mood.label}`, clip.silent && "no sound", clip.quality !== "video" && `seed ${clip.seed}`]} />
       </div>
     </li>
   )
 }
 
-/** Shows a Live video while it is being made, and the finished one when that has played to its end: only then can one jump around in it. */
+/** Shows a video while it is being made if that is fast enough, and the finished one when that has played to its end: only then can one jump around in it. */
 function Player({ clip, plays }: { clip: Clip; plays: boolean }) {
   const [live, setLive] = useState<string | null>(null)
-  const now = clip.quality === "live" ? clip.live : null
+  const now = isLive(clip) ? clip.live : null
   const ended = clip.status === "error" || clip.status === "cancelled"
   useEffect(() => {
     if (now) setLive(now)
@@ -65,7 +66,7 @@ function Player({ clip, plays }: { clip: Clip; plays: boolean }) {
   const src = ended ? undefined : (live ?? clip.videos[0]?.url)
   if (!src) return null
   // biome-ignore lint: what it says is written below it
-  return <video key={src} src={src} controls playsInline autoPlay={plays && (!!live || clip.quality !== "live")} preload="metadata" className="mx-auto aspect-square w-full max-w-lg rounded-md bg-black" onEnded={() => setLive(null)} onError={() => setLive(null)} />
+  return <video key={src} src={src} controls playsInline autoPlay={plays && (!!live || !isLive(clip))} preload="metadata" style={{ aspectRatio: `${clip.width} / ${clip.height}` }} className={cn("mx-auto max-h-[70vh] max-w-full rounded-md bg-black", clip.width === clip.height && "w-full max-w-lg", clip.width > clip.height && "w-full")} onEnded={() => setLive(null)} onError={() => setLive(null)} />
 }
 
 export function Working({ clip }: { clip: Clip }) {

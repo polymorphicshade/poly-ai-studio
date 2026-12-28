@@ -74,7 +74,7 @@ export function SquareEditor({ face, onChange }: { face: Face; onChange: (square
       </div>
       <SliderField
         label="Size of the square"
-        hint="Drag the square to move it. The whole head and a little of the shoulders should be in it. The videos show only this part"
+        hint={`Drag the square to move it. The whole head and a little of the shoulders should be in it. ${face.whole ? "Only this part moves" : "The videos show only this part"}`}
         value={square.size}
         min={Math.min(SMALLEST, largest(face))}
         max={largest(face)}

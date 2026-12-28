@@ -1,4 +1,4 @@
-"""The faces, each in a folder with its picture, and the finished clips, which are in the outputs."""
+"""The faces, each in a folder with its picture or video, and the finished clips, which are in the outputs."""
 
 from __future__ import annotations
 
@@ -16,10 +16,12 @@ from typing import Any, Optional
 
 from PIL import Image
 
-from .pictures import Square
+from .pictures import Square, even
 
 log = logging.getLogger("uvicorn.error")
 OVER = ("done", "error", "cancelled")
+SIDE = 512  # of the videos that show only the square, in pixels
+FILM = "video.mp4", "track.npz", "known.npy"  # only faces in videos have these
 
 
 class NotFound(LookupError):
@@ -31,13 +33,17 @@ class Clip:
     id: str
     face: str                               # its id
     kind: str                               # speech, or idle: the loop of a face that only looks
-    quality: str
+    quality: str                            # best, live, or video: the face is in one
     seed: int
     name: str = ""                          # the face's, which is still there when the face isn't
     text: str = ""
     how: dict[str, Any] = field(default_factory=dict)  # the manner in which the text is said
     voice: Optional[dict[str, Any]] = None  # null: it is a video without sound, or with a recording of yours
     silent: bool = False
+    whole: bool = False                     # it shows the whole picture, and not only the square
+    to_end: bool = False                    # the video goes on when everything is said
+    width: int = SIDE
+    height: int = SIDE
     status: str = "queued"                  # queued, running, done, error, cancelled
     message: str = "Queued"
     step: int = 0                           # seconds
@@ -52,6 +58,9 @@ class Clip:
     @property
     def over(self) -> bool:
         return self.status in OVER
+
+
+NEW: dict[str, Any] = {"voice": None, "quality": "best", "whole": False, "video": None, "idle": None}
 
 
 def new_seed() -> int:
@@ -77,7 +86,7 @@ class Store:
             try:
                 face = json.loads(file.read_text("utf-8"))
                 Square(**face["square"])
-                self._faces[file.parent.name] = {"voice": None, "quality": "best", "idle": None} | face
+                self._faces[file.parent.name] = NEW | face
             except (OSError, ValueError, KeyError, TypeError) as e:
                 log.warning("%s can't be read and is left out: %s", file, e)
         for file in self.outputs.glob("*.json"):
@@ -101,15 +110,22 @@ class Store:
     def path(self, face: dict[str, Any], name: str) -> Path:
         return self.folder / face["id"] / name
 
-    def add(self, name: str, image: Image.Image, square: Square, found: bool) -> dict[str, Any]:
-        face = {"id": uuid.uuid4().hex[:12], "name": name, "created": time.time(), "voice": None, "quality": "best", "idle": None}
+    def add(self, name: str, image: Image.Image, square: Square, found: bool, film: Optional[tuple[Path, float]] = None) -> dict[str, Any]:
+        face = {"id": uuid.uuid4().hex[:12], "name": name, "created": time.time()} | NEW
         (self.folder / face["id"]).mkdir()
-        self.set_picture(face, image, square, found)
+        self.set_picture(face, image, square, found, film)
         self._faces[face["id"]] = face
         return face
 
-    def set_picture(self, face: dict[str, Any], image: Image.Image, square: Square, found: bool) -> None:
-        """``found``: the square is around a face, and not only where one usually is."""
+    def set_picture(self, face: dict[str, Any], image: Image.Image, square: Square, found: bool, film: Optional[tuple[Path, float]] = None) -> None:
+        """``found``: the square is around a face, and not only where one usually is. ``film``: a video and its seconds. The face is in that,
+        and ``image`` is how it begins."""
+        for name in FILM:
+            self.path(face, name).unlink(missing_ok=True)
+        face["video"] = None
+        if film:
+            shutil.move(film[0], self.path(face, "video.mp4"))
+            face["video"] = {"seconds": film[1]}
         part = self.path(face, "picture.part")
         image.save(part, "PNG")
         part.replace(self.path(face, "picture.png"))
@@ -121,6 +137,23 @@ class Store:
         square = square.inside(face["width"], face["height"])
         face["square"], face["version"] = square.model_dump(), uuid.uuid4().hex[:8]
         self.set_idle(face, None)
+
+    def size(self, face: dict[str, Any], whole: bool) -> tuple[int, int]:
+        """Of its videos."""
+        return even((face["width"], face["height"])) if whole or face["video"] else (SIDE, SIDE)
+
+    def has_film(self, face: dict[str, Any]) -> bool:
+        """Whether the video of a face is ready for it to speak in."""
+        return bool(face["idle"]) and self.path(face, "track.npz").is_file() and self.path(face, "idle.mp4").is_file()
+
+    def set_film(self, face: dict[str, Any], folder: Path, version: str) -> None:
+        """What film.prepare has made in ``folder``. The loop is also what the face shows while it says nothing."""
+        self.path(face, "known.npy").unlink(missing_ok=True)
+        for made, name in (("loop.mp4", "idle.mp4"), ("track.npz", "track.npz")):
+            part = self.path(face, f".{name}.part")
+            shutil.move(folder / made, part)
+            part.replace(self.path(face, name))
+        self.set_idle(face, version)
 
     def set_idle(self, face: dict[str, Any], version: Optional[str]) -> None:
         face["idle"] = version

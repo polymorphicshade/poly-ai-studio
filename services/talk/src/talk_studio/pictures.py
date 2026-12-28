@@ -1,4 +1,4 @@
-"""The picture of a face: reading it, finding the face in it, and cutting out the square that speaks."""
+"""The picture of a face: reading it, finding the face in it, cutting out the square that speaks, and putting it back."""
 
 from __future__ import annotations
 
@@ -16,6 +16,7 @@ log = logging.getLogger("uvicorn.error")
 
 LARGEST, SMALLEST = 2048, 64
 DETECTOR = "opencv/face_detection_yunet", "face_detection_yunet_2023mar.onnx", "3cc26e7f1014a5ee5d74a42acee58bafc9d0a310"  # MIT, 230 KB
+Box = tuple[float, float, float, float]  # left, top, width and height
 ROOM = 2.0  # how much larger than the face the square is: the hair and the shoulders, as in the videos the model was trained with
 
 
@@ -56,24 +57,32 @@ def detector() -> str:
     return hf_hub_download(repo, file, revision=revision)
 
 
-def find_face(image: Image.Image) -> tuple[float, float, float, float] | None:
-    """The largest one: left, top, width and height. None if there is none, or nothing to look for it with."""
-    try:
+class Detector:
+    """Finds all faces in a picture."""
+
+    def __init__(self):
         import cv2
 
+        self._net = cv2.FaceDetectorYN.create(detector(), "", (320, 320), 0.6)
+
+    def __call__(self, image: Image.Image) -> list[Box]:
         scale = min(1.0, 640 / max(image.size))  # it was made for faces of up to 300 pixels
         small = image.resize((max(1, round(image.width * scale)), max(1, round(image.height * scale))))
-        found = cv2.FaceDetectorYN.create(detector(), "", small.size, 0.6).detect(np.asarray(small)[:, :, ::-1].copy())[1]
+        self._net.setInputSize(small.size)
+        found = self._net.detect(np.asarray(small)[:, :, ::-1].copy())[1]
+        return [] if found is None else [tuple(v / scale for v in face[:4]) for face in found.tolist()]
+
+
+def find_face(image: Image.Image) -> Box | None:
+    """The largest one. None if there is none, or nothing to look for it with."""
+    try:
+        return max(Detector()(image), key=lambda f: f[2] * f[3], default=None)
     except Exception as e:  # only the square has to be moved by hand then
         log.warning("The face in a picture can't be looked for: %s", e)
         return None
-    if found is None or not len(found):
-        return None
-    x, y, w, h = max(found.tolist(), key=lambda f: f[2] * f[3])[:4]
-    return x / scale, y / scale, w / scale, h / scale
 
 
-def square_for(size: tuple[int, int], face: tuple[float, float, float, float] | None) -> Square:
+def square_for(size: tuple[int, int], face: Box | None) -> Square:
     """Around the face, or else what is most likely to have it in a portrait: the middle, from the top."""
     width, height = size
     if face is None:
@@ -90,3 +99,36 @@ def cut(picture: Path, square: Square, target: Path) -> None:
     with Image.open(picture) as image:
         part = image.convert("RGB").crop((square.x, square.y, square.x + square.size, square.y + square.size))
     part.resize((SIDE, SIDE), Image.Resampling.LANCZOS).save(target, "PNG")
+
+
+def even(size: tuple[int, int]) -> tuple[int, int]:
+    """Videos have an even number of pixels on each side."""
+    return size[0] // 2 * 2, size[1] // 2 * 2
+
+
+class Place:
+    """The whole picture, with room for the square that speaks."""
+
+    SOFT = 0.12  # of the square, on each side: there, the video goes over into the picture
+
+    def __init__(self, picture: Path, square: Square):
+        with Image.open(picture) as image:
+            self._picture = image.convert("RGB").crop((0, 0, *even(image.size)))
+            width, height = image.size
+        self.size, self._square = self._picture.size, square
+
+        def fade(before: bool, after: bool) -> np.ndarray:
+            """From 0 to 1 and back, but only on the sides where the picture goes on."""
+            at = (np.arange(square.size) + 0.5) / square.size / self.SOFT
+            line = np.clip(np.minimum(at if before else np.inf, at[::-1] if after else np.inf), 0, 1)
+            return line * line * (3 - 2 * line)
+
+        across = fade(square.x > 0, square.x + square.size < width)
+        down = fade(square.y > 0, square.y + square.size < height)
+        self._mask = Image.fromarray((np.outer(down, across) * 255).round().astype(np.uint8))
+
+    def put(self, made: np.ndarray) -> np.ndarray:
+        """``made``: what the model made of the square."""
+        out = self._picture.copy()
+        out.paste(Image.fromarray(made).resize(self._mask.size, Image.Resampling.LANCZOS), (self._square.x, self._square.y), self._mask)
+        return np.asarray(out)

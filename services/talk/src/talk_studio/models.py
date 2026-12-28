@@ -10,6 +10,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from .pictures import Square
 
 QualityName = Literal["best", "live"]
+WHOLE = "Show the whole picture, with the rest of it as it is, instead of only the square that speaks"
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=80)]
 
 
@@ -20,7 +21,8 @@ class ChangeFace(BaseModel):
     name: Optional[Name] = None
     voice: Optional[Voice] = Field(None, description="Speaks for the face. null: none, and its mouth moves without a sound")
     square: Optional[Square] = Field(None, description="The part of the picture that speaks, in its pixels. The head and a little of the shoulders should be in it")
-    quality: Optional[QualityName] = Field(None, description="What its clips are made with, unless they say something else")
+    quality: Optional[QualityName] = Field(None, description="What its clips are made with, unless they say something else. Not for faces in videos")
+    whole: Optional[bool] = Field(None, description=f"{WHOLE}. For all clips that don't say something else, and for the idle loop, which has to be made again")
 
 
 class Ways(BaseModel):
@@ -29,7 +31,12 @@ class Ways(BaseModel):
     wait: bool = Field(False, description="Answer when the video is finished")
 
 
-class Say(Ways, Part):
+class Shows(Ways):
+    whole: Optional[bool] = Field(None, description=f"{WHOLE}. Empty: as the face has it. A face in a video always shows all of it")
+    to_end: bool = Field(False, description="For a face in a video: go on to the end of the video if everything is said before that")
+
+
+class Say(Shows, Part):
     """The text, and how it is said, as for a character. Without a mood, the voice speaks evenly."""
 
     voice: Optional[Voice] = Field(None, description="Another voice, only for this clip")
@@ -37,7 +44,7 @@ class Say(Ways, Part):
 
 
 class Load(BaseModel):
-    quality: QualityName = "live"
+    quality: Literal["best", "live", "video"] = Field("live", description="video: what faces in videos speak with")
 
 
 class Try(BaseModel):

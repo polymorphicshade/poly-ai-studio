@@ -1,5 +1,6 @@
 import type { CharacterVoice } from "@services/character/ui/api"
-import { getJson } from "@/lib/api"
+import { isVideo } from "@/components/video"
+import { form, getJson } from "@/lib/api"
 
 export const API = "/api/talk"
 
@@ -21,20 +22,29 @@ export type Face = {
   version: string
   voice: CharacterVoice | null
   quality: QualityName
-  /** The version of its idle loop, if it has one */
+  /** Whether its videos show the whole picture, and not only the square */
+  whole: boolean
+  /** Not null if the face is in a video, and not in a picture */
+  video: { seconds: number } | null
+  /** The version of its idle loop, if it has one. A face in a video can speak when it has */
   idle: string | null
+  /** The clip that is becoming that loop */
+  making: string | null
 }
 export type Clip = {
   id: string
   face: string
   kind: "speech" | "idle"
   name: string
-  quality: QualityName
+  /** ``video`` for a face in one */
+  quality: QualityName | "video"
   seed: number
   text: string
   how: { emotion?: string; direction?: string }
   voice: CharacterVoice | null
   silent: boolean
+  width: number
+  height: number
   status: "queued" | "running" | "done" | "error" | "cancelled"
   message: string
   /** Of seconds of video */
@@ -45,8 +55,8 @@ export type Clip = {
   live: string | null
   videos: { url: string }[]
 }
-export type Quality = { id: QualityName; label: string; description: string; live: boolean; download_gb: number; downloaded: boolean }
-export type Loaded = { faces: Face[]; qualities: Quality[]; needs: Record<string, boolean> }
+export type Quality<Name = QualityName> = { id: Name; label: string; description: string; live: boolean; download_gb: number; downloaded: boolean }
+export type Loaded = { faces: Face[]; qualities: Quality[]; video: Quality<"video">; needs: Record<string, boolean> }
 
 export const load = async (): Promise<Loaded> => {
   const [faces, options] = await Promise.all([getJson<Face[]>(`${API}/faces`), getJson<Omit<Loaded, "faces">>(`${API}/options`)])
@@ -56,6 +66,16 @@ export const faceUrl = (id: string) => `${API}/faces/${id}`
 export const clipUrl = (id: string) => `${API}/clips/${id}`
 export const pictureUrl = (face: Face) => `${faceUrl(face.id)}/picture?${face.picture}`
 export const portraitUrl = (face: Face) => `${faceUrl(face.id)}/portrait?${face.version}`
+export const filmUrl = (face: Face) => `${faceUrl(face.id)}/video?${face.version}`
+/** What its videos begin with */
+export const stillUrl = (face: Face) => `${faceUrl(face.id)}/still?${face.version}${face.whole}`
+export const LABELS: Record<Clip["quality"], string> = { best: "Best", live: "Live", video: "In a video" }
+/** Whether it can be watched while it is made, because that is about as fast as it plays */
+export const isLive = (clip: Clip) => clip.quality !== "best"
+
+export const isMedia = (file: File) => file.type.startsWith("image/") || isVideo(file)
+/** A picture or a video, in the field in which the API takes it. */
+export const mediaForm = (file: File) => form({ [isVideo(file) ? "video" : "image"]: file })
 export const isOver = (clip: Clip) => clip.status === "done" || clip.status === "error" || clip.status === "cancelled"
 
 export const SMALLEST = 64

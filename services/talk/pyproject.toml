@@ -1,7 +1,7 @@
 [project]
 name = "ai-studio-talk"
 version = "0.1.0"
-description = "Makes the face in a picture speak, with SoulX-FlashHead: an HTTP API for videos and for assistants with a face."
+description = "Makes the face in a picture or a video speak, with SoulX-FlashHead and MuseTalk: an HTTP API for videos and for assistants with a face."
 requires-python = ">=3.10"
 # Without the model. What that needs is in requirements.txt, with exact versions, and only the Dockerfile installs it.
 dependencies = [

@@ -5,6 +5,7 @@ import json
 import math
 import re
 import struct
+import subprocess
 import wave
 
 import httpx
@@ -12,7 +13,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from talk_studio import pictures
+from talk_studio import pictures, video
 from talk_studio.app import create_app
 from talk_studio.config import Settings
 
@@ -31,6 +32,13 @@ def wav(seconds=1.0, rate=24000):
         w.setparams((1, 2, rate, 0, "NONE", ""))
         w.writeframes(b"".join(struct.pack("<h", int(12000 * math.sin(i / 20))) for i in range(round(seconds * rate))))
     return out.getvalue()
+
+
+def film(folder, seconds=2.0, pattern="testsrc=s=321x240:r=30", name="walk.mp4"):
+    """A video with other sizes and frames per second than the service uses."""
+    file = folder / name
+    subprocess.run([video.ffmpeg(), "-v", "error", "-y", "-f", "lavfi", "-i", pattern, "-t", str(seconds), "-c:v", "libx264", "-pix_fmt", "yuv444p", str(file)], check=True)
+    return file.read_bytes()
 
 
 class Gateway(httpx.AsyncBaseTransport):
@@ -69,6 +77,15 @@ class Client(TestClient):
         assert r.status_code == 201, r.text
         face = r.json()
         return self.patch(f"/api/faces/{face['id']}", json=changes).json() if changes else face
+
+    def film(self, data, wait=True):
+        r = self.post("/api/faces", files={"video": ("ada_walks.mp4", data)})
+        assert r.status_code == 201, r.text
+        face = r.json()
+        if wait and face["making"]:
+            assert self.get(f"/api/clips/{face['making']}?wait=true").json()["status"] == "done"
+            face = self.get(f"/api/faces/{face['id']}").json()
+        return face
 
     def say(self, face, text="Hello there.", **more):
         r = self.post(f"/api/faces/{face['id']}/clips", json={"text": text, "wait": True} | more)

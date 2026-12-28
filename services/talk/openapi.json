@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Talk",
-  "description": "Makes the face in a picture speak. Its mouth follows the words, and it moves its head and blinks.\n\nCreate a face with a picture, and `POST` a text to its `/clips`. A voice is optional: without one, the mouth moves in silence. If your app\nhas a voice already, send its recordings to `/clips/audio` instead.\n\n**For assistants**: `/faces/{id}/screen` is a page that shows the face. It looks around until you `POST` a clip, speaks it, and waits for the\nnext one. With the quality `live`, it begins to speak while the video is still being made; `/clips/{id}/live` is that video, for a player of\nyour own. `POST /load` gets the model ready beforehand.",
+  "description": "Makes the face in a picture or a video speak. Its mouth follows the words. In a picture, it moves its head and blinks as well. In\na video, everything but the mouth stays as it is: a body that moves, for example.\n\nCreate a face with a picture or a video, and `POST` a text to its `/clips`. A voice is optional: without one, the mouth moves in silence. If your app\nhas a voice already, send its recordings to `/clips/audio` instead.\n\n**For assistants**: `/faces/{id}/screen` is a page that shows the face. It looks around until you `POST` a clip, speaks it, and waits for the\nnext one. With the quality `live`, it begins to speak while the video is still being made; `/clips/{id}/live` is that video, for a player of\nyour own. `POST /load` gets the model ready beforehand.",
   "version": "0.1.0"
  },
  "paths": {
@@ -30,7 +30,7 @@
     "tags": [
      "service"
     ],
-    "summary": "The qualities to choose from, and whether the services this one uses are running",
+    "summary": "The qualities to choose from, what faces in videos speak with, and whether the services this one uses are running",
     "description": "One of `needs` has to run for text to be spoken, also for a face without a voice: its mouth follows the sound.",
     "operationId": "options_api_options_get",
     "responses": {
@@ -173,7 +173,7 @@
      "faces"
     ],
     "summary": "All faces, newest first",
-    "description": "`square` is the part of the picture that speaks. `found` is false if no face was found in the picture, and it has to be moved by\nhand. `idle` is null as long as there is no loop to show while the face is silent.",
+    "description": "`square` is the part of the picture that speaks. `found` is false if no face was found in the picture, and it has to be moved by\nhand. `video` is null for a face in a picture. `idle` is null as long as there is no loop to show while the face is silent, and\n`making` is the clip to ask for while one is being made.",
     "operationId": "faces_api_faces_get",
     "responses": {
      "200": {
@@ -190,8 +190,8 @@
     "tags": [
      "faces"
     ],
-    "summary": "Create a face from a picture",
-    "description": "The square is put around the largest face. `PATCH` it to move the square, and to give the face a voice.",
+    "summary": "Create a face from a picture or a video",
+    "description": "In a picture, the square that speaks is put around the largest face. `PATCH` it to move the square, and to give the face a voice.\n\nIn a video, the face is followed through it right away. Until that is done, `idle` is null and clips wait for it.",
     "operationId": "create_api_faces_post",
     "requestBody": {
      "content": {
@@ -200,8 +200,7 @@
         "$ref": "#/components/schemas/Body_create_api_faces_post"
        }
       }
-     },
-     "required": true
+     }
     },
     "responses": {
      "201": {
@@ -353,6 +352,7 @@
      "faces"
     ],
     "summary": "Give a face another picture",
+    "description": "Also instead of a video.",
     "operationId": "set_picture_api_faces__face_id__picture_put",
     "parameters": [
      {
@@ -401,6 +401,7 @@
      "faces"
     ],
     "summary": "The whole picture",
+    "description": "Of a video, how it begins.",
     "operationId": "get_picture_api_faces__face_id__picture_get",
     "parameters": [
      {
@@ -433,14 +434,141 @@
     }
    }
   },
+  "/api/faces/{face_id}/video": {
+   "put": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "Give a face a video, or another one",
+    "description": "Instead of its picture. Its voice stays. What it is saying is cancelled.",
+    "operationId": "set_video_api_faces__face_id__video_put",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_set_video_api_faces__face_id__video_put"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "get": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "The video a face is in",
+    "description": "With 25 frames per second, and without its sound.",
+    "operationId": "get_film_api_faces__face_id__video_get",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "video/mp4": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/faces/{face_id}/portrait": {
    "get": {
     "tags": [
      "faces"
     ],
     "summary": "The part of it that speaks",
-    "description": "With 512 × 512 pixels, like the videos. Each one begins with it.",
+    "description": "With 512 × 512 pixels.",
     "operationId": "portrait_api_faces__face_id__portrait_get",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/faces/{face_id}/still": {
+   "get": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "What its videos begin with",
+    "description": "The portrait or the whole picture, whichever its videos show.",
+    "operationId": "still_api_faces__face_id__still_get",
     "parameters": [
      {
       "name": "face_id",
@@ -478,7 +606,7 @@
      "idle"
     ],
     "summary": "Make a loop in which the face only looks and blinks",
-    "description": "To show while it isn't speaking. It begins and ends with the picture, as clips begin with it, so one goes over into the other. The\nanswer is a clip to ask for. Another picture or square makes a new one necessary.",
+    "description": "To show while it isn't speaking. It begins and ends with the picture, as clips begin with it, so one goes over into the other. The\nanswer is a clip to ask for. Another picture or square, or another `whole`, makes a new one necessary.\n\nThe loop of a face in a video is that video, there and back again. It is made by itself.",
     "operationId": "make_idle_api_faces__face_id__idle_post",
     "parameters": [
      {
@@ -923,7 +1051,7 @@
      "clips"
     ],
     "summary": "The finished video",
-    "description": "512 × 512 pixels, 25 frames per second.",
+    "description": "With 25 frames per second, and 512 × 512 pixels, or as many as the whole picture or the video of the face has.",
     "operationId": "get_video_api_clips__clip_id__video_get",
     "parameters": [
      {
@@ -1094,10 +1222,30 @@
    "Body_create_api_faces_post": {
     "properties": {
      "image": {
-      "type": "string",
-      "contentMediaType": "application/octet-stream",
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
       "title": "Image",
       "description": "Best sharp and from the front, with the whole head, and the mouth closed. Photos and realistic pictures work best: the mouths of simple cartoon characters often stay shut"
+     },
+     "video": {
+      "anyOf": [
+       {
+        "type": "string",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Video",
+      "description": "Instead of a picture: MP4, WebM, MOV, MKV or AVI, of which the first 300 seconds are used, without their sound. The face should be seen from the front. The largest one speaks"
      },
      "name": {
       "type": "string",
@@ -1107,9 +1255,6 @@
      }
     },
     "type": "object",
-    "required": [
-     "image"
-    ],
     "title": "Body_create_api_faces_post"
    },
    "Body_say_recording_api_faces__face_id__clips_audio_post": {
@@ -1160,6 +1305,22 @@
       "title": "Silent",
       "default": false
      },
+     "whole": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Whole"
+     },
+     "to_end": {
+      "type": "boolean",
+      "title": "To End",
+      "default": false
+     },
      "wait": {
       "type": "boolean",
       "title": "Wait",
@@ -1185,6 +1346,20 @@
      "image"
     ],
     "title": "Body_set_picture_api_faces__face_id__picture_put"
+   },
+   "Body_set_video_api_faces__face_id__video_put": {
+    "properties": {
+     "video": {
+      "type": "string",
+      "contentMediaType": "application/octet-stream",
+      "title": "Video"
+     }
+    },
+    "type": "object",
+    "required": [
+     "video"
+    ],
+    "title": "Body_set_video_api_faces__face_id__video_put"
    },
    "ChangeFace": {
     "properties": {
@@ -1237,7 +1412,19 @@
        }
       ],
       "title": "Quality",
-      "description": "What its clips are made with, unless they say something else"
+      "description": "What its clips are made with, unless they say something else. Not for faces in videos"
+     },
+     "whole": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Whole",
+      "description": "Show the whole picture, with the rest of it as it is, instead of only the square that speaks. For all clips that don't say something else, and for the idle loop, which has to be made again"
      }
     },
     "additionalProperties": false,
@@ -1264,9 +1451,11 @@
       "type": "string",
       "enum": [
        "best",
-       "live"
+       "live",
+       "video"
       ],
       "title": "Quality",
+      "description": "video: what faces in videos speak with",
       "default": "live"
      }
     },
@@ -1549,6 +1738,24 @@
       "type": "boolean",
       "title": "Wait",
       "description": "Answer when the video is finished",
+      "default": false
+     },
+     "whole": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Whole",
+      "description": "Show the whole picture, with the rest of it as it is, instead of only the square that speaks. Empty: as the face has it. A face in a video always shows all of it"
+     },
+     "to_end": {
+      "type": "boolean",
+      "title": "To End",
+      "description": "For a face in a video: go on to the end of the video if everything is said before that",
       "default": false
      },
      "voice": {

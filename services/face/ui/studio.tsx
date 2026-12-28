@@ -7,6 +7,7 @@ import { Empty, ToolLayout, useGpuWait } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { Progress } from "@/components/ui/progress"
 import { ClipInput, fetchFile } from "@/components/video"
+import { VideosDialog } from "@/components/videos-dialog"
 import { attempt, form, getJson } from "@/lib/api"
 import { seconds } from "@/lib/format"
 import { API, checkUrl, doing, type Project, type Settings, verdict, videoUrl } from "./api"
@@ -14,7 +15,6 @@ import { Faces, MakeFace } from "./faces"
 import { People } from "./people"
 import { useProject } from "./project"
 import { Results } from "./results"
-import { VideosDialog } from "./videos-dialog"
 
 /** Loaded once. Without an answer, there is nothing to say about it. */
 function useOnce<T>(path: string): T | null {

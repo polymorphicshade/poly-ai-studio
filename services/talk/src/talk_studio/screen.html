@@ -10,7 +10,7 @@
   #clip.on { opacity: 1 }
   button { position: absolute; inset: auto 0 1rem; margin: auto; width: max-content; padding: .6rem 1rem; border: 0; border-radius: 99rem; font: 500 1rem system-ui; background: #000b; color: #fff }
 </style>
-<img id="still" src="portrait" alt="">
+<img id="still" src="still" alt="">
 <video id="idle" muted loop autoplay playsinline></video>
 <video id="clip" playsinline></video>
 <button id="sound" hidden>Turn the sound on</button>
@@ -26,19 +26,33 @@
 
   idle.onerror = () => { idle.hidden = true } // there is no loop yet: the picture shows
   let loop = null
+  let shown = ""
   function showIdle(face) {
+    const now = face.version + face.whole
+    if (now !== shown) document.getElementById("still").src = "still?" + now
+    shown = now
     if (face.idle === loop) return
     loop = face.idle
     idle.hidden = !loop
     if (loop) idle.src = "idle?" + loop
-    document.getElementById("still").src = "portrait?" + face.version
+  }
+
+  /** A clip of a face in a video ends somewhere in that. The loop goes on from there. */
+  function goOn() {
+    if (!loop || !idle.duration || !video.duration) return
+    return new Promise((done) => {
+      idle.onseeked = done
+      setTimeout(done, 300)
+      idle.currentTime = video.duration % idle.duration
+    })
   }
 
   /** Plays a video to its end. Browsers only play sound by themselves after a click: until then, it is silent. */
-  function play(src) {
+  function play(src, inVideo) {
     return new Promise((done) => {
       video.onplaying = () => video.classList.add("on")
-      video.onended = video.onerror = () => {
+      video.onended = video.onerror = async () => {
+        if (inVideo) await goOn()
         video.classList.remove("on")
         done()
       }
@@ -65,10 +79,10 @@
         if (!clip) continue
         after = clip.created
         const url = "../../clips/" + clip.id
-        // Only this quality is made as fast as it plays.
-        if (clip.quality !== "live") clip = await get(url + "?wait=true")
+        // The others are made as fast as they play.
+        if (clip.quality === "best") clip = await get(url + "?wait=true")
         if (clip.status === "error" || clip.status === "cancelled") continue
-        await play(url + "/live")
+        await play(url + "/live", clip.quality === "video")
       } catch {
         await pause(3000) // AI Studio starts again, or the network is gone
       }
