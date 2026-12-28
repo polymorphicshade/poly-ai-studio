@@ -31,7 +31,7 @@
      "service"
     ],
     "summary": "The qualities to choose from, what faces in videos speak with, and whether the services this one uses are running",
-    "description": "One of `needs` has to run for text to be spoken, also for a face without a voice: its mouth follows the sound.",
+    "description": "One of `needs` has to run for text to be spoken, also for a face without a voice: its mouth follows the sound. `qwen_image` says\nwhether Qwen Image runs, which only new looks need.",
     "operationId": "options_api_options_get",
     "responses": {
      "200": {
@@ -173,7 +173,7 @@
      "faces"
     ],
     "summary": "All faces, newest first",
-    "description": "`square` is the part of the picture that speaks. `found` is false if no face was found in the picture, and it has to be moved by\nhand. `video` is null for a face in a picture. `idle` is null as long as there is no loop to show while the face is silent, and\n`making` is the clip to ask for while one is being made.",
+    "description": "`square` is the part of the picture that speaks. `found` is false if no face was found in the picture, and it has to be moved by\nhand. `video` is null for a face in a picture. `idle` is null as long as there is no loop to show while the face is silent, and\n`making` is the clip to ask for while one is being made. `looks` are changed versions of the picture, `look` is the one that is used, or\n`original`, and `changing` is the clip to ask for while another one is being made.",
     "operationId": "faces_api_faces_get",
     "responses": {
      "200": {
@@ -352,7 +352,7 @@
      "faces"
     ],
     "summary": "Give a face another picture",
-    "description": "Also instead of a video.",
+    "description": "Also instead of a video. The looks of the old one are deleted.",
     "operationId": "set_picture_api_faces__face_id__picture_put",
     "parameters": [
      {
@@ -401,7 +401,7 @@
      "faces"
     ],
     "summary": "The whole picture",
-    "description": "Of a video, how it begins.",
+    "description": "As it looks now. Of a video, how it begins.",
     "operationId": "get_picture_api_faces__face_id__picture_get",
     "parameters": [
      {
@@ -600,13 +600,167 @@
     }
    }
   },
+  "/api/faces/{face_id}/looks": {
+   "post": {
+    "tags": [
+     "looks"
+    ],
+    "summary": "Change the face with words, such as its expression",
+    "description": "Qwen Image changes the square that speaks, and the rest of the picture stays as it is. The new look is added to those there are.\n\nThe answer is a clip to ask for. When its `status` is `done`, its id is that of the look. Only for faces in pictures.",
+    "operationId": "change_look_api_faces__face_id__looks_post",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeLook"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/faces/{face_id}/looks/{look_id}": {
+   "get": {
+    "tags": [
+     "looks"
+    ],
+    "summary": "The picture with a look",
+    "description": "`original` is the picture as it was uploaded.",
+    "operationId": "get_look_api_faces__face_id__looks__look_id__get",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     },
+     {
+      "name": "look_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Look Id"
+      }
+     },
+     {
+      "name": "square",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Only the part that speaks",
+       "default": false,
+       "title": "Square"
+      },
+      "description": "Only the part that speaks"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "looks"
+    ],
+    "summary": "Delete a look",
+    "description": "If the face uses it, it goes back to the original.",
+    "operationId": "delete_look_api_faces__face_id__looks__look_id__delete",
+    "parameters": [
+     {
+      "name": "face_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Face Id"
+      }
+     },
+     {
+      "name": "look_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Look Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/faces/{face_id}/idle": {
    "post": {
     "tags": [
      "idle"
     ],
     "summary": "Make a loop in which the face only looks and blinks",
-    "description": "To show while it isn't speaking. It begins and ends with the picture, as clips begin with it, so one goes over into the other. The\nanswer is a clip to ask for. Another picture or square, or another `whole`, makes a new one necessary.\n\nThe loop of a face in a video is that video, there and back again. It is made by itself.",
+    "description": "To show while it isn't speaking. It begins and ends with the picture, as clips begin with it, so one goes over into the other. The\nanswer is a clip to ask for. Another picture, look or square, or another `whole`, makes a new one necessary.\n\nThe loop of a face in a video is that video, there and back again. It is made by itself.",
     "operationId": "make_idle_api_faces__face_id__idle_post",
     "parameters": [
      {
@@ -1321,6 +1475,18 @@
       "title": "To End",
       "default": false
      },
+     "look": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 40
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Look"
+     },
      "wait": {
       "type": "boolean",
       "title": "Wait",
@@ -1414,6 +1580,19 @@
       "title": "Quality",
       "description": "What its clips are made with, unless they say something else. Not for faces in videos"
      },
+     "look": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 40
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Look",
+      "description": "The id of one of the face's `looks`, or `original`. Only for faces in pictures. Its idle loop has to be made again after that"
+     },
      "whole": {
       "anyOf": [
        {
@@ -1431,6 +1610,61 @@
     "type": "object",
     "title": "ChangeFace",
     "description": "Only what is given changes."
+   },
+   "ChangeLook": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "maxLength": 2000,
+      "minLength": 1,
+      "title": "Prompt",
+      "description": "What changes, such as: Smiling warmly, with the mouth closed"
+     },
+     "look": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 40
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Look",
+      "description": "What to begin with. The id of one of the face's `looks`, or `original`. Only for faces in pictures. Empty: the one that is used"
+     },
+     "use": {
+      "type": "boolean",
+      "title": "Use",
+      "description": "Use it from then on. false only adds it, for clips that ask for it",
+      "default": true
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 2147483647.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Empty: a random one"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when it is finished",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "prompt"
+    ],
+    "title": "ChangeLook"
    },
    "HTTPValidationError": {
     "properties": {
@@ -1739,6 +1973,19 @@
       "title": "Wait",
       "description": "Answer when the video is finished",
       "default": false
+     },
+     "look": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 40
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Look",
+      "description": "The id of one of the face's `looks`, or `original`. Only for faces in pictures. Empty: the one the face uses"
      },
      "whole": {
       "anyOf": [

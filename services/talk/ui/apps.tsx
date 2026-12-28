@@ -1,31 +1,18 @@
 import { ExternalLink, RefreshCw } from "lucide-react"
-import { useCallback, useEffect, useState } from "react"
-import { toast } from "sonner"
+import { useEffect, useState } from "react"
 import { CopyButton } from "@/components/common"
 import { Hint, Section } from "@/components/fields"
 import { Button } from "@/components/ui/button"
-import { attempt, getJson, send } from "@/lib/api"
-import { usePolling } from "@/lib/hooks"
-import { API, type Clip, clipUrl, example, type Face, faceUrl, isOver, stillUrl } from "./api"
-import { Working } from "./clips"
+import { attempt } from "@/lib/api"
+import { API, type Clip, example, type Face, faceUrl, stillUrl } from "./api"
+import { useMaking, Working } from "./clips"
 
 export type Loop = { making: Clip | null; make: () => Promise<unknown> }
 
 /** The loop that a face shows while it says nothing, while it is being made. For a face in a video, that begins by itself. */
 export function useLoop(face: Face, onChange: () => Promise<unknown>): Loop {
-  const [making, setMaking] = useState<Clip | null>(null)
-  const id = making?.id ?? face.making
-  const refresh = useCallback(async () => {
-    if (!id) return
-    const clip = await getJson<Clip>(clipUrl(id))
-    if (isOver(clip)) {
-      if (clip.status === "error") toast.error(clip.error)
-      await onChange()
-      setMaking(null)
-    } else setMaking(clip)
-  }, [id, onChange])
-  usePolling(refresh, 1000, !!id)
-  return { making, make: () => attempt(async () => setMaking(await send<Clip>("POST", `${faceUrl(face.id)}/idle`, {}))) }
+  const { making, begin } = useMaking(face.making, onChange)
+  return { making, make: () => attempt(() => begin(`${faceUrl(face.id)}/idle`, {})) }
 }
 
 /** The face while it says nothing, and how other programs use it. */

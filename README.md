@@ -51,7 +51,7 @@ To run only some of the tools, name them. The others show how to start them on t
 docker compose up -d --build gateway qwen-chat qwen-image
 ```
 
-Character and Assistant need `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`. Face needs `wan`, and `qwen-image` only to make or change pictures of faces. Talk needs `qwen-tts` or `chatterbox`. Blender and Code need `qwen-chat` unless they use another provider. Naming `blender` also starts the two containers in which Blender runs. Godot needs `code`, and `blender` for 3D models.
+Character and Assistant need `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`. Face needs `wan`, and `qwen-image` only to make or change pictures of faces. Talk needs `qwen-tts` or `chatterbox`, and `qwen-image` only to change faces with words. Blender and Code need `qwen-chat` unless they use another provider. Naming `blender` also starts the two containers in which Blender runs. Godot needs `code`, and `blender` for 3D models.
 
 The names are `gateway` (always needed), `qwen-chat`, `character`, `assistant`, `chatterbox`, `qwen-tts`, `stable-audio`, `ace-step`, `qwen-image`, `stable-diffusion`, `framepack`, `wan`, `animation`, `face`, `talk`, `blender`, `code` and `godot`.
 

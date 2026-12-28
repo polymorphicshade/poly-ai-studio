@@ -21,6 +21,7 @@ from .pictures import Square, even
 log = logging.getLogger("uvicorn.error")
 OVER = ("done", "error", "cancelled")
 SIDE = 512  # of the videos that show only the square, in pixels
+ORIGINAL = "original"  # the look of a picture as it was uploaded
 FILM = "video.mp4", "track.npz", "known.npy"  # only faces in videos have these
 
 
@@ -32,14 +33,15 @@ class NotFound(LookupError):
 class Clip:
     id: str
     face: str                               # its id
-    kind: str                               # speech, or idle: the loop of a face that only looks
+    kind: str                               # speech; idle: the loop of a face that says nothing; or look: a changed picture, whose id is this one's
     quality: str                            # best, live, or video: the face is in one
     seed: int
     name: str = ""                          # the face's, which is still there when the face isn't
-    text: str = ""
+    text: str = ""                          # what is said, or how the picture is changed
     how: dict[str, Any] = field(default_factory=dict)  # the manner in which the text is said
     voice: Optional[dict[str, Any]] = None  # null: it is a video without sound, or with a recording of yours
     silent: bool = False
+    look: str = ORIGINAL                    # which one it shows, or began with
     whole: bool = False                     # it shows the whole picture, and not only the square
     to_end: bool = False                    # the video goes on when everything is said
     width: int = SIDE
@@ -60,7 +62,7 @@ class Clip:
         return self.status in OVER
 
 
-NEW: dict[str, Any] = {"voice": None, "quality": "best", "whole": False, "video": None, "idle": None}
+NEW: dict[str, Any] = {"voice": None, "quality": "best", "whole": False, "video": None, "idle": None, "looks": [], "look": ORIGINAL, "source": ""}
 
 
 def new_seed() -> int:
@@ -122,7 +124,9 @@ class Store:
         and ``image`` is how it begins."""
         for name in FILM:
             self.path(face, name).unlink(missing_ok=True)
-        face["video"] = None
+        for file in self.path(face, "x").parent.glob("look-*.png"):
+            file.unlink(missing_ok=True)
+        face |= {"video": None, "looks": [], "look": ORIGINAL, "source": uuid.uuid4().hex[:8]}
         if film:
             shutil.move(film[0], self.path(face, "video.mp4"))
             face["video"] = {"seconds": film[1]}
@@ -137,6 +141,37 @@ class Store:
         square = square.inside(face["width"], face["height"])
         face["square"], face["version"] = square.model_dump(), uuid.uuid4().hex[:8]
         self.set_idle(face, None)
+
+    # Looks: the same picture, in which the face has another expression, for example. One of them is used.
+
+    def look_file(self, face: dict[str, Any], look: Optional[str] = None) -> Path:
+        """``look``: its id. None is the one that is used."""
+        look = look or face["look"]
+        if look == ORIGINAL:
+            return self.path(face, "picture.png")
+        if look not in (known["id"] for known in face["looks"]):
+            raise NotFound("This face has no such look")
+        return self.path(face, f"look-{look}.png")
+
+    def add_look(self, face: dict[str, Any], clip: Clip, picture: Path) -> None:
+        part = self.path(face, f".look-{clip.id}.part")
+        shutil.move(picture, part)
+        part.replace(self.video(clip))
+        face["looks"] = [*face["looks"], {"id": clip.id, "prompt": clip.text, "seed": clip.seed, "created": time.time()}]
+        self.save(face)
+
+    def use_look(self, face: dict[str, Any], look: str) -> None:
+        self.look_file(face, look)
+        face |= {"look": look, "picture": uuid.uuid4().hex[:8]}
+        self.set_square(face, Square(**face["square"]))
+
+    def delete_look(self, face: dict[str, Any], look: str) -> None:
+        file = self.look_file(face, look)
+        face["looks"] = [known for known in face["looks"] if known["id"] != look]
+        if face["look"] == look:
+            self.use_look(face, ORIGINAL)
+        self.save(face)
+        file.unlink(missing_ok=True)
 
     def size(self, face: dict[str, Any], whole: bool) -> tuple[int, int]:
         """Of its videos."""
@@ -174,6 +209,9 @@ class Store:
     # ------------------------------------------------------------------ clips
 
     def video(self, clip: Clip) -> Path:
+        """What was made. That is a picture if it is a look."""
+        if clip.kind == "look":
+            return self.folder / clip.face / f"look-{clip.id}.png"
         return self.outputs / clip.file if clip.kind == "speech" else self.folder / clip.face / "idle.mp4"
 
     def name_file(self, clip: Clip) -> None:

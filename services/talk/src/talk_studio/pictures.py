@@ -94,11 +94,11 @@ def square_for(size: tuple[int, int], face: Box | None) -> Square:
     return Square(x=max(0, round(x + w / 2 - side / 2)), y=max(0, round(y + h / 2 - 0.48 * side)), size=side).inside(width, height)
 
 
-def cut(picture: Path, square: Square, target: Path) -> None:
-    """What the model gets."""
+def cut(picture: Path, square: Square, target: Path | io.BytesIO, side: int = SIDE) -> None:
+    """The square, as a model gets it."""
     with Image.open(picture) as image:
         part = image.convert("RGB").crop((square.x, square.y, square.x + square.size, square.y + square.size))
-    part.resize((SIDE, SIDE), Image.Resampling.LANCZOS).save(target, "PNG")
+    part.resize((side, side), Image.Resampling.LANCZOS).save(target, "PNG")
 
 
 def even(size: tuple[int, int]) -> tuple[int, int]:
@@ -109,9 +109,8 @@ def even(size: tuple[int, int]) -> tuple[int, int]:
 class Place:
     """The whole picture, with room for the square that speaks."""
 
-    SOFT = 0.12  # of the square, on each side: there, the video goes over into the picture
-
-    def __init__(self, picture: Path, square: Square):
+    def __init__(self, picture: Path, square: Square, soft: float = 0.12):
+        """``soft``: how much of the square, on each side, goes over into the picture."""
         with Image.open(picture) as image:
             self._picture = image.convert("RGB").crop((0, 0, *even(image.size)))
             width, height = image.size
@@ -119,8 +118,11 @@ class Place:
 
         def fade(before: bool, after: bool) -> np.ndarray:
             """From 0 to 1 and back, but only on the sides where the picture goes on."""
-            at = (np.arange(square.size) + 0.5) / square.size / self.SOFT
-            line = np.clip(np.minimum(at if before else np.inf, at[::-1] if after else np.inf), 0, 1)
+            at = (np.arange(square.size) + 0.5) / square.size / soft
+            line = np.ones(square.size)
+            for there, side in ((before, at), (after, at[::-1])):
+                if there:
+                    line = np.minimum(line, side)
             return line * line * (3 - 2 * line)
 
         across = fade(square.x > 0, square.x + square.size < width)
@@ -132,3 +134,13 @@ class Place:
         out = self._picture.copy()
         out.paste(Image.fromarray(made).resize(self._mask.size, Image.Resampling.LANCZOS), (self._square.x, self._square.y), self._mask)
         return np.asarray(out)
+
+
+def tune(picture: Path, square: Square, made: bytes, target: Path) -> None:
+    """The picture with another square in it, which shows the same person in another way. It keeps its size."""
+    with Image.open(io.BytesIO(made)) as image:
+        new = Place(picture, square, soft=0.05).put(np.asarray(image.convert("RGB")))
+    with Image.open(picture) as image:
+        out = image.convert("RGB")
+    out.paste(Image.fromarray(new), (0, 0))  # which can be a pixel smaller
+    out.save(target, "PNG")

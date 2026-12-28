@@ -10,6 +10,17 @@ Makes the face in a picture or a video speak: for videos, and for assistants and
 
 The videos have 25 frames per second. They are in the outputs, and work goes on when you close the page.
 
+## Change the face with words
+
+For faces in pictures, **Change the face with words** has [Qwen Image](../qwen-image/README.md) change the picture before it speaks: "Smiling warmly, with the mouth closed", "Worried", "With round glasses". It needs to run only for that.
+
+- Each change becomes a **look**. The original and all looks stay, and one click uses another. The next change begins with the look that is used, so go back to the original first if you don't want to add up changes.
+- **It sets the mood for a whole video**, not single moments of it: Talk begins with the picture and keeps its expression. How the words sound is a choice of its own, the **Mood** of the voice.
+- Only the square that speaks changes. For hair or clothes that go beyond it, make the square larger first.
+- Look at the result closely: it should still be the same person. Another seed or other words often help.
+- Another look needs another idle loop. Moving the square keeps the looks, another picture deletes them.
+- **In a video**, this doesn't work, because every frame would change on its own. The [Face](../face/README.md) tool is for that.
+
 ## A picture or a video?
 
 | | Picture, only the head | Picture, the whole of it | Video |
@@ -87,6 +98,7 @@ curl $S/faces/<id>/clips/audio -F audio=@reply.wav
 
 Good to know:
 
+- **For an assistant with moods**, make its looks beforehand, and have each request choose one: `{"text": "Oh no!", "look": "<id>"}`. This takes no extra time. The looks of a face are in its `looks`. Between texts, the page shows the look the face uses.
 - **For an assistant with a body**, make a short video of it, best one that ends the way it begins, and use that as the face. After a text, the video goes on from where it was. When a text begins, it jumps to its beginning with a short fade.
 - **A chat model on the same GPU takes turns with Talk.** Live and a voice share the GPU, but there is no room for a third model that large. If your assistant's words come from Qwen Chat on the same GPU, models are swapped for each reply, which takes a while. With a model of another provider, or on another computer, they aren't.
 - **Sound needs a click.** Browsers only play sound by themselves after someone has clicked on the page, so it shows a button for that. Electron, OBS and others have a setting for it.
@@ -97,11 +109,13 @@ Good to know:
 |---|---|---|
 | GET | `/api/options` | The qualities, the model for videos, and whether the speech services run |
 | GET / POST | `/api/faces` | All faces · a new one: `image` or `video`, and `name` |
-| GET / PATCH / DELETE | `/api/faces/{id}` | A face · change `name`, `voice`, `quality`, `whole` (show the whole picture) or `square` (`x`, `y`, `size` in pixels of the picture) · delete it. Its videos stay |
+| GET / PATCH / DELETE | `/api/faces/{id}` | A face · change `name`, `voice`, `quality`, `look`, `whole` (show the whole picture) or `square` (`x`, `y`, `size` in pixels of the picture) · delete it. Its videos stay |
 | GET / PUT | `…/picture` · `…/video` | The whole picture, or how the video begins · the video. Either can replace the other |
 | GET | `…/portrait` · `…/still` | The part that speaks · what the videos begin with |
-| POST | `…/clips` | Say a `text`. Optional: `emotion`, `intensity`, `delivery`, `pace`, `direction` (Qwen TTS only), `voice`, `silent`, `quality`, `seed`, `whole`, `to_end` (of the video), `wait` |
-| POST | `…/clips/audio` | Say a recording: `audio`. Optional: `text`, `silent`, `quality`, `seed`, `whole`, `to_end`, `wait` |
+| POST | `…/looks` | Change the face with words: `prompt`. Optional: `look` (what to begin with), `use` (false only adds it), `seed`, `wait`. The answer is a clip, whose id is that of the look when it is done |
+| GET / DELETE | `…/looks/{id}` | The picture with a look, `?square=true` for only the face · delete it. `original` is the one you uploaded |
+| POST | `…/clips` | Say a `text`. Optional: `emotion`, `intensity`, `delivery`, `pace`, `direction` (Qwen TTS only), `voice`, `silent`, `quality`, `seed`, `look`, `whole`, `to_end` (of the video), `wait` |
+| POST | `…/clips/audio` | Say a recording: `audio`. Optional: `text`, `silent`, `quality`, `seed`, `look`, `whole`, `to_end`, `wait` |
 | GET / POST | `…/idle` | The loop for when it says nothing · make it |
 | GET | `…/next` | Wait for the next clip of a face, for players |
 | GET | `…/screen` | The page that shows the face |
@@ -119,7 +133,7 @@ Good to know:
 | Folder in the container | Setting | Holds |
 |---|---|---|
 | `/data/cache` | `MODELS_DIR/talk` | Models, and what was compiled |
-| `/data/faces` | `CONFIG_DIR/talk` | The faces: pictures, videos, settings, idle loops |
+| `/data/faces` | `CONFIG_DIR/talk` | The faces: pictures, looks, videos, settings, idle loops |
 | `/data/outputs` | `OUTPUTS_DIR/talk` | The videos, each with a JSON file that says how it was made |
 
 To download a model beforehand: `docker compose exec talk talk download live` (or `best`, or `video`).

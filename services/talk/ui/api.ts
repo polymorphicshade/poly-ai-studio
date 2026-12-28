@@ -6,6 +6,10 @@ export const API = "/api/talk"
 
 /** A part of the picture, in its pixels. */
 export type Square = { x: number; y: number; size: number }
+/** The picture as it was uploaded */
+export const ORIGINAL = "original"
+/** A changed version of the picture */
+export type Look = { id: string; prompt: string; seed: number; created: number }
 export type QualityName = "best" | "live"
 export type Face = {
   id: string
@@ -30,11 +34,16 @@ export type Face = {
   idle: string | null
   /** The clip that is becoming that loop */
   making: string | null
+  looks: Look[]
+  /** The id of the one that is used, or ``original`` */
+  look: string
+  /** The clip that is becoming another look */
+  changing: string | null
 }
 export type Clip = {
   id: string
   face: string
-  kind: "speech" | "idle"
+  kind: "speech" | "idle" | "look"
   name: string
   /** ``video`` for a face in one */
   quality: QualityName | "video"
@@ -47,7 +56,7 @@ export type Clip = {
   height: number
   status: "queued" | "running" | "done" | "error" | "cancelled"
   message: string
-  /** Of seconds of video */
+  /** Of seconds of video, or of steps for a look */
   progress: { step: number; total: number }
   error: string | null
   created: number
@@ -56,7 +65,7 @@ export type Clip = {
   videos: { url: string }[]
 }
 export type Quality<Name = QualityName> = { id: Name; label: string; description: string; live: boolean; download_gb: number; downloaded: boolean }
-export type Loaded = { faces: Face[]; qualities: Quality[]; video: Quality<"video">; needs: Record<string, boolean> }
+export type Loaded = { faces: Face[]; qualities: Quality[]; video: Quality<"video">; needs: Record<string, boolean>; qwen_image: boolean }
 
 export const load = async (): Promise<Loaded> => {
   const [faces, options] = await Promise.all([getJson<Face[]>(`${API}/faces`), getJson<Omit<Loaded, "faces">>(`${API}/options`)])
@@ -67,6 +76,8 @@ export const clipUrl = (id: string) => `${API}/clips/${id}`
 export const pictureUrl = (face: Face) => `${faceUrl(face.id)}/picture?${face.picture}`
 export const portraitUrl = (face: Face) => `${faceUrl(face.id)}/portrait?${face.version}`
 export const filmUrl = (face: Face) => `${faceUrl(face.id)}/video?${face.version}`
+/** The part that speaks, small */
+export const lookUrl = (face: Face, look: string) => `${faceUrl(face.id)}/looks/${look}?square=true&v=${face.version}`
 /** What its videos begin with */
 export const stillUrl = (face: Face) => `${faceUrl(face.id)}/still?${face.version}${face.whole}`
 export const LABELS: Record<Clip["quality"], string> = { best: "Best", live: "Live", video: "In a video" }

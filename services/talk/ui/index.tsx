@@ -16,6 +16,7 @@ import { usePolling, useStored, useVisible } from "@/lib/hooks"
 import { API, type Clip, type Face, faceUrl, filmUrl, isMedia, isOver, load, type Loaded, mediaForm, portraitUrl, type QualityName, stillUrl } from "./api"
 import { Apps, useLoop } from "./apps"
 import { ClipCard, Working } from "./clips"
+import { Looks } from "./looks"
 import { SquareEditor } from "./square"
 import { VoiceField } from "./voice"
 
@@ -52,7 +53,7 @@ function FinishedVideo({ children, onFile }: { children: React.ReactNode; onFile
   )
 }
 
-function TalkPage({ faces, qualities, video, needs, reload }: Loaded & { reload: () => Promise<void> }) {
+function TalkPage({ faces, qualities, video, needs, qwen_image, reload }: Loaded & { reload: () => Promise<void> }) {
   const [selected, setSelected] = useStored("talk.selected", "")
   const [adding, setAdding] = useState(false)
   const face = faces.find((f) => f.id === selected) ?? faces[0]
@@ -84,10 +85,10 @@ function TalkPage({ faces, qualities, video, needs, reload }: Loaded & { reload:
       <FinishedVideo onFile={(file) => add([file])}>Add a finished video</FinishedVideo>
     </Field>
   )
-  return <Studio key={face.id} face={face} qualities={qualities} video={video} needs={needs} gallery={gallery} reload={reload} />
+  return <Studio key={face.id} face={face} qualities={qualities} video={video} needs={needs} qwen_image={qwen_image} gallery={gallery} reload={reload} />
 }
 
-function Studio({ face, qualities, video, needs, gallery, reload }: Omit<Loaded, "faces"> & { face: Face; gallery: React.ReactNode; reload: () => Promise<void> }) {
+function Studio({ face, qualities, video, needs, qwen_image, gallery, reload }: Omit<Loaded, "faces"> & { face: Face; gallery: React.ReactNode; reload: () => Promise<void> }) {
   const [source, setSource] = useState<"text" | "recording">("text")
   const [text, setText] = useStored("talk.text", "")
   const [recording, setRecording] = useState<Recording | null>(null)
@@ -137,13 +138,16 @@ function Studio({ face, qualities, video, needs, gallery, reload }: Omit<Loaded,
     const name = await ask({ title: "Rename the face", value: face.name, action: "Rename" })
     if (name) await attempt(() => change({ name }))
   }
-  const replace = ([file]: File[]) => attempt(async () => {
-    const body = mediaForm(file)
-    await send("PUT", `${url}/${body.has("video") ? "video" : "picture"}`, body)
-    await reload()
-  })
+  const replace = async ([file]: File[]) => {
+    if (face.looks.length > 0 && !(await confirm({ title: "Use another picture or video?", description: "The looks were made from this picture, and are deleted with it. This can't be undone.", action: "Replace", destructive: true }))) return
+    await attempt(async () => {
+      const body = mediaForm(file)
+      await send("PUT", `${url}/${body.has("video") ? "video" : "picture"}`, body)
+      await reload()
+    })
+  }
   const remove = async () => {
-    if (!(await confirm({ title: `Delete ${face.name}?`, description: "Its picture or video, its voice settings and its idle loop are deleted. The videos stay in the outputs. This can't be undone.", action: "Delete", destructive: true }))) return
+    if (!(await confirm({ title: `Delete ${face.name}?`, description: "Its picture with all its looks or its video, its voice settings and its idle loop are deleted. The videos stay in the outputs. This can't be undone.", action: "Delete", destructive: true }))) return
     await attempt(async () => {
       await request(url, { method: "DELETE" })
       await reload()
@@ -190,6 +194,7 @@ function Studio({ face, qualities, video, needs, gallery, reload }: Omit<Loaded,
         </FileArea>
         <FinishedVideo onFile={(file) => replace([file])}>Use a finished video</FinishedVideo>
       </Section>
+      {!face.video && <Looks face={face} running={qwen_image} onChange={reload} />}
 
       <Segmented aria-label="What it says" value={source} onChange={setSource} options={[{ value: "text", label: "Say a text" }, { value: "recording", label: "Say a recording" }]} />
       {source === "text" ? (

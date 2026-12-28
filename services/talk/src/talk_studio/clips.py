@@ -24,7 +24,7 @@ from poly_character.studio import StudioError
 
 from . import film, pictures, video
 from .engine import FPS, MODELS, RATE, VIDEO, Engine, Stopped
-from .store import Clip, NotFound, Store, new_seed
+from .store import ORIGINAL, Clip, NotFound, Store, new_seed
 from .studio import Studio
 
 log = logging.getLogger("uvicorn.error")
@@ -32,7 +32,8 @@ log = logging.getLogger("uvicorn.error")
 AFTER = 0.4             # seconds that go on after the last word, so that the mouth closes
 IDLE_SECONDS = 8        # of an idle loop, which then goes back to its beginning the way it came
 MOST_SECONDS = 900
-KEPT = 200              # clips that failed or were cancelled, and idle loops, which are only remembered
+KEPT = 200              # clips that failed or were cancelled, idle loops and looks, which are only remembered
+CANVAS = 1024           # the size in which Qwen Image gets the square
 
 
 class Busy(RuntimeError):
@@ -51,6 +52,8 @@ class Work:
     folder: Optional[Path] = None           # for the files that nobody needs afterwards: face.png is the square, whole.png the picture
     sound: Optional[Path] = None
     samples: Optional[np.ndarray] = None
+    source: str = ""                        # of a look: which picture it was made from
+    use: bool = True                        # and whether the face has it from then on
     live: Optional[Path] = None             # the video, while it grows
     stop: bool = False
     ready: bool = False                     # waits for its turn on the GPU
@@ -75,23 +78,28 @@ class Clips:
     # ------------------------------------------------------------------ what clients do
 
     def start(self, face: dict[str, Any], kind: str, quality: Optional[str], seed: Optional[int], voice: Optional[Voice] = None, part: Optional[Part] = None,
-              text: str = "", silent: bool = False, upload: Optional[bytes] = None, whole: Optional[bool] = None, to_end: bool = False) -> Clip:
-        """``part``: what is said, only with words that can be. ``text``: as it was written."""
+              text: str = "", silent: bool = False, upload: Optional[bytes] = None, whole: Optional[bool] = None, to_end: bool = False,
+              look: Optional[str] = None, use: bool = True) -> Clip:
+        """``part``: what is said, only with words that can be. ``text``: as it was written, or for a look, what changes."""
         in_video = bool(face["video"])
+        look = ORIGINAL if in_video else look or face["look"]
+        picture = self.store.look_file(face, look)
+        if kind == "look":
+            whole = True
         whole = not in_video and (face["whole"] if whole is None else whole)
         width, height = self.store.size(face, whole)
         clip = Clip(id=uuid.uuid4().hex[:12], face=face["id"], kind=kind, name=face["name"], quality=VIDEO.name if in_video else quality or face["quality"],
                     seed=new_seed() if seed is None else seed, text=text, how=part.model_dump(exclude={"text"}, exclude_defaults=True) if part else {},
-                    voice=voice.model_dump() if voice else None, silent=silent, whole=whole, to_end=in_video and to_end, width=width, height=height)
+                    voice=voice.model_dump() if voice else None, silent=silent, look=look, whole=whole, to_end=in_video and to_end, width=width, height=height)
         # In the order they came, however coarse the clock is.
         clip.created = max([clip.created, *(c.created + 1e-5 for c in self.store.clips.values())])
         folder = Path(tempfile.mkdtemp(prefix="talk-"))
-        work = Work(clip, face["version"], None if in_video else pictures.Square(**face["square"]), voice, upload, folder)
+        work = Work(clip, face["version"], None if in_video else pictures.Square(**face["square"]), voice, upload, folder, source=face["source"], use=use)
         try:
             if work.square:  # as it is now: it can change while the clip waits
-                pictures.cut(self.store.path(face, "picture.png"), work.square, folder / "face.png")
+                pictures.cut(picture, work.square, folder / "face.png", CANVAS if kind == "look" else pictures.SIDE)
                 if whole:
-                    shutil.copyfile(self.store.path(face, "picture.png"), folder / "whole.png")
+                    shutil.copyfile(picture, folder / "whole.png")
         except OSError:
             shutil.rmtree(folder, ignore_errors=True)
             raise
@@ -105,13 +113,17 @@ class Clips:
         return clip
 
     def _forget_old(self) -> None:
-        rest = sorted((c for c in self.store.clips.values() if c.over and (c.kind == "idle" or c.status != "done")), key=lambda c: c.created)
+        rest = sorted((c for c in self.store.clips.values() if c.over and (c.kind != "speech" or c.status != "done")), key=lambda c: c.created)
         for clip in rest[:-KEPT]:
             self.store.clips.pop(clip.id)
 
     def coming_loop(self, face: dict[str, Any]) -> Optional[Clip]:
         """The idle loop that is being made for a face, as it is now."""
         return next((w.clip for w in self.work.values() if w.clip.face == face["id"] and w.clip.kind == "idle" and self._fits(w, face) and not w.clip.over), None)
+
+    def coming_look(self, face: dict[str, Any]) -> Optional[Clip]:
+        """The look that is being made for a face, or the first of them."""
+        return next((w.clip for w in self.work.values() if w.clip.face == face["id"] and w.clip.kind == "look" and not w.clip.over), None)
 
     @staticmethod
     def _fits(work: Work, face: dict[str, Any]) -> bool:
@@ -175,9 +187,11 @@ class Clips:
             async with self._line:
                 clip.status, clip.started = "running", time.time()
                 try:
-                    if work.square is None and not self.store.has_film(face):
+                    if clip.kind == "look":
+                        await self._look(work, face)
+                    elif work.square is None and not self.store.has_film(face):
                         await self._prepare(work, face)
-                    if work.square or clip.kind != "idle":
+                    if clip.kind == "speech" or (clip.kind == "idle" and work.square):
                         speech = await self._sound(work, part)
                         clip.message, work.ready = "Waiting for the GPU", True
                         # The Best model may need all of the GPU.
@@ -201,6 +215,26 @@ class Clips:
             log.exception("The clip %s failed", clip.id)
             if not clip.over:
                 self._finish(work, "error", f"{type(e).__name__}: {e}")
+
+    async def _look(self, work: Work, face: dict[str, Any]) -> None:
+        """Has Qwen Image change the square, and puts it back into the picture."""
+        clip = work.clip
+        clip.message = "Waiting for the GPU"
+
+        def update(job: dict[str, Any]) -> None:
+            progress = job.get("progress") or {}
+            clip.step, clip.total = progress.get("step") or 0, progress.get("total") or 0
+            clip.message = job.get("message") or "Changing the picture"
+
+        prompt = (f"{clip.text.rstrip('.')}. It stays the same person: keep the facial structure. Unless it is mentioned, also keep the position, the size and the "
+                  "direction of the head, the hair, the clothes, the background and the light.")
+        made = await self.studio.picture(prompt, work.folder / "face.png", clip.seed, update)
+        await asyncio.to_thread(pictures.tune, work.folder / "whole.png", work.square, made, work.folder / "look.png")
+        if self.store.face(clip.face)["source"] != work.source:
+            raise ValueError("The picture was changed in the meantime")
+        self.store.add_look(face, clip, work.folder / "look.png")
+        if work.use:
+            self.store.use_look(face, clip.id)
 
     async def _prepare(self, work: Work, face: dict[str, Any]) -> None:
         """Follows the face through its video. This takes as long as that is, or longer, but only once."""

@@ -48,11 +48,13 @@ class Gateway(httpx.AsyncBaseTransport):
         self.speech = []    # the requests for speech: path, body and who shares the GPU
         self.renders = []   # who shares the GPU with this service
         self.full = 0       # how many of its next turns find too little memory
+        self.edits = []     # the requests to Qwen Image
+        self.painted = "blue"  # its answer: a colour, or None if it fails
 
     async def handle_async_request(self, request):
         path, body, share = request.url.path, await request.aread(), request.headers.get("x-share-gpu")
         if path == "/api/status":
-            return httpx.Response(200, json={"services": [{"id": i, "state": "online" if i in self.running else "offline"} for i in ("talk", "qwen-tts", "chatterbox")]})
+            return httpx.Response(200, json={"services": [{"id": i, "state": "online" if i in self.running else "offline"} for i in ("talk", "qwen-tts", "chatterbox", "qwen-image")]})
         if path.startswith("/api/talk/"):
             assert re.fullmatch(r"/api/talk/clips/[^/]+/render", path)
             self.renders.append(share)
@@ -65,6 +67,12 @@ class Gateway(httpx.AsyncBaseTransport):
         service = path.split("/")[2]
         if service not in self.running:
             return httpx.Response(503, json={"detail": f"{service} is not running"})
+        if service == "qwen-image":
+            if path.endswith("/edit"):
+                self.edits.append(body.decode("utf-8", "replace"))
+                done = {"status": "done", "images": ["/api/qwen-image/jobs/1/images/0"]} if self.painted else {"status": "error", "error": "Too blurred"}
+                return httpx.Response(202, json={"id": "1"} | done)
+            return httpx.Response(200, content=png((1024, 1024), self.painted))
         if path.endswith("/voices"):
             return httpx.Response(200, json=[{"id": "ada", "kind": "cloned"}, {"id": "ryan", "kind": "native", "language": "English"}, {"id": "default", "kind": "builtin"}])
         self.speech.append((path, body.decode("utf-8", "replace"), share))

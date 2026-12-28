@@ -1,3 +1,4 @@
+import io
 from pathlib import Path
 
 import numpy as np
@@ -15,7 +16,7 @@ def test_the_description_is_up_to_date(client):
     """It documents the service in AI Studio while it isn't running."""
     def ours(doc):  # without what depends on FastAPI's version
         return ({(path, method): [p["name"] for p in about.get("parameters", [])] for path, methods in doc["paths"].items() for method, about in methods.items()},
-                {name: sorted(schema.get("properties", {})) for name, schema in doc["components"]["schemas"].items() if name in ("ChangeFace", "Say", "Shows", "Ways", "Square", "Try", "Load")})
+                {name: sorted(schema.get("properties", {})) for name, schema in doc["components"]["schemas"].items() if name in ("ChangeFace", "ChangeLook", "Say", "Shows", "Ways", "Square", "Try", "Load")})
 
     assert ours(read_json(Path(__file__).parents[1] / "openapi.json")) == ours(client.get("/openapi.json").json())
 
@@ -215,6 +216,14 @@ def test_the_square_in_the_picture(tmp_path):
     assert 0 < out[200, 190, 0] < 255 and 0 < out[110, 100, 0] < 255
 
 
+def test_a_square_as_large_as_the_picture(tmp_path):
+    Image.new("RGB", (300, 400), (255, 0, 0)).save(tmp_path / "a.png")
+    out = Place(tmp_path / "a.png", Square(x=0, y=0, size=300)).put(np.full((512, 512, 3), (0, 0, 255), np.uint8))
+    assert (out[:200] == (0, 0, 255)).all() and (out[305:] == (255, 0, 0)).all()
+    Image.new("RGB", (300, 300), (255, 0, 0)).save(tmp_path / "a.png")
+    assert (Place(tmp_path / "a.png", Square(x=0, y=0, size=300)).put(np.full((512, 512, 3), (0, 0, 255), np.uint8)) == (0, 0, 255)).all()
+
+
 def test_a_clip_with_the_whole_picture(client, settings):
     face = client.face()
     url = f"/api/faces/{face['id']}"
@@ -309,3 +318,51 @@ def test_the_loop(tmp_path):
     left, top, right, bottom = scene.box(0)
     middle = (left + right) // 2
     assert out[(top + 3 * bottom) // 4, middle, 0] > 195 and (out[:top] == 100).all() and out[top + 5, middle, 0] == 100 and scene.put(0, frames[0], None) is frames[0]
+
+
+# ---------------------------------------------------------------------------- looks
+
+def middle(client, url):
+    image = Image.open(io.BytesIO(client.get(url).content))
+    return image.getpixel((image.width // 2, image.height // 2))
+
+
+def test_looks(client, gateway):
+    gateway.running.append("qwen-image")
+    face = client.face()
+    url = f"/api/faces/{face['id']}"
+    client.post(f"{url}/idle", json={"wait": True})
+    made = client.post(f"{url}/looks", json={"prompt": "Smiling.", "seed": 7, "wait": True}).json()
+    assert made["status"] == "done", made["error"]
+    assert made["kind"] == "look" and made["videos"] == [] and "Smiling. It stays the same person" in gateway.edits[0]
+    after = client.get(url).json()
+    assert after["look"] == made["id"] and [k["prompt"] for k in after["looks"]] == ["Smiling."] and after["changing"] is None
+    assert after["idle"] is None and after["version"] != face["version"] and after["square"] == face["square"]
+    assert middle(client, f"{url}/portrait") == (0, 0, 255) and middle(client, f"{url}/looks/original?square=true") == (255, 0, 0)
+    picture = Image.open(io.BytesIO(client.get(f"{url}/picture").content))
+    assert picture.size == (300, 400) and picture.getpixel((299, 399)) == (255, 0, 0)  # what is around the square stays
+    # It is no video, and not in the list of them.
+    assert client.get("/api/clips").json() == [] and client.get(f"/api/clips/{made['id']}").json()["status"] == "done"
+    assert client.get(f"/api/clips/{made['id']}/video").status_code == 404 and client.get(f"/api/clips/{made['id']}/live").status_code == 404
+    # One clip can have another one.
+    assert client.say(face)["look"] == made["id"] and client.say(face, look="original")["look"] == "original"
+    assert client.post(f"{url}/clips", json={"text": "Hi", "look": "none"}).status_code == 404
+    other = client.post(f"{url}/looks", json={"prompt": "Sad", "look": "original", "use": False, "wait": True}).json()
+    assert client.get(url).json()["look"] == made["id"] and len(client.get(url).json()["looks"]) == 2
+    assert client.patch(url, json={"look": other["id"]}).json()["look"] == other["id"]
+    assert client.delete(f"{url}/looks/{other['id']}").status_code == 204 and client.get(url).json()["look"] == "original"
+    assert client.delete(f"{url}/looks/original").status_code == 409
+    assert client.put(f"{url}/picture", files={"image": ("a.png", png())}).json()["looks"] == []
+
+
+def test_a_look_that_fails(client, gateway, tmp_path):
+    face = client.face()
+    url = f"/api/faces/{face['id']}/looks"
+    assert not client.get("/api/options").json()["qwen_image"]
+    assert "not running" in client.post(url, json={"prompt": "Smiling", "wait": True}).json()["error"]
+    gateway.running.append("qwen-image")
+    gateway.painted = None
+    assert client.post(url, json={"prompt": "Smiling", "wait": True}).json()["error"] == "Qwen Image: Too blurred"
+    assert client.post(url, json={"prompt": " "}).status_code == 422 and client.get(f"/api/faces/{face['id']}").json()["looks"] == []
+    video = client.film(film(tmp_path))
+    assert client.post(f"/api/faces/{video['id']}/looks", json={"prompt": "Smiling"}).status_code == 409

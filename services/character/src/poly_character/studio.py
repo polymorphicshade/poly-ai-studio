@@ -89,7 +89,7 @@ class Studio:
             raise StudioError("AI Studio's gateway can't be reached") from e
         except httpx.HTTPError as e:
             raise StudioError(f"{who} stopped answering: {e or type(e).__name__}") from e
-        if response.status_code != 200:
+        if not response.is_success:
             raise _failed(who, response)
         return response
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import logging
 import shutil
 import tempfile
@@ -23,9 +24,9 @@ from . import __version__, film, pictures, video
 from .clips import Busy, Clips
 from .config import Settings
 from .engine import QUALITIES, VIDEO, Engine, MockEngine, Quality, is_downloaded
-from .models import ChangeFace, Load, Part, QualityName, Say, Try, Voice, Ways
-from .store import Clip, NotFound, Store
-from .studio import SELF, Studio
+from .models import ChangeFace, ChangeLook, Load, Part, QualityName, Say, Try, Voice, Ways
+from .store import ORIGINAL, Clip, NotFound, Store
+from .studio import ENGINES, SELF, Studio
 
 DESCRIPTION = """Makes the face in a picture or a video speak. Its mouth follows the words. In a picture, it moves its head and blinks as well. In
 a video, everything but the mouth stays as it is: a body that moves, for example.
@@ -37,6 +38,7 @@ has a voice already, send its recordings to `/clips/audio` instead.
 next one. With the quality `live`, it begins to speak while the video is still being made; `/clips/{id}/live` is that video, for a player of
 your own. `POST /load` gets the model ready beforehand."""
 log = logging.getLogger("uvicorn.error")
+NO_LOOKS = "The face in a video can't be changed with words, only the one in a picture. For videos, there is the Face tool"
 SCREEN = Path(__file__).with_name("screen.html")
 PNG = {200: {"content": {"image/png": {}}}}
 MAX_VIDEO = 2 * 1024**3
@@ -83,13 +85,13 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
         return about | {
             "progress": {"step": clip.step, "total": clip.total},
             "live": f"{url}/live" if work and work.live and not clip.over else None,
-            "videos": [{"url": f"{url}/video"}] if clip.status == "done" and store.video(clip).is_file() else [],
+            "videos": [{"url": f"{url}/video"}] if clip.kind != "look" and clip.status == "done" and store.video(clip).is_file() else [],
         }
 
     def seen(face: dict[str, Any]) -> dict[str, Any]:
         """A face as the API gives it."""
-        coming = clips.coming_loop(face)
-        return face | {"making": coming and coming.id}
+        loop, look = clips.coming_loop(face), clips.coming_look(face)
+        return face | {"making": loop and loop.id, "changing": look and look.id}
 
     async def answer(clip: Clip, wait: bool) -> dict[str, Any]:
         if wait:
@@ -106,16 +108,17 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
 
     @app.get("/api/options", tags=["service"], summary="The qualities to choose from, what faces in videos speak with, and whether the services this one uses are running")
     async def options():
-        """One of `needs` has to run for text to be spoken, also for a face without a voice: its mouth follows the sound."""
+        """One of `needs` has to run for text to be spoken, also for a face without a voice: its mouth follows the sound. `qwen_image` says
+        whether Qwen Image runs, which only new looks need."""
         def about(q: Quality) -> dict[str, Any]:
             return {"id": q.name, "label": q.label, "description": q.description, "live": q.live, "download_gb": q.download_gb, "downloaded": settings.mock or is_downloaded(q)}
 
         rows = await asyncio.to_thread(lambda: [about(q) for q in QUALITIES.values()])
         try:
-            needs = await studio.needs()
+            running = await studio.running()
         except StudioError:
-            needs = {}
-        return {"qualities": rows, "video": await asyncio.to_thread(about, VIDEO), "needs": needs}
+            running = set()
+        return {"qualities": rows, "video": await asyncio.to_thread(about, VIDEO), "needs": {engine: engine in running for engine in ENGINES}, "qwen_image": "qwen-image" in running}
 
     @app.post("/api/load", tags=["service"], summary="Get a model ready, so that the next clip begins sooner")
     async def load(what: Load):
@@ -186,7 +189,8 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
     async def faces():
         """`square` is the part of the picture that speaks. `found` is false if no face was found in the picture, and it has to be moved by
         hand. `video` is null for a face in a picture. `idle` is null as long as there is no loop to show while the face is silent, and
-        `making` is the clip to ask for while one is being made."""
+        `making` is the clip to ask for while one is being made. `looks` are changed versions of the picture, `look` is the one that is used, or
+        `original`, and `changing` is the clip to ask for while another one is being made."""
         return [seen(face) for face in store.faces()]
 
     @app.post("/api/faces", tags=["faces"], status_code=201, summary="Create a face from a picture or a video")
@@ -218,6 +222,10 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
         face, given = store.face(face_id), new.model_fields_set
         if new.square and face["video"]:
             raise HTTPException(409, "This face is in a video, and is followed there by itself. Only faces in pictures have a square to move")
+        if new.look and face["video"]:
+            raise HTTPException(409, NO_LOOKS)
+        if new.look and new.look != face["look"]:
+            store.use_look(face, new.look)
         if new.square and new.square.inside(face["width"], face["height"]).model_dump() != face["square"]:
             store.set_square(face, new.square)
         if new.name:
@@ -235,7 +243,7 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
 
     @app.put("/api/faces/{face_id}/picture", tags=["faces"], summary="Give a face another picture")
     async def set_picture(face_id: str, image: UploadFile = File(...)):
-        """Also instead of a video."""
+        """Also instead of a video. The looks of the old one are deleted."""
         store.face(face_id)
         picture = await take_picture(image)
         face = store.face(face_id)
@@ -263,19 +271,19 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
 
     @app.get("/api/faces/{face_id}/picture", tags=["faces"], response_class=FileResponse, responses=PNG, summary="The whole picture")
     async def get_picture(face_id: str):
-        """Of a video, how it begins."""
-        return FileResponse(store.path(store.face(face_id), "picture.png"), media_type="image/png", headers=FRESH)
+        """As it looks now. Of a video, how it begins."""
+        return FileResponse(store.look_file(store.face(face_id)), media_type="image/png", headers=FRESH)
 
     @app.get("/api/faces/{face_id}/portrait", tags=["faces"], response_class=Response, responses=PNG, summary="The part of it that speaks")
     async def portrait(face_id: str):
         """With 512 × 512 pixels."""
         face = store.face(face_id)
-        square, file = pictures.Square(**face["square"]), store.path(face, f"portrait-{face['version']}.png")
+        square, file, picture = pictures.Square(**face["square"]), store.path(face, f"portrait-{face['version']}.png"), store.look_file(face)
         if not file.is_file():
             def make():
                 for old in file.parent.glob("portrait-*.png"):
                     old.unlink(missing_ok=True)
-                pictures.cut(store.path(face, "picture.png"), square, file)
+                pictures.cut(picture, square, file)
 
             await asyncio.to_thread(make)
         return FileResponse(file, media_type="image/png", headers=FRESH)
@@ -294,12 +302,42 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
             raise NotFound("This face is in a picture")
         return FileResponse(store.path(face, "video.mp4"), media_type="video/mp4", headers=FRESH)
 
+    # ------------------------------------------------------------------ looks
+
+    @app.post("/api/faces/{face_id}/looks", tags=["looks"], status_code=202, summary="Change the face with words, such as its expression")
+    async def change_look(face_id: str, how: ChangeLook):
+        """Qwen Image changes the square that speaks, and the rest of the picture stays as it is. The new look is added to those there are.
+
+        The answer is a clip to ask for. When its `status` is `done`, its id is that of the look. Only for faces in pictures."""
+        face = store.face(face_id)
+        if face["video"]:
+            raise HTTPException(409, NO_LOOKS)
+        return await answer(clips.start(face, "look", None, how.seed, text=how.prompt, look=how.look, use=how.use), how.wait)
+
+    @app.get("/api/faces/{face_id}/looks/{look_id}", tags=["looks"], response_class=Response, responses=PNG, summary="The picture with a look")
+    async def get_look(face_id: str, look_id: str, square: bool = Query(False, description="Only the part that speaks")):
+        """`original` is the picture as it was uploaded."""
+        face = store.face(face_id)
+        file = store.look_file(face, look_id)
+        if not square:
+            return FileResponse(file, media_type="image/png", headers=FRESH)
+        out = io.BytesIO()
+        await asyncio.to_thread(pictures.cut, file, pictures.Square(**face["square"]), out, 256)
+        return Response(out.getvalue(), media_type="image/png", headers=FRESH)
+
+    @app.delete("/api/faces/{face_id}/looks/{look_id}", tags=["looks"], status_code=204, summary="Delete a look")
+    async def delete_look(face_id: str, look_id: str):
+        """If the face uses it, it goes back to the original."""
+        if look_id == ORIGINAL:
+            raise HTTPException(409, "This is the picture itself. Give the face another one instead")
+        store.delete_look(store.face(face_id), look_id)
+
     # ------------------------------------------------------------------ while it is silent
 
     @app.post("/api/faces/{face_id}/idle", tags=["idle"], status_code=202, summary="Make a loop in which the face only looks and blinks")
     async def make_idle(face_id: str, how: Ways):
         """To show while it isn't speaking. It begins and ends with the picture, as clips begin with it, so one goes over into the other. The
-        answer is a clip to ask for. Another picture or square, or another `whole`, makes a new one necessary.
+        answer is a clip to ask for. Another picture, look or square, or another `whole`, makes a new one necessary.
 
         The loop of a face in a video is that video, there and back again. It is made by itself."""
         face = store.face(face_id)
@@ -341,18 +379,18 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
             raise HTTPException(422, "There is nothing in this text that can be said")
         voice = what.voice or (Voice(**face["voice"]) if face["voice"] else None)
         part = Part(**parts[0].model_dump(include=set(Part.model_fields)))
-        clip = clips.start(face, "speech", what.quality, what.seed, voice, part, what.text, silent=what.silent or voice is None, whole=what.whole, to_end=what.to_end)
+        clip = clips.start(face, "speech", what.quality, what.seed, voice, part, what.text, silent=what.silent or voice is None, whole=what.whole, to_end=what.to_end, look=what.look)
         return await answer(clip, what.wait)
 
     @app.post("/api/faces/{face_id}/clips/audio", tags=["clips"], status_code=202, summary="Have a face say a recording")
     async def say_recording(face_id: str, audio: UploadFile = File(..., description="WAV, MP3, M4A, OGG, FLAC or WebM, from any voice. Music in it confuses the mouth"),
                             text: str = Form("", max_length=8000, description="What is said, only to remember it"), quality: Optional[QualityName] = Form(None),
                             seed: Optional[int] = Form(None, ge=0, le=2**31 - 1), silent: bool = Form(False), whole: Optional[bool] = Form(None),
-                            to_end: bool = Form(False), wait: bool = Form(False)):
+                            to_end: bool = Form(False), look: Optional[str] = Form(None, max_length=40), wait: bool = Form(False)):
         """For apps with a voice of their own, and for the messages of characters and assistants."""
         store.face(face_id)
         data = await read_upload(audio)
-        return await answer(clips.start(store.face(face_id), "speech", quality, seed, text=text, silent=silent, upload=data, whole=whole, to_end=to_end), wait)
+        return await answer(clips.start(store.face(face_id), "speech", quality, seed, text=text, silent=silent, upload=data, whole=whole, to_end=to_end, look=look), wait)
 
     @app.get("/api/clips", tags=["clips"], summary="The clips, newest first")
     async def list_clips(face: Optional[str] = Query(None, description="Only those of this face")):
@@ -365,6 +403,8 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
     def finished(clip_id: str) -> tuple[Clip, Path]:
         clip = store.clip(clip_id)
         file = store.video(clip)
+        if clip.kind == "look":
+            raise NotFound("This is a look, and not a video. It is among the looks of its face")
         if clip.status != "done" or not file.is_file():
             raise NotFound("This clip has no video" if clip.over else "This clip isn't finished")
         return clip, file
@@ -380,7 +420,7 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
         """From its beginning, and it goes on until it is finished: an MP4 in fragments, which Chrome, Edge, Firefox, VLC and FFmpeg play as it comes. With
         the quality `best` it comes more slowly than it plays."""
         clip = store.clip(clip_id)
-        if clip.over:
+        if clip.over or clip.kind == "look":
             return FileResponse(finished(clip_id)[1], media_type="video/mp4", headers=FRESH)
         return StreamingResponse(clips.watch(clip), media_type="video/mp4", headers={"Cache-Control": "no-store"})
 

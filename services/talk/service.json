@@ -17,6 +17,6 @@
   },
   "gpu": "/api/(load|clips/[^/]+/render)",
   "jobs": [
-    {"path": "/api/faces/([^/]+)/(clips(/audio)?|idle)", "follow": "/api/clips/{id}", "cancel": "POST /api/clips/{id}/cancel", "adopt": true}
+    {"path": "/api/faces/([^/]+)/(clips(/audio)?|idle|looks)", "follow": "/api/clips/{id}", "cancel": "POST /api/clips/{id}/cancel", "adopt": true}
   ]
 }
