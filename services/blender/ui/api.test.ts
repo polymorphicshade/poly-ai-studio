@@ -7,6 +7,7 @@ const version = (id: string) => ({ id, time: 0, title: id, text: "" })
 describe("Blender", () => {
   it("says who does the work", () => {
     expect(worker(settings)).toBe("Qwen Chat")
+    expect(worker({ ...settings, model: "https://huggingface.co/owner/name/blob/main/big%20one.gguf" })).toBe("big one")
     expect(worker({ ...settings, provider: "anthropic", model: "claude-opus-5-6" })).toBe("claude-opus-5-6")
   })
   it("shortens numbers", () => {

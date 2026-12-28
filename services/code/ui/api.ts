@@ -1,4 +1,5 @@
 import { getJson } from "@/lib/api"
+import { shortName } from "@/lib/chat-models"
 
 export const API = "/api/code"
 
@@ -45,7 +46,7 @@ export const stateDot = (state: State) => (state === "running" ? "bg-success" : 
 /** What it runs with, in a few words. */
 export function summary({ cli, provider, model }: Setup): string {
   if (cli === "shell") return CLIS.shell
-  const from = provider === "local" ? "Qwen Chat" : model || (provider === "own" ? "" : "Anthropic")
+  const from = provider === "local" ? shortName(model) || "Qwen Chat" : model || (provider === "own" ? "" : "Anthropic")
   return [CLIS[cli], from].filter(Boolean).join(" · ")
 }
 

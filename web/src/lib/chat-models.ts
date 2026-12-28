@@ -19,6 +19,16 @@ export function useChatModels() {
   return found
 }
 
+/** A short name for a model, which can also be the address of a file. */
+export function shortName(model: string): string {
+  const last = model.replace(/\/+$/, "").split("/").at(-1) ?? ""
+  try {
+    return decodeURIComponent(last).replace(/\.gguf$/, "")
+  } catch {
+    return last
+  }
+}
+
 /** What there is to choose from. The configured model is the empty value. */
 export const modelOptions = (found: Found | null, usual: string): Option[] => [
   { value: "", label: usual },

@@ -84,6 +84,8 @@ def test_opencode_with_each_provider(world):
     provider = c["provider"]["ai-studio"]
     assert c["model"] == "ai-studio/qwen" and provider["npm"] == "@ai-sdk/openai-compatible" and provider["models"]["qwen"]["limit"]["context"] == 65536
     assert provider["options"] == {"baseURL": "http://code:8001/v1", "apiKey": "{env:AI_STUDIO_TOKEN}"} and env["AI_STUDIO_TOKEN"] and env["AGENT_ARGS"] == "--auto"
+    _, c = config(model="https://huggingface.co/owner/name/blob/main/other-Q4_K_M.gguf")
+    assert c["model"] == "ai-studio/qwen" and c["provider"]["ai-studio"]["models"]["qwen"]["name"] == "other-Q4_K_M"
     _, c = config(provider="anthropic")
     assert c["provider"]["ai-studio"]["npm"] == "@ai-sdk/anthropic" and c["model"].startswith("ai-studio/claude-")
     _, c = config(provider="openrouter", model="a/b")
@@ -213,8 +215,13 @@ def test_the_way_to_the_models(world):
             response = world.relay.post("/v1/messages?beta=true", json={"model": "m"}, headers=headers | {"anthropic-beta": "b"})
             assert response.text == "data: hi\n\n"
             request, body = world.asked[-1]
-            assert str(request.url) == f"http://gateway:8090{path}?beta=true" and json.loads(body) == {"model": "m"} and request.headers["anthropic-beta"] == "b"
+            assert str(request.url) == f"http://gateway:8090{path}?beta=true" and request.headers["anthropic-beta"] == "b"
+            assert json.loads(body) == {"model": "m"} | ({"use_model": "a/b"} if provider == "local" else {})
             assert tokens[provider] not in str(request.headers)
+    usual = world.instances.get(create(world)["id"])["token"]
+    for token, sent in ((usual, b'{"model": "m"}'), (tokens["local"], b"not JSON"), (tokens["local"], b"[1]")):  # as they are
+        world.relay.post("/v1/messages", content=sent, headers={"x-api-key": token})
+        assert world.asked[-1][1] == sent
     count = len(world.asked)
     for token in ("", "x", tokens["own"]):
         assert world.relay.post("/v1/messages", json={}, headers={"x-api-key": token}).status_code == 401

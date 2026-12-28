@@ -173,6 +173,14 @@ def model(world, state):
     return world.until(lambda: next((m for m in world.client.get("/api/games/my-game/models").json() if m["state"] == state), None))
 
 
+def test_who_builds_them(world):
+    from godot_studio.assets import agent_settings
+
+    assert agent_settings(None) == agent_settings({"provider": "own", "model": "m"}) == agent_settings({"provider": "local", "model": ""}) == {"provider": "local"}
+    assert agent_settings({"cli": "claude", "provider": "local", "model": "owner/name-GGUF"}) == {"provider": "local", "model": "owner/name-GGUF"}
+    assert agent_settings({"cli": "shell", "provider": "openrouter", "model": "a/b"}) == {"provider": "local"}
+
+
 def test_models_from_blender(world):
     create(world, assets={"provider": "anthropic"})
     url = "/api/games/my-game/models"

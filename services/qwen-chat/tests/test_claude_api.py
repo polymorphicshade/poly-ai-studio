@@ -52,6 +52,18 @@ def test_a_message(client):
     assert model["id"] == model["display_name"] == "mock" and model["type"] == "model" and model["max_input_tokens"] == 65536
 
 
+def test_another_model_for_one_request(client):
+    loaded = lambda: client.get("/api/health").json()["loaded"]
+    assert ask(client, user("Hi"), use_model="owner/other-GGUF:Q4_K_M").status_code == 200 and loaded() == "other-GGUF:Q4_K_M"
+    counted = client.post("/v1/messages/count_tokens", json={"model": "m", "messages": [user("one two three")], "use_model": "owner/other-GGUF:Q4_K_M"})
+    assert counted.json() == {"input_tokens": 4} and loaded() == "other-GGUF:Q4_K_M"  # counting doesn't bring the other one back
+    r = ask(client, user("Hi"), use_model="../elsewhere.gguf")
+    assert r.status_code == 400 and "does not exist" in r.json()["error"]["message"]
+    ask(client, user("Hi"))
+    assert loaded() == "mock"
+    assert "use_model" not in convert(use_model="a/b")  # llama.cpp doesn't need to know
+
+
 def test_a_streamed_message(client):
     events = stream(client, user("Hi"), thinking={"type": "adaptive"})
     assert events[0] == {"type": "ping"} and events[1]["type"] == "message_start" and events[-1]["type"] == "message_stop"

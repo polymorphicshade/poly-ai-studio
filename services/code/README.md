@@ -10,7 +10,7 @@ Runs [Claude Code](https://code.claude.com/docs) and [OpenCode](https://opencode
 
 | Choice | What it uses |
 |---|---|
-| Qwen Chat | The model in the Chat tab, without internet and free. Its requests take turns on the GPU with the other tools. It holds `CHAT_CONTEXT` tokens (64K by default), which is little for this kind of work |
+| Qwen Chat | The model in the Chat tab, or any other you choose: one that is on the disk, or one from Hugging Face by its name. Without internet and free. Its requests take turns on the GPU with the other tools. It holds `CHAT_CONTEXT` tokens (64K by default), which is little for this kind of work |
 | Anthropic, OpenRouter | Your key from AI Studio's settings. The agents never get to see it: they have a token of their own that is only good for asking models through this service |
 | Sign in inside of it | Whatever the agent offers itself, such as a Claude subscription: `/login` in Claude Code, `/connect` in OpenCode. The sign-in is kept in the home folder |
 

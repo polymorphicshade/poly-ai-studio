@@ -286,7 +286,7 @@ class Runs:
         async def work(run: Run) -> None:
             run.total = settings.steps
             entry = {"id": uuid.uuid4().hex[:8], "role": "assistant", "text": "", "steps": run.steps, "version": None, "error": None, "time": 0.0,
-                     "model": settings.model or {"local": "Qwen Chat", "anthropic": "Anthropic"}.get(settings.provider, ""), "tokens": run.tokens}
+                     "model": settings.who, "tokens": run.tokens}
             run.message = "Opening the scene"
             try:
                 scene = await self._scene(project)

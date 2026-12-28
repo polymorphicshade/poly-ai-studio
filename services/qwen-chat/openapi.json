@@ -31,7 +31,7 @@
      "model"
     ],
     "summary": "The models that are on the disk",
-    "description": "``model`` is what to put in ``use_model`` of `/v1/chat/completions`. ``own``: from your own folder, not downloaded.",
+    "description": "``model`` is what to put in ``use_model`` of `/v1/chat/completions` and `/v1/messages`. ``own``: from your own folder, not downloaded.",
     "operationId": "list_models_api_models_get",
     "responses": {
      "200": {
@@ -1515,8 +1515,21 @@
      "model": {
       "type": "string",
       "title": "Model",
-      "description": "Any name: the configured model answers",
+      "description": "Any name: the configured model answers, or the one in `use_model`",
       "default": ""
+     },
+     "use_model": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Use Model",
+      "description": "Answer with this model instead of the configured one, as in `/v1/chat/completions`"
      },
      "messages": {
       "items": {
@@ -1631,8 +1644,21 @@
      "model": {
       "type": "string",
       "title": "Model",
-      "description": "Any name: the configured model answers",
+      "description": "Any name: the configured model answers, or the one in `use_model`",
       "default": ""
+     },
+     "use_model": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 500
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Use Model",
+      "description": "Answer with this model instead of the configured one, as in `/v1/chat/completions`"
      },
      "messages": {
       "items": {

@@ -146,6 +146,22 @@ def test_other_providers(world):
     assert not {"output_config", "fallbacks"} & world.model.requests[-1].body.keys()
 
 
+def test_a_local_model_of_your_choice(world):
+    project = world.project()
+    world.ask(project, "x", "Hi.")
+    assert world.settled(project)["chat"][-1]["model"] == "Qwen Chat" and "use_model" not in world.model.requests[-1].body
+    url = "/api/projects/my-castle"
+    for model, name in (("owner/name-GGUF:Q4_K_M", "name-GGUF:Q4_K_M"), ("https://huggingface.co/owner/name/blob/main/big%20one-Q8_0.gguf", "big one-Q8_0")):
+        assert world.client.patch(url, json={"settings": {"model": model}}).status_code == 200
+        world.ask(project, "x", "Hi.")
+        assert world.settled(project)["chat"][-1]["model"] == name
+        request = world.model.requests[-1]
+        assert request.path == "/v1/messages" and request.body["use_model"] == model and request.body["model"] == "qwen"
+    # A name from OpenRouter looks like one from Hugging Face, and must not begin a download.
+    world.client.patch(url, json={"settings": {"provider": "openrouter", "model": "a/b"}})
+    assert world.client.patch(url, json={"settings": {"provider": "local"}}).json()["settings"]["model"] == ""
+
+
 def test_going_back(world):
     project = world.project()
     for name in ("A", "B"):

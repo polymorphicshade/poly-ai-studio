@@ -5,6 +5,7 @@ also ask the Godot service for 3D models and versions of that game: for nothing 
 
 from __future__ import annotations
 
+import json
 import re
 
 import httpx
@@ -25,6 +26,15 @@ RETURNED = ("content-type", "content-encoding", "retry-after", "request-id", "x-
 def _error(message: str, status: int) -> JSONResponse:
     """In the form that programs for either API understand."""
     return JSONResponse({"type": "error", "error": {"type": "api_error", "message": message}}, status)
+
+
+def _with_model(body: bytes, model: str) -> bytes:
+    """A request to Qwen Chat, which only answers with another model than its own if ``use_model`` says so. The agents don't know that."""
+    try:
+        request = json.loads(body)
+    except ValueError:
+        return body  # Qwen Chat says what is wrong with it
+    return json.dumps(request | {"use_model": model}).encode() if isinstance(request, dict) else body
 
 
 def create_relay(settings: Settings, instances: Instances, transport: httpx.AsyncBaseTransport | None = None) -> Starlette:
@@ -48,8 +58,11 @@ def create_relay(settings: Settings, instances: Instances, transport: httpx.Asyn
         else:
             target = f"/{path}" if provider == "local" else f"/providers/{provider}/{path}"
         query = f"?{request.url.query}" if request.url.query else ""
+        body = await request.body()
+        if body and provider == "local" and not about_game and (model := instance["setup"].get("model")):
+            body = _with_model(body, model)
         try:
-            response = await client.send(client.build_request(request.method, target + query, headers=headers, content=await request.body() or None), stream=True)
+            response = await client.send(client.build_request(request.method, target + query, headers=headers, content=body or None), stream=True)
         except httpx.HTTPError as e:
             return _error(f"AI Studio's gateway can't be reached: {e or type(e).__name__}", 502)
 

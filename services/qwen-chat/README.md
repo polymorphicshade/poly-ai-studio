@@ -41,7 +41,7 @@ For a split model, any one of its parts will do. The vision part (`mmproj-*.gguf
 - Pictures, videos, tools and thinking only work with models that can handle them.
 - In the API, it is the `model` of a chat: `POST /api/chats` and `PATCH /api/chats/{id}`.
 
-**Another model for one request.** `POST /v1/chat/completions` takes `use_model`, with the same values as above (your own files only from `CHAT_MODELS_DIR`). It loads in place of the running model once that has finished its replies, and the next request without `use_model` brings the configured one back. `GET /api/models` lists what is on the disk. This is how Character gives a character a model of its own.
+**Another model for one request.** `POST /v1/chat/completions` and `POST /v1/messages` take `use_model`, with the same values as above (your own files only from `CHAT_MODELS_DIR`). It loads in place of the running model once that has finished its replies, and the next request without `use_model` brings the configured one back. `GET /api/models` lists what is on the disk. This is how characters, assistants, 3D projects and coding agents can have a model of their own.
 
 ### Uncensored Qwen4
 ```ini

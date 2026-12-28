@@ -33,9 +33,12 @@ What the game needs:
 
 
 def agent_settings(agent: dict[str, Any] | None) -> dict[str, Any]:
-    """Who builds the models, unless somebody chose: the same provider as the agent's, as far as Blender knows it."""
-    provider, model = (agent or {}).get("provider"), (agent or {}).get("model") or ""
-    return {"provider": provider, "model": model} if provider in ("anthropic", "openrouter") and (agent or {}).get("cli") != "shell" else {"provider": "local"}
+    """Who builds the models, unless somebody chose: the same provider and model as the agent's, as far as Blender knows it."""
+    agent = agent or {}
+    provider, model = agent.get("provider", "local"), agent.get("model") or ""
+    if provider not in ("local", "anthropic", "openrouter") or agent.get("cli") == "shell" or (provider == "local" and not model):
+        return {"provider": "local"}
+    return {"provider": provider, "model": model}
 
 
 class Assets:

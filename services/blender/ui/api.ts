@@ -1,4 +1,5 @@
 import { getJson } from "@/lib/api"
+import { shortName } from "@/lib/chat-models"
 
 export const API = "/api/blender"
 
@@ -55,7 +56,7 @@ export const imageUrl = (project: string, name: string) => `${projectUrl(project
 export const versionUrl = (project: string, version: string) => `${projectUrl(project)}/versions/${version}`
 
 /** Who does the work, in a few words. */
-export const worker = ({ provider, model }: Settings) => model || { local: "Qwen Chat", anthropic: "Anthropic", openrouter: "OpenRouter" }[provider]
+export const worker = ({ provider, model }: Settings) => (provider === "local" ? shortName(model) : model) || { local: "Qwen Chat", anthropic: "Anthropic", openrouter: "OpenRouter" }[provider]
 
 /** What there is to see of Blender for a project: it, a way to open it, another project, or the reason why browsers don't show it. */
 export const desktopView = ({ running, project }: Desktop, id: string, secure: boolean) => (!secure ? "insecure" : running && project === id ? "open" : running && project ? "other" : "closed")

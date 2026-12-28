@@ -9,6 +9,7 @@ describe("Code", () => {
   it("says what an instance runs with", () => {
     expect(summary(SETUP)).toBe("Claude Code · Qwen Chat")
     expect(summary({ ...SETUP, cli: "opencode", provider: "openrouter", model: "a/b" })).toBe("OpenCode · a/b")
+    expect(summary({ ...SETUP, model: "owner/name-GGUF:Q4_K_M" })).toBe("Claude Code · name-GGUF:Q4_K_M")
     expect(summary({ ...SETUP, provider: "own" })).toBe("Claude Code")
     expect(summary({ ...SETUP, cli: "shell" })).toBe("Shell")
   })

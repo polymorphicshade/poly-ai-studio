@@ -1,5 +1,6 @@
 import { Loader2 } from "lucide-react"
 import { useId, useState } from "react"
+import { ModelField } from "@/components/chat-model"
 import { Field, Hint, Notice, Row, Section, Segmented, SelectField, SwitchField, TextField } from "@/components/fields"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -30,13 +31,14 @@ export function SetupFields({ setup, change, options }: { setup: Setup; change: 
             onChange={(v) => change({ provider: v as Provider, model: "", context: null })}
             options={(Object.keys(PROVIDERS) as Provider[]).map((value) => ({ value, label: PROVIDERS[value] }))}
             hint={{
-              local: `The model in the Chat tab. It holds ${local}K tokens, which long sessions fill up: CHAT_CONTEXT in .env changes that`,
+              local: `Free and private. It holds ${local}K tokens, which long sessions fill up: CHAT_CONTEXT in .env changes that`,
               anthropic: "Billed to your key. The agent never gets to see the key itself",
               openrouter: "Billed to your key. The agent never gets to see the key itself",
               own: "With a subscription or a key of its own. The sign-in is kept in its home folder",
             }[setup.provider]}
           />
           <Notice>{error}</Notice>
+          {setup.provider === "local" && <ModelField label="Which one" value={setup.model} onChange={(model) => change({ model })} />}
           {setup.provider === "anthropic" && models && (
             <SelectField label="Which one" value={setup.model} onChange={setModel} options={[{ value: "", label: "The usual one" }, ...models.map((m) => ({ value: m.id, label: m.name }))]} />
           )}

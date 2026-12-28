@@ -13,7 +13,7 @@ Makes games with [Godot](https://godotengine.org) 4.8. You say what kind of game
 
 ## Who does the work
 
-The agent has the same choices as in the Code tab: Qwen Chat on this machine, your Anthropic or OpenRouter key, or a sign-in of its own. Games are hard for small models. With Qwen Chat, ask for something simple, one step at a time; `CHAT_CONTEXT` limits how much it can keep in mind.
+The agent has the same choices as in the Code tab: Qwen Chat on this machine, your Anthropic or OpenRouter key, or a sign-in of its own. Games are hard for small models. With Qwen Chat, you can choose another local model than that of the Chat tab. Ask for something simple, one step at a time; `CHAT_CONTEXT` limits how much it can keep in mind.
 
 With **Work without asking**, the agent writes and tries things without asking you each time, which suits games. It can reach its game, its home folder, the internet and your local network.
 
@@ -32,7 +32,7 @@ It also has the descriptions of all of Godot's classes, because models know olde
 
 The [Blender service](../blender/README.md) builds them, each in a project of its own that you also find in the 3D tab. The agent orders what it needs. You can order some too, take one over that you made in the 3D tab, or open one there and change it by hand; **Take over** then brings it into the game. They are in the game's folder `models` as `.glb`.
 
-Who builds them can be somebody else than the agent: the button at the top of the tab "3D models" chooses. To begin with, it is the agent's provider, or Qwen Chat.
+Who builds them can be somebody else than the agent: the button at the top of the tab "3D models" chooses. To begin with, it is the agent's provider and model, or Qwen Chat.
 
 ## Versions
 

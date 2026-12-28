@@ -20,14 +20,14 @@ from typing import Any
 
 from .config import Settings
 from .docker import Docker, DockerError, Terminal
-from .models import NewInstance, Setup, folder_name
+from .models import NewInstance, Setup, folder_name, short_name
 
 log = logging.getLogger("uvicorn.error")
 
 LABEL = "ai-studio.code"
 AGENT = 1000  # the user in the containers
 LEAVE = b"\x1b[5;30012~"  # see agent/tmux.conf
-LOCAL = "qwen"  # any name does: there is one model
+LOCAL = "qwen"  # any name does: relay.py says which model it is
 DEFAULT_MODEL = "claude-opus-5-6"
 
 
@@ -194,7 +194,7 @@ class Instances:
                     config["model"] = model
             else:
                 model = model or DEFAULT_MODEL
-                about: dict[str, Any] = {"name": "Qwen Chat" if local else model}
+                about: dict[str, Any] = {"name": short_name(setup.model) if local else model}
                 if context:
                     about["limit"] = {"context": context, "output": min(32_000, context // 4)}
                 config |= {"model": f"ai-studio/{model}", "small_model": f"ai-studio/{model}", "provider": {"ai-studio": {

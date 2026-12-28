@@ -133,7 +133,7 @@ class Agent:
 
     def _request(self, settings: Settings, live: bool = False) -> dict[str, Any]:
         """What is the same in every round."""
-        model = settings.model or (DEFAULT_MODEL if settings.provider == "anthropic" else "qwen")
+        model = "qwen" if settings.provider == "local" else settings.model or DEFAULT_MODEL  # Qwen Chat takes any name there
         out: dict[str, Any] = {
             "model": model, "max_tokens": 16_000,
             "system": SYSTEM.replace("{look}", LOOK if settings.sees else BLIND).replace("{who}", TOGETHER if live else ALONE).replace("{window}", WINDOWS[live]),
@@ -141,6 +141,8 @@ class Agent:
         }
         if settings.provider == "local":
             out["output_config"] = {"effort": settings.effort}
+            if settings.model:
+                out["extra_body"] = {"use_model": settings.model}
         elif settings.provider == "anthropic":
             out["cache_control"] = {"type": "ephemeral"}
             if re.match(r"claude-(opus|sonnet|fable|mythos|haiku)-5", model):  # older ones differ in what they take

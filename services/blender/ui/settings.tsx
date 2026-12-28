@@ -1,5 +1,6 @@
 import { Loader2 } from "lucide-react"
 import { useId, useState } from "react"
+import { ModelField } from "@/components/chat-model"
 import { Hint, Notice, NumberField, SelectField, SwitchField, TextField } from "@/components/fields"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -8,7 +9,7 @@ import { useModels } from "@/lib/providers"
 import type { Settings } from "./api"
 
 const HINTS = {
-  local: "The model in the Chat tab. Free and private. Large scenes are hard for it: ask for one thing at a time",
+  local: "On this machine, free and private. Large scenes are hard for it: ask for one thing at a time",
   anthropic: "Billed to your key in the settings of AI Studio. The scene's pictures and code are sent there",
   openrouter: "Billed to your key in the settings of AI Studio. The scene's pictures and code are sent there",
 }
@@ -41,6 +42,7 @@ export function SettingsDialog({ settings, onSave, onClose }: { settings: Settin
         >
           <SelectField label="Model" value={s.provider} hint={HINTS[s.provider]} onChange={(v) => change({ provider: v as Settings["provider"], model: "" })} options={[{ value: "local", label: "Qwen Chat, on this machine" }, { value: "anthropic", label: "Anthropic" }, { value: "openrouter", label: "OpenRouter" }]} />
           <Notice>{noModels}</Notice>
+          {s.provider === "local" && <ModelField label="Which one" value={s.model} onChange={(model) => change({ model })} />}
           {s.provider === "anthropic" && models && <SelectField label="Which one" value={s.model} onChange={(model) => change({ model })} options={[{ value: "", label: "Claude Opus 5.6 (recommended)" }, ...models.map((m) => ({ value: m.id, label: m.name }))]} />}
           {s.provider === "anthropic" && <Hint>If its safety checks decline a harmless request, Anthropic lets another of its models answer it. Claude Opus 5.6 needs an account in which data is kept for 30 days.</Hint>}
           {s.provider === "openrouter" && (

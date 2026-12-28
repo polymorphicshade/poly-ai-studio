@@ -114,7 +114,8 @@ class Message(BaseModel):
     """Anthropic's Messages request. Fields that only concern Anthropic's servers are ignored."""
 
     model_config = ConfigDict(extra="allow")
-    model: str = Field("", description="Any name: the configured model answers")
+    model: str = Field("", description="Any name: the configured model answers, or the one in `use_model`")
+    use_model: str | None = Field(None, max_length=500, description="Answer with this model instead of the configured one, as in `/v1/chat/completions`")
     messages: list[dict[str, Any]]
     system: str | list[dict[str, Any]] | None = None
     tools: list[dict[str, Any]] | None = None
@@ -240,7 +241,7 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
 
     @app.get("/api/models", tags=["model"], summary="The models that are on the disk")
     async def list_models():
-        """``model`` is what to put in ``use_model`` of `/v1/chat/completions`. ``own``: from your own folder, not downloaded."""
+        """``model`` is what to put in ``use_model`` of `/v1/chat/completions` and `/v1/messages`. ``own``: from your own folder, not downloaded."""
         return {"default": describe(settings.model), "models": await asyncio.to_thread(on_disk, settings)}
 
     @app.post("/api/load", tags=["model"], summary="Load the model now instead of with the next message",
@@ -601,7 +602,7 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
 
         async def run() -> AsyncIterator[dict[str, Any]]:
             """The events if the answer is streamed, or else all of it at once."""
-            await engine.ensure(release)
+            await engine.ensure(release, body.use_model)
             request = await asyncio.to_thread(claude_api.to_llama, body.model_dump(exclude_unset=True), engine.efforts, engine.context * 7 // 10)
             if count:
                 async with engine.request(request, "/v1/messages/count_tokens") as response:

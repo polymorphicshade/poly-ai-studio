@@ -53,7 +53,7 @@ If it stays black, try `BLENDER_WAYLAND=false`. Without this container (`docker 
 
 The button under the project's name chooses who does the work.
 
-- **Qwen Chat** is on this machine, free and private. Ask for one thing at a time, and start simple. `CHAT_CONTEXT` limits how much it can do in one request; when it is full, what was built is kept, and "go on" continues.
+- **Qwen Chat** is on this machine, free and private. It uses the model of the Chat tab, or any other you choose: one that is on the disk, or one from Hugging Face by its name. It has to be able to use tools; turn off "It can see pictures" if it only knows text. Ask for one thing at a time, and start simple. `CHAT_CONTEXT` limits how much it can do in one request; when it is full, what was built is kept, and "go on" continues.
 - **Anthropic** and **OpenRouter** use your key from AI Studio's settings, and bill you. The requests, the code and the pictures of the scene are sent there. With Anthropic, the usual model is Claude Opus 5.6, which needs an account in which data is kept for 30 days. If its safety checks decline a harmless request, Anthropic answers it with another of its models.
 
 Models work much better if they can see. For one that only knows text, turn **It can see pictures** off.

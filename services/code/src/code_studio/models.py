@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from typing import Annotated, Literal
+from urllib.parse import unquote
 
 from pydantic import BaseModel, Field, StringConstraints, model_validator
 
@@ -12,6 +13,7 @@ Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max
 Folder = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9._-]{0,59}$")]
 Repository = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500, pattern=r"^((https?|ssh|git)://[^\s-]\S*|[\w.-]+@[\w.-]+:\S+)?$")]
 Line = Annotated[str, StringConstraints(strip_whitespace=True, max_length=200, pattern=r"^[^\x00-\x1f\x7f]*$")]
+Model = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500, pattern=r"^[^\x00-\x1f\x7f]*$")]
 # The Godot service makes these folders, and names them like this.
 Game = Annotated[str, StringConstraints(pattern=r"^[a-z0-9][a-z0-9-]{0,59}$")]
 KEYS = ("Enter", "Escape", "Tab", "BTab", "Up", "Down", "Left", "Right", "PageUp", "PageDown", "Space", "BSpace", "C-c", "C-d", "C-l")
@@ -22,7 +24,8 @@ class Setup(BaseModel):
     cli: Cli = Field("claude", description="claude: Claude Code, opencode: OpenCode, shell: only a shell")
     provider: Provider = Field("local", description="Where its model comes from. local: Qwen Chat. anthropic and openrouter: with the key in AI Studio's "
                                                     "settings, which the agent doesn't get to see. own: sign in inside of it")
-    model: Line = Field("", description="The provider's name of the model. Needed for openrouter; empty: the usual one")
+    model: Model = Field("", description="The provider's name of the model. Needed for openrouter; empty: the usual one. For local: anything that `CHAT_MODEL` "
+                                         "can be, or a `model` from `GET /api/qwen-chat/models`")
     context: int | None = Field(None, ge=1000, le=10_000_000, description="How much that model can hold, in tokens, if it is known")
     auto_approve: bool = Field(False, description="Let it do everything without asking. It can only reach its own two folders, and the internet")
     git_name: Line = Field("", description="The author of its commits")
@@ -61,6 +64,11 @@ class Input(BaseModel):
     text: str = Field("", max_length=50_000)
     enter: bool = Field(True, description="Press Enter after the text")
     key: Literal[KEYS] | None = Field(None, description="Press this key instead")
+
+
+def short_name(model: str) -> str:
+    """Of a local model, which can be the address of a file."""
+    return unquote(model).rstrip("/").rpartition("/")[2].removesuffix(".gguf") or "Qwen Chat"
 
 
 def folder_name(name: str) -> str:

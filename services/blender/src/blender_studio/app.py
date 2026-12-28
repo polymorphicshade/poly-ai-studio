@@ -148,8 +148,11 @@ def create_app(config: Config, http_client: Any = None) -> FastAPI:
     async def change(project_id: str, new: ChangeProject):
         project = store.get(project_id)
         if new.settings is not None:
+            before = project["settings"]
+            if new.settings.get("provider", before["provider"]) != before["provider"]:
+                before = before | {"model": ""}  # one provider's name means something else to another one, such as a download
             try:
-                project["settings"] = Settings(**project["settings"] | new.settings).model_dump()
+                project["settings"] = Settings(**before | new.settings).model_dump()
             except ValidationError as e:
                 raise HTTPException(422, "; ".join(f"{'.'.join(map(str, x['loc']))}: {x['msg']}".removeprefix(": ") for x in e.errors())) from e
         project["name"] = new.name or project["name"]

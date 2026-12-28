@@ -891,9 +891,9 @@
      },
      "model": {
       "type": "string",
-      "maxLength": 200,
+      "maxLength": 500,
       "title": "Model",
-      "description": "The provider's name of the model. Needed for openrouter; empty: the usual one",
+      "description": "The provider's name of the model. Needed for openrouter; empty: the usual one. For local: anything that `CHAT_MODEL` can be, or a `model` from `GET /api/qwen-chat/models`",
       "default": ""
      },
      "effort": {
