@@ -18,8 +18,10 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1
-RUN python -m venv /opt/venv
 ENV PATH=/opt/venv/bin:$PATH
+# The pip that comes with Python 3.10 is from 2023, and turns down a package of the CUDA index over the spelling of its name.
+RUN python -m venv /opt/venv \
+    && /opt/venv/bin/python -m pip install pip==26.3.1
 
 # Torch first, from the CUDA index, in its own layer: it is by far the largest and changes least.
 RUN pip install torch==2.7.1 torchvision==0.22.1 --index-url ${TORCH_INDEX}
