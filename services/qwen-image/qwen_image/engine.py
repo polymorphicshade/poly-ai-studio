@@ -355,6 +355,16 @@ class Engine:
             self.control_branch = cn.load_branch(report=hooks.status)
         return self.control_branch
 
+    def _keep_or_drop_branch(self) -> None:
+        """The branch waits in RAM for the next run, unless that leaves too little for the rest of the computer."""
+        from .models import available_ram_gb
+
+        ram = available_ram_gb()
+        if ram is not None and ram < 4:
+            log.info("Only %.1f GB of RAM is free, so the ControlNet is loaded again next time", ram)
+            self.control_branch = None
+            _free_memory()
+
     def detect_control(
         self,
         control_type: str,
@@ -462,6 +472,8 @@ class Engine:
             ctx = cn.build_context(self.pipe, width, height, control_image=cmap, inpaint_image=inpaint, mask=region)
             with cn.attached(self.pipe.transformer, branch, ctx, float(strength)):
                 imgs, seed = self._run(full, references, run_opts, hooks, variant, pipe_kwargs={"use_kv_cache": False})
+            del branch
+            self._keep_or_drop_branch()
 
         out, shifts = [], []
         for img in imgs:

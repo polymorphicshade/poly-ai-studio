@@ -68,6 +68,10 @@ ENV PATH=/opt/venv/bin:$PATH \
     TTS_OPENVOICE_DIR=/opt/vendor/OpenVoice \
     TTS_SERVE_ARGS=""
 
+# Without a fixed threshold, glibc keeps the RAM of models that have moved to the GPU or were dropped, in pieces that it
+# can't give back.
+ENV MALLOC_MMAP_THRESHOLD_=1048576 MALLOC_ARENA_MAX=2
+
 USER app
 WORKDIR /data
 VOLUME ["/data/cache", "/data/library"]

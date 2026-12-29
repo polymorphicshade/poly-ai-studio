@@ -58,7 +58,7 @@ def _failed(who: str, response: httpx.Response) -> StudioError:
 
 
 def _full(e: StudioError) -> bool:
-    """Whether the GPU's memory wasn't enough. All services say it with these words."""
+    """Whether the memory wasn't enough, the GPU's or the computer's. All services say it with these words."""
     return "out of memory" in str(e)
 
 
@@ -146,6 +146,7 @@ class Studio:
             except StudioError as e:
                 if begun or not _full(e):
                     raise
+                log.warning("%s", e)
             async for chunk in self._stream(request):
                 yield chunk
             self._set_room(0)  # it only runs with the GPU to itself
@@ -177,7 +178,7 @@ class Studio:
 
     def _set_room(self, gb: float) -> None:
         self.speech_gb = gb
-        log.warning("The GPU was too full for the chat and the speech model together. From now on, %s", f"the chat model leaves {gb:g} GB free"
+        log.warning("There wasn't enough memory for the chat and the speech model together. From now on, %s", f"the chat model leaves {gb:g} GB free"
                     if gb else "they take turns, until this service starts again")
 
     # ------------------------------------------------------------------ requests

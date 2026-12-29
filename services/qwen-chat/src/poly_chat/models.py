@@ -17,7 +17,7 @@ from urllib.parse import quote, unquote, urlsplit
 import httpx
 
 from .config import Settings
-from .gguf import has_draft_head
+from .gguf import has_draft_head, read_weights
 
 HUB = "https://huggingface.co"
 HUB_HOSTS = {"huggingface.co", "www.huggingface.co", "hf.co"}
@@ -25,6 +25,7 @@ HUB_HOSTS = {"huggingface.co", "www.huggingface.co", "hf.co"}
 PREFERRED = ["UD-IQ4_XS", "Q4_K_M", "IQ4_XS", "Q4_K_S", "Q4_K", "Q8_0"]
 QUANT = r"(?:UD-)?(?:I?Q|BF|F|TQ)\d[\w-]*"
 SHARD = re.compile(r"-(\d{5})-of-(\d{5})$")
+EXPERTS = re.compile(r"\.ffn_(up|down|gate|gate_up)_(ch)?exps")
 DRAFT = re.compile(r"mtp[-_.]", re.I)
 NOT_A_MODEL = re.compile(r"(mtp|dflash\d?|eagle\d?|dspark|draft)[-_.]|.*(mmproj|imatrix)", re.I)
 UNQUANTIZED = {"BF16": "bf16", "F16": "f16", "F32": "f32", "Q8_0": "q8_0"}  # written by the converter itself
@@ -436,6 +437,19 @@ def _has_draft_head(model: Path) -> bool:
         return has_draft_head(model)
     except (OSError, ValueError) as e:
         raise ModelError(f"{model.name} can't be read: {e}") from e
+
+
+def weights(files: ModelFiles) -> Optional[tuple[int, int]]:
+    """MiB that the model needs on the GPU or in RAM, and how much of that is experts. None if its files don't say."""
+    model, label = files.model, SHARD.sub("", files.model.stem)
+    try:
+        parts = [p for p in model.parent.iterdir() if p.suffix.lower() == ".gguf" and SHARD.sub("", p.stem) == label] if SHARD.search(model.stem) else [model]
+        # llama.cpp leaves tables this large on the disk, and reads from them what it needs.
+        sizes = [(name, size) for part in parts for name, size in read_weights(part).items() if size <= 4 * 1024**3]
+        whole = sum(size for _, size in sizes) + sum(p.stat().st_size for p in (files.mmproj, files.draft) if p)
+    except (OSError, ValueError):
+        return None
+    return whole // 1024**2, sum(size for name, size in sizes if EXPERTS.search(name)) // 1024**2
 
 
 def _fingerprint(folder: Path) -> str:

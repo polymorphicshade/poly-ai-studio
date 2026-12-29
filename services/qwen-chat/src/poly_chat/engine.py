@@ -20,10 +20,13 @@ from typing import Any, AsyncIterator, Callable, Optional
 import httpx
 
 from .config import Settings
-from .models import GB, ModelError, ModelFiles, Resolver, describe, parse_chosen
+from .models import GB, ModelError, ModelFiles, Resolver, describe, parse_chosen, weights
 from .winjob import end_with_this_process
 
 MARGIN = 1024  # MiB of GPU memory that llama.cpp keeps free by itself
+WORKING = 2048  # MiB of it that a model needs beside its weights, about
+RAM_MARGIN = 4096  # MiB of RAM to leave for everything else on the computer
+MOE_CACHE = "--moe-cache-fit --moe-cache-mib --n-cpu-moe -ncmoe --cpu-moe -cmoe --override-tensor -ot"
 VRAM_QUERY = ["nvidia-smi", "--query-gpu=memory.free,memory.total", "--format=csv,noheader,nounits"]
 
 
@@ -99,10 +102,21 @@ def prompt_cache(free: Optional[int]) -> int:
     return 2048 if free is None else min(8192, max(1024, free // 8))
 
 
-def build_command(settings: Settings, files: ModelFiles, port: int, leave: int = 0, ram: Optional[int] = None) -> list[str]:
+def place(whole: int, experts: int, vram: Optional[int], ram: Optional[int]) -> tuple[bool, int]:
+    """Whether to use llama.cpp's cache for experts, and how much RAM the model takes then. All in MiB; ``vram``: what it may use.
+
+    When a model doesn't fit on the GPU, the cache needs all of the experts in RAM. If they don't fit there, they are read from the disk
+    over and over, and push everything else out of the RAM: the whole computer slows down to a crawl. Without the cache, only the part
+    that the GPU has no room for is in RAM."""
+    cache = ram is None or experts + RAM_MARGIN <= ram
+    over = 0 if vram is None else max(0, whole + WORKING - vram)
+    return cache, experts if over and cache and experts else over
+
+
+def build_command(settings: Settings, files: ModelFiles, port: int, leave: int = 0, ram: Optional[int] = None, cache: bool = True) -> list[str]:
     """The llama-server command. A flag given in CHAT_ENGINE_ARGS replaces the one set here.
 
-    ``leave``: MiB of GPU memory to keep free for others. ``ram``: MiB of RAM that are free."""
+    ``leave``: MiB of GPU memory to keep free for others. ``ram``: MiB of RAM that are free beside the model. ``cache``: see place()."""
     given = {a.split("=", 1)[0] for a in settings.engine_args}
     # Absolute paths, because the server runs in its own folder.
     server = str(Path(settings.tool("llama-server") or "llama-server").resolve())
@@ -122,8 +136,10 @@ def build_command(settings: Settings, files: ModelFiles, port: int, leave: int =
     default("--cache-type-v -ctv", "q8_0")
     default("--cache-ram -cram", str(prompt_cache(ram)))
     # Everything on the GPU if it fits. If not, the experts stay in RAM and the GPU caches the busiest ones.
+    # Without this flag, llama.cpp puts as many of them on the GPU as fit, and the CPU computes the others.
     # Not next to flags that place the experts by hand: llama.cpp then picks wrong and runs out of memory.
-    default("--moe-cache-fit --moe-cache-mib --n-cpu-moe -ncmoe --cpu-moe -cmoe --override-tensor -ot")
+    if cache:
+        default(MOE_CACHE)
     if files.mtp and "--spec-type" not in given:
         command += ["--spec-type", "draft-mtp"]
         default("--spec-draft-n-max", "2")
@@ -272,8 +288,7 @@ class Engine:
         if self.settings.mock:
             command = [sys.executable, "-m", "poly_chat.mock_server", "--port", str(port), "--ctx-size", str(self.settings.context)]
         else:
-            leave = still_to_leave(self.leave_gb, await asyncio.to_thread(read_vram)) if self.leave_gb else 0
-            command = build_command(self.settings, files, port, leave, read_free_ram())
+            command = await asyncio.to_thread(self._command, files, port)
             # llama.cpp looks for its libraries and GPU backends next to the program.
             cwd = str(Path(command[0]).parent)
             env["LD_LIBRARY_PATH"] = os.pathsep.join(filter(None, [cwd, env.get("LD_LIBRARY_PATH")]))
@@ -301,6 +316,21 @@ class Engine:
         except (httpx.HTTPError, ValueError) as e:
             raise EngineError(f"The model server started but doesn't answer: {e or type(e).__name__}") from e
         self.files, self.state = files, "ready"
+
+    def _command(self, files: ModelFiles, port: int) -> list[str]:
+        """The command for the memory that is free now."""
+        vram, ram, sizes = read_vram(), read_free_ram(), weights(files)
+        leave = still_to_leave(self.leave_gb, vram) if self.leave_gb else 0
+        by_hand = {a.split("=", 1)[0] for a in self.settings.engine_args} & set(MOE_CACHE.split())
+        if sizes is None or by_hand:
+            return build_command(self.settings, files, port, leave, ram)
+        cache, needed = place(*sizes, round(vram["free_gb"] * 1024) - MARGIN - leave if vram else None, ram)
+        print(f"The model takes {sizes[0]} MiB, about {needed} of it in RAM, where {'?' if ram is None else ram} MiB are free", flush=True)
+        if self.leave_gb and ram is not None and needed + RAM_MARGIN > ram:
+            # Characters look for "out of memory", and then let the models take turns.
+            raise EngineError(f"To leave {self.leave_gb:g} GB of the GPU to others, about {needed / 1024:.1f} GB of the model would have to be in RAM. "
+                              f"Only {ram / 1024:.1f} GB is free, so the computer would run out of memory.", 503)
+        return build_command(self.settings, files, port, leave, None if ram is None else ram - needed, cache)
 
     async def _read_log(self, process: asyncio.subprocess.Process) -> None:
         while True:

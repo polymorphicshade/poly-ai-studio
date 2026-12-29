@@ -10,7 +10,8 @@ import pytest
 from conftest import gguf, qwen
 from poly_chat import models
 from poly_chat.config import DEFAULT_MODEL, Settings
-from poly_chat.engine import build_command, prompt_cache, read_free_ram, still_to_leave
+from poly_chat import engine
+from poly_chat.engine import Engine, EngineError, build_command, place, prompt_cache, read_free_ram, still_to_leave
 from poly_chat.models import HubRef, LocalRef, ModelError, ModelFiles, Resolver, choices, on_disk, parse_chosen, parse_ref
 from poly_chat.replies import build_request
 
@@ -346,6 +347,49 @@ def test_what_was_read_before_stays_within_the_ram(settings, tmp_path):
     assert args[args.index("--cache-ram") + 1] == "3250"
     settings.engine_args = ["-cram", "512"]
     assert "--cache-ram" not in build_command(settings, ModelFiles("m", Path("m.gguf")), 1234)
+
+
+def test_what_a_model_weighs(tmp_path):
+    mib = 1024**2
+    first = gguf(tmp_path / "m-00001-of-00002.gguf", {"blk.0.ffn_up_exps.weight": 2 * mib, "blk.0.ffn_up_shexp.weight": mib}, general__architecture="x")
+    gguf(tmp_path / "m-00002-of-00002.gguf", {"blk.1.ffn_gate_exps.weight": 3 * mib}, split__no=1)
+    gguf(tmp_path / "other.gguf", {"blk.0.ffn_up_exps.weight": mib})
+    (tmp_path / "mmproj.gguf").write_bytes(bytes(4 * mib))
+    assert models.weights(ModelFiles("m", first, mmproj=tmp_path / "mmproj.gguf")) == (10, 5)
+    assert models.weights(ModelFiles("m", tmp_path / "other.gguf")) == (1, 1)
+    assert models.weights(ModelFiles("m", tmp_path / "missing.gguf")) is None
+
+
+@pytest.mark.parametrize("vram,ram,expected", [
+    (23_000, 12_000, (False, 0)),       # fits on the GPU, and if llama.cpp finds that it doesn't, only the rest goes to the RAM
+    (15_300, 12_000, (False, 7_148)),   # 16 GB of RAM: not all of the experts
+    (15_300, 28_000, (True, 17_100)),   # 32 GB
+    (15_300, None, (True, 17_100)),     # unknown (Windows)
+    (None, 12_000, (False, 0)),
+])
+def test_experts_only_go_to_the_ram_if_they_fit(vram, ram, expected):
+    assert place(20_400, 17_100, vram, ram) == expected
+    assert place(20_400, 0, vram, ram)[1] == (7_148 if vram == 15_300 else 0)  # without experts, only what the GPU has no room for
+
+
+def test_leaving_room_takes_ram(settings, monkeypatch):
+    monkeypatch.setattr(engine, "read_vram", lambda: {"free_gb": 23.5, "total_gb": 24})
+    monkeypatch.setattr(engine, "weights", lambda files: (20_400, 17_100))
+    ram = [28_000]
+    monkeypatch.setattr(engine, "read_free_ram", lambda: ram[0])
+    it, files = Engine(settings), ModelFiles("m", Path("m.gguf"))
+    it.leave_gb = 8
+    assert "--moe-cache-fit" in it._command(files, 1234)
+    ram[0] = 12_000
+    args = it._command(files, 1234)
+    assert "--moe-cache-fit" not in args and args[args.index("--fit-target") + 1] == "8704"
+    ram[0] = 9_000
+    with pytest.raises(EngineError, match="out of memory"):  # the words that the characters look for
+        it._command(files, 1234)
+    settings.engine_args = ["-ncmoe", "20"]
+    assert "--fit-target" in it._command(files, 1234)  # placed by hand
+    settings.engine_args, it.leave_gb = [], 0
+    assert "--fit-target" not in it._command(files, 1234)  # alone, it always starts
 
 
 def test_engine_command(settings):

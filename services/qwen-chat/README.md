@@ -56,13 +56,15 @@ CHAT_MODEL=bartowski/kitaniai_Qwen4-35B-A3B-Uncensored-GGUF:IQ4_XS
 |---|---|---|
 | 24 GB (RTX 3090, 4090) | `UD-IQ4_XS` (default) | All of it fits on the GPU |
 | 16 GB (RTX 4070 Ti Super, 4080) with 32 GB of RAM | `UD-IQ4_XS` (default) | The experts stay in RAM and the GPU caches the busiest ones |
-| 16 GB with less RAM | `UD-IQ2_XXS` | Small enough for the GPU alone, but less precise |
+| 16 GB with less RAM | `UD-IQ2_XXS` | Small enough for the GPU alone, but less precise. With a larger one, the part that doesn't fit is in RAM and computed by the CPU, which is slower |
 
 llama.cpp measures the free GPU memory each time it loads the model and arranges the model to match, so there is nothing to set per card. Another app that is using the GPU at that moment leaves less room and makes the model slower. AI Studio unloads its other tools first, so this only concerns programs outside it.
 
 The app also turns on the model's built-in draft head (MTP), which speeds up writing, and 8-bit context memory. Qwen4's 11.5 GB lookup table is read from disk as needed, so keep `MODELS_DIR` on an SSD.
 
 ### RAM
+
+When the default model doesn't fit on the GPU, llama.cpp's cache for experts needs all of them in RAM: 17 GB. The app only uses it if they fit there with 4 GB to spare. Otherwise only the part that the GPU has no room for is in RAM, which writes slower but doesn't bring the computer to a halt. The log says how much that is about: `The model takes … MiB, about … of it in RAM`. A request with `leave_gb` that would need more RAM than there is gets an error.
 
 llama.cpp keeps what it has read in RAM, so that it can go back to another chat without reading it again. By itself it uses up to 8 GB for that, which long chats fill. Next to a model that is partly in RAM, that can be more than the computer has, and it slows down to a crawl. So the app allows an eighth of the RAM that is free when the model loads, between 1 and 8 GB. To set it yourself, use `CHAT_ENGINE_ARGS=--cache-ram 4096` (in MiB; 0 turns it off). Less makes it slower to go back and forth between chats, or between the characters in a chat.
 

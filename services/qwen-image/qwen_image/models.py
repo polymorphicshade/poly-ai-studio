@@ -7,6 +7,7 @@ import gc
 import logging
 import sys
 from collections.abc import Callable
+from pathlib import Path
 
 from .variants import BASE_REPO, GGUF_REPO, Variant
 
@@ -16,9 +17,9 @@ log = logging.getLogger(__name__)
 _IGNORE_ALWAYS = ["assets/*", "*.png", "*.jpg", "*.webp", "*.md"]
 _TRANSFORMER_WEIGHTS = ["transformer/*.safetensors"]
 
-# What ``auto`` offloading leaves free beside the weights: RAM for everything else on the computer, and
-# GPU memory to sample with.
-RAM_MARGIN_GB = 4
+# What ``auto`` offloading leaves free beside the weights: RAM for everything else on the computer (the
+# ControlNet alone takes 4 GB of it), and GPU memory to sample with.
+RAM_MARGIN_GB = 8
 GPU_MARGIN_GB = 8
 
 
@@ -121,6 +122,20 @@ def resolve_offload(offload: str, pipe) -> str:
     return mode
 
 
+def check_ram(variant: Variant, path: str, offload: str) -> None:
+    """Refuse a model that isn't quantized if the RAM can't hold it: all of it goes there before any of it is on the
+    GPU, and the system would come to a halt or kill programs. Quantized ones go to the GPU bit by bit."""
+    if variant.quant != "none" or offload != "auto":
+        return
+    ram = available_ram_gb()
+    size = sum(p.stat().st_size for p in Path(path).glob("*/*.safetensors")) / 1024**3
+    if ram is not None and size > ram:
+        raise RuntimeError(
+            f"{variant.label} needs {size:.0f} GB of free RAM, and only {ram:.0f} GB is free, so the computer would run "
+            "out of memory. Choose a quantized model, such as GGUF Q8_0"
+        )
+
+
 def _dequantize_non_linear_gguf_params(model, dtype) -> None:
     """Turn GGUF-typed parameters outside linear layers into plain tensors.
 
@@ -151,6 +166,7 @@ def build_pipeline(variant: Variant, offload: str = "auto", report: Callable[[st
     from diffusers import PipelineQuantizationConfig, QwenImage21Pipeline
 
     path, gguf_path = download(variant, report)
+    check_ram(variant, path, offload)
     dtype = torch.bfloat16
     components: dict = {}
     quant_mapping: dict = {}

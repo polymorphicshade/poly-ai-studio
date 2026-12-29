@@ -10,12 +10,12 @@ from poly_chat.app import create_app
 from poly_chat.config import Settings
 
 
-def gguf(path, **metadata):
-    """Writes a GGUF file with metadata and no weights. Strings, ints and lists of strings."""
+def gguf(path, weights=None, **metadata):
+    """Writes a GGUF file with metadata (strings, ints and lists of strings), and weights of these sizes in bytes, multiples of 32."""
     def text(s):
         return struct.pack("<Q", len(s.encode())) + s.encode()
 
-    out = b"GGUF" + struct.pack("<IQQ", 3, 0, len(metadata))
+    out = b"GGUF" + struct.pack("<IQQ", 3, len(weights or {}), len(metadata))
     for key, value in metadata.items():
         out += text(key.replace("__", "."))
         if isinstance(value, str):
@@ -24,6 +24,12 @@ def gguf(path, **metadata):
             out += struct.pack("<II", 4, value)
         else:
             out += struct.pack("<IIQ", 9, 8, len(value)) + b"".join(text(v) for v in value)
+    place = 0
+    for name, size in (weights or {}).items():
+        out += text(name) + struct.pack("<IQQIQ", 2, size, 1, 0, place)
+        place += size
+    if weights:
+        out += bytes(-len(out) % 32 + place)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(out)
     return path

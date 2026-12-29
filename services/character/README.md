@@ -153,11 +153,12 @@ To give a single character other rules, open "System message" in its settings. F
 
 ## Speed
 
-The chat model of the default setup fills most of a 24 GB card. For a character that speaks, it leaves 8 GB of the GPU's memory free (`CHARACTER_SPEECH_GB`), so that the speech model fits next to it and both stay loaded from one reply to the next. The part of the chat model that no longer fits waits in RAM, which makes it write a little slower.
+The chat model of the default setup fills most of a 24 GB card. For a character that speaks, it leaves 8 GB of the GPU's memory free (`CHARACTER_SPEECH_GB`), so that the speech model fits next to it and both stay loaded from one reply to the next. The part of the chat model that no longer fits is in RAM, which makes it write slower: about 7 GB with 16 GB of RAM, and [17 GB](../qwen-chat/README.md#ram), which is faster, if there is room for that.
 
 - This only concerns characters. The next request to another tool, or to Qwen Chat itself, unloads the others as always, and Qwen Chat's model loads again with the whole GPU. The first spoken reply after that loads both models.
 - The native speakers of Qwen TTS are the fastest and need the least room. Other voices take a second model, which changes the sound.
 - If the room isn't enough, the speech service first drops what it loaded for other voices. If that doesn't help, it gets the GPU to itself for that reply, and the chat model leaves 4 GB more from then on, until this service starts again. The log says so. To start with more, raise `CHARACTER_SPEECH_GB`.
+- If there is too little RAM for that, the models take turns until this service starts again. The log says so. A smaller `CHARACTER_SPEECH_GB`, such as 5, needs less RAM and can be enough for the native speakers of Qwen TTS.
 - With `CHARACTER_SPEECH_GB=0`, the models take turns: each spoken reply loads the chat model, then the speech model.
 - The fastest is no voice at all.
 - What the model has read once, it doesn't read again as long as only the end changes. So a long conversation is read as a whole only when its start is summarized, when the model loads again, or when you change a character, the scene or a memory from outside of this conversation. With several characters, the model goes back to what it kept in RAM for each of them: see [RAM](../qwen-chat/README.md#ram).

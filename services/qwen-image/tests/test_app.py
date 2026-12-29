@@ -514,7 +514,8 @@ def test_api_unload_never_interrupts_a_job(client):
 @pytest.mark.parametrize(
     "ram, vram, total, mode",
     [
-        (9.5, 17.0, 24, "model"),  # room in RAM for what leaves the GPU
+        (14.0, 17.0, 24, "model"),  # room in RAM for what leaves the GPU
+        (9.5, 17.0, 24, "none"),  # it would fit, but leave too little for the rest of the computer
         (6.0, 17.0, 24, "none"),  # not in RAM, but the GPU can hold everything
         (6.0, 11.0, 24, "model"),  # in neither
         (None, 17.0, 24, "model"),  # unknown (Windows)
@@ -535,6 +536,21 @@ def test_auto_offload_needs_room_in_ram(monkeypatch, ram, vram, total, mode):
     monkeypatch.setattr(models, "placed_gb", lambda pipe: (5.0, 4.5))
     assert models.resolve_offload("auto", None) == mode
     assert models.resolve_offload("sequential", None) == "sequential"
+
+
+def test_a_model_that_the_ram_cannot_hold(tmp_path, monkeypatch):
+    from qwen_image import models
+    from qwen_image.variants import get_variant
+
+    (tmp_path / "vae").mkdir()
+    (tmp_path / "vae" / "model.safetensors").write_bytes(bytes(1024**2))
+    monkeypatch.setattr(models, "available_ram_gb", lambda: 0.0005)
+    with pytest.raises(RuntimeError, match="out of memory"):
+        models.check_ram(get_variant("bf16"), str(tmp_path), "auto")
+    models.check_ram(get_variant("bf16"), str(tmp_path), "model")  # asked for
+    models.check_ram(get_variant("gguf-q4_k_m"), str(tmp_path), "auto")
+    monkeypatch.setattr(models, "available_ram_gb", lambda: None)
+    models.check_ram(get_variant("bf16"), str(tmp_path), "auto")
 
 
 def test_memory_readings(tmp_path):
