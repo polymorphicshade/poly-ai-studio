@@ -18,6 +18,7 @@ One web UI and one REST API for text, audio, image and video models on your own 
 | Video | [Animation](services/animation/README.md) | The same in steps you can look at and correct: key poses from a video, drawn by Qwen Image and joined by Framepack |
 | Video | [Face](services/face/README.md) | Gives someone in a finished video the face of a picture, or keeps a face the same in every frame |
 | Video | [Talk](services/talk/README.md) | The face in a picture or a video says your text, with a voice or without one. For videos, and as the face of an assistant in your own apps |
+| Video | [Edit](services/edit/README.md) | A simple video editor, in which any clip can be changed with words: "Make it snow", "Replace the car with a horse" |
 | 3D | [Blender](services/blender/README.md) | 3D scenes and models, built by a model and by you in the same Blender, in the browser, with every version in Git, for Blender, Unity, Godot and others |
 | Code | [Code](services/code/README.md) | Claude Code and OpenCode in containers of their own, used in the browser |
 | Games | [Godot](services/godot/README.md) | Games that a coding agent writes, with 3D models from Blender and every version in Git. Play and share them in the browser, or export them for Windows, Linux and macOS |
@@ -51,9 +52,9 @@ To run only some of the tools, name them. The others show how to start them on t
 docker compose up -d --build gateway qwen-chat qwen-image
 ```
 
-Character and Assistant need `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`. Face needs `wan`, and `qwen-image` only to make or change pictures of faces. Talk needs `qwen-tts` or `chatterbox`, and `qwen-image` only to change faces with words. Blender and Code need `qwen-chat` unless they use another provider. Naming `blender` also starts the two containers in which Blender runs. Godot needs `code`, and `blender` for 3D models.
+Character and Assistant need `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`. Face needs `wan`, and `qwen-image` only to make or change pictures of faces. Talk needs `qwen-tts` or `chatterbox`, and `qwen-image` only to change faces with words. Edit needs `qwen-chat` only to word changes better. Blender and Code need `qwen-chat` unless they use another provider. Naming `blender` also starts the two containers in which Blender runs. Godot needs `code`, and `blender` for 3D models.
 
-The names are `gateway` (always needed), `qwen-chat`, `character`, `assistant`, `chatterbox`, `qwen-tts`, `stable-audio`, `ace-step`, `qwen-image`, `stable-diffusion`, `framepack`, `wan`, `animation`, `face`, `talk`, `blender`, `code` and `godot`.
+The names are `gateway` (always needed), `qwen-chat`, `character`, `assistant`, `chatterbox`, `qwen-tts`, `stable-audio`, `ace-step`, `qwen-image`, `stable-diffusion`, `framepack`, `wan`, `animation`, `face`, `talk`, `edit`, `blender`, `code` and `godot`.
 
 ## Settings
 
@@ -63,7 +64,7 @@ The password, **Auto Unload Models** and the keys of other providers are in the 
 |---|---|---|
 | `MODELS_DIR` | `./data/models` | Downloaded models, one folder per tool |
 | `OUTPUTS_DIR` | `./data/outputs` | Generated images, videos and audio, one folder per tool. `KEEP_AUDIO=0` leaves the audio out, except for the voice messages of your characters and assistants |
-| `CONFIG_DIR` | `./data/config` | Chats, characters, assistants, voices, motions, animations, faces, speaking faces, 3D projects, prompts, presets, settings, WebUI extensions, the certificate, and the last jobs with their results |
+| `CONFIG_DIR` | `./data/config` | Chats, characters, assistants, voices, motions, animations, faces, speaking faces, video projects, 3D projects, prompts, presets, settings, WebUI extensions, the certificate, and the last jobs with their results |
 | `LORAS_DIR` | `./data/models/framepack-loras` | Your LoRAs for Framepack |
 | `WAN_LORAS_DIR` | `./data/models/wan-loras` | Your LoRAs for Wan |
 | `CHAT_MODELS_DIR` | `./data/models/my-chat-models` | Your own chat models |
@@ -97,6 +98,7 @@ Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusi
 | `/api/animation` | Animation projects. `POST /api/animation/projects/{id}/run` does all the work, or goes up to one step |
 | `/api/face` | Projects that change a face in a video. `POST /api/face/projects/{id}/run` does it, `/try` only for a short part |
 | `/api/talk` | Faces that speak. `POST /api/talk/faces/{id}/clips` with a `text` makes the video, and `GET …/screen` is a page with the face, for your own apps |
+| `/api/edit` | Video projects. `POST /api/edit/projects/{id}/changes` with a `prompt` changes up to five seconds of a video, `/export` makes the finished one |
 | `/api/blender` | 3D projects. `POST /api/blender/projects/{id}/run` with a `prompt` builds or changes the scene, `GET …/versions/latest/files/fbx` downloads it. `POST …/desktop` opens the project in the Blender that you can see and use |
 | `/api/code` | Coding agents: start and stop them, read their terminal and type into it, also over a WebSocket |
 | `/api/godot` | Games: have them written, save versions, export them. `POST /api/godot/games/{id}/builds` with a `platform` makes the files, `PUT …/link` lets others play. Only shared games need no password |
@@ -155,7 +157,7 @@ A job looks like this:
 - `status` is `queued`, `running`, `done`, `error` (with the reason in `error`) or `cancelled`. While it is queued, `message` says what it waits for, and `position` is its place in the line.
 - `progress` counts what the tool counts: steps of a picture, parts of a text, videos. `total` is 0 while nobody knows how much there will be, as for a single sentence.
 - `result` has the `url`, `type` and `size` of the answer, and in `meta` what is otherwise in `X-TTS-Metadata`. `outputs` has the addresses of the sounds, pictures and videos.
-- `jobs` is what tools with a queue of their own say about the work: Qwen Image, Framepack, Wan and Talk their jobs, with seeds and, except for Talk, previews, and Animation, Face, Blender and Character the state of the project or chat. Work that was started there without `/api/jobs` is listed too, except Character's.
+- `jobs` is what tools with a queue of their own say about the work: Qwen Image, Framepack, Wan, Talk and Edit their jobs, with seeds and, except for Talk, previews, and Animation, Face, Blender and Character the state of the project or chat. Work that was started there without `/api/jobs` is listed too, except Character's.
 
 The last 200 finished jobs are kept, with at most 2 GB of answers. Removing one, or a job that is pushed out by newer ones, doesn't delete files in the outputs.
 
@@ -193,7 +195,7 @@ It also works as the API key of programs made for OpenAI's or Anthropic's API, a
 
 ```
 browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, stable-audio, ace-step, qwen-image,
-                      │   ▲        stable-diffusion, framepack, wan, talk
+                      │   ▲        stable-diffusion, framepack, wan, talk, edit
                       │   │          one container each, not reachable from outside
                       ▼   │
                     character, assistant, animation, face,       no models: they ask the others through the gateway,
@@ -209,6 +211,7 @@ browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, st
 - Requests that don't need a model, such as reading a list or a finished picture, never wait and unload nothing.
 - Character and Assistant have no models and never need the GPU themselves. They ask Qwen Chat for the words and a speech tool for the voice, and each of these requests gets its turn like any other. For them, these two stay loaded side by side: the chat model [leaves room](services/character/README.md#speed) for the speech model. Animation asks Qwen Image and Framepack, and Face asks Wan and Qwen Image, one after the other.
 - Talk has a model of its own and asks a speech tool for the voice. With the quality Live, and for faces in videos, these two stay loaded side by side as well.
+- Edit has a model of its own, and keeps nothing on the GPU after a change. Its finished videos are made on the processor, so they wait for nobody.
 - The Stable Diffusion WebUI works over a connection the gateway can't look into, so it asks for its turn itself. The buttons that its extensions add, such as ControlNet's preprocessor preview, don't ask. If one runs out of memory, press **Unload models** first.
 - The Blender that you see in the browser draws on the GPU, whoever's turn it is, and models make do with the memory that is left. It closes by itself when nobody has looked at it for half an hour.
 - A tool that has used the GPU keeps a few hundred MB of it until its container stops. `docker compose stop <name>` frees that too.
@@ -273,14 +276,14 @@ cd services/chatterbox && uv run chatterbox --backend mock serve --port 8101
 CHATTERBOX_URL=http://127.0.0.1:8101 uv run python -m gateway  # in gateway/
 ```
 
-`<ID>_URL` works for every service: `QWEN_CHAT_URL`, `CHARACTER_URL`, `ASSISTANT_URL`, `QWEN_TTS_URL`, `STABLE_AUDIO_URL`, `ACE_STEP_URL`, `QWEN_IMAGE_URL`, `FRAMEPACK_URL`, `WAN_URL`, `ANIMATION_URL`, `FACE_URL`, `TALK_URL`, `BLENDER_URL`, `CODE_URL`, `GODOT_URL`, `STABLE_DIFFUSION_URL`.
+`<ID>_URL` works for every service: `QWEN_CHAT_URL`, `CHARACTER_URL`, `ASSISTANT_URL`, `QWEN_TTS_URL`, `STABLE_AUDIO_URL`, `ACE_STEP_URL`, `QWEN_IMAGE_URL`, `FRAMEPACK_URL`, `WAN_URL`, `ANIMATION_URL`, `FACE_URL`, `TALK_URL`, `EDIT_URL`, `BLENDER_URL`, `CODE_URL`, `GODOT_URL`, `STABLE_DIFFUSION_URL`.
 
 Tests, none of which need a GPU:
 
 ```bash
 npm test && npm run typecheck
 cd gateway && uv run pytest                      # also checks docker-compose.yml, .env.example and the Dockerfiles
-cd services/chatterbox && uv run pytest          # the same for qwen-tts, stable-audio-3, ace-step, qwen-chat, character, assistant, animation, face, talk, blender, code and godot; the others: see their README
+cd services/chatterbox && uv run pytest          # the same for qwen-tts, stable-audio-3, ace-step, qwen-chat, character, assistant, animation, face, talk, edit, blender, code and godot; the others: see their README
 ```
 
 **When a service's API changes**, save its new description over `openapi.json`: that copy documents the service in `/docs` while it isn't running. New endpoints that don't use the GPU belong in `light` in `service.json`; every other `POST` waits for its turn and unloads the other tools.

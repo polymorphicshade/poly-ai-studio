@@ -1,0 +1,1688 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Edit",
+  "description": "A simple video editor, in which any clip can be changed with words: \"Make it snow\", \"Replace the car with a horse\".\n\nA project has files (`media`) and a `timeline` with clips, titles and sounds. Upload a video, `PUT` a timeline with it, and `POST` an `/export`.\n\n`POST` a `/changes` to have Bernini-R change up to five seconds of a video. The new video is added to the files of the project, and the old one stays.\nTo see it in its place, put it on the timeline instead of that part.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Take the model off the GPU",
+    "description": "Finished videos are made on the processor, so they go on.",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Let the changes finish first, instead of a 409",
+       "default": false,
+       "title": "Wait"
+      },
+      "description": "Let the changes finish first, instead of a 409"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/options": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "The qualities to choose from, and whether Qwen Chat is running",
+    "description": "`qwen_chat` is only needed to word a change better. `download_gb` is what is still missing on the disk.",
+    "operationId": "options_api_options_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/title": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "A title as a picture",
+    "description": "As it will be in the finished video. It is as large as the video, and transparent around the letters.",
+    "operationId": "title_api_title_get",
+    "parameters": [
+     {
+      "name": "text",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "minLength": 1,
+       "maxLength": 500,
+       "title": "Text"
+      }
+     },
+     {
+      "name": "position",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "bottom",
+       "title": "Position"
+      }
+     },
+     {
+      "name": "size",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "number",
+       "default": 8,
+       "title": "Size"
+      }
+     },
+     {
+      "name": "colour",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "#ffffff",
+       "title": "Colour"
+      }
+     },
+     {
+      "name": "style",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "default": "shadow",
+       "title": "Style"
+      }
+     },
+     {
+      "name": "width",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 3840,
+       "minimum": 16,
+       "default": 1280,
+       "title": "Width"
+      }
+     },
+     {
+      "name": "height",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 3840,
+       "minimum": 16,
+       "default": 720,
+       "title": "Height"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "All projects, the one last changed first",
+    "operationId": "projects_api_projects_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Create a project",
+    "operationId": "create_api_projects_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewProject"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "A project",
+    "description": "`media` are its files. Those that were made here have a `change`, which says from what: `source`, `start` and `seconds`. `canvas` is the size of\nthe finished video, and `jobs` is the work that waits, goes on or failed.",
+    "operationId": "get_api_projects__project_id__get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Rename a project",
+    "operationId": "change_project_api_projects__project_id__patch",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeProject"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Delete a project",
+    "description": "With all its files. Its finished videos stay in the outputs folder.",
+    "operationId": "delete_api_projects__project_id__delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/media": {
+   "post": {
+    "tags": [
+     "media"
+    ],
+    "summary": "Add a video, a picture or a sound",
+    "description": "The answer is the new file, with its `id`. Videos are kept in full size and with their sound.",
+    "operationId": "add_media_api_projects__project_id__media_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_add_media_api_projects__project_id__media_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/media/{media_id}": {
+   "get": {
+    "tags": [
+     "media"
+    ],
+    "summary": "A file",
+    "operationId": "get_media_api_projects__project_id__media__media_id__get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "media_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Media Id"
+      }
+     },
+     {
+      "name": "download",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Save it instead of showing it",
+       "default": false,
+       "title": "Download"
+      },
+      "description": "Save it instead of showing it"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "video/mp4": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "media"
+    ],
+    "summary": "Delete a file",
+    "description": "Not while it is on the timeline.",
+    "operationId": "delete_media_api_projects__project_id__media__media_id__delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "media_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Media Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/media/{media_id}/look": {
+   "get": {
+    "tags": [
+     "media"
+    ],
+    "summary": "What the timeline shows of a file",
+    "description": "Of a video, as many `pictures` from all over it next to each other. Of a sound, how loud it is.",
+    "operationId": "get_look_api_projects__project_id__media__media_id__look_get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "media_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Media Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/timeline": {
+   "put": {
+    "tags": [
+     "timeline"
+    ],
+    "summary": "Set the timeline",
+    "description": "All of it at once. Choose the ids of clips, titles and sounds yourself.",
+    "operationId": "set_timeline_api_projects__project_id__timeline_put",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Timeline"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/improve": {
+   "post": {
+    "tags": [
+     "changes"
+    ],
+    "summary": "Have Qwen Chat word a change better",
+    "description": "It sees three frames of the part, and the pictures to go by. The model does better with details, and when it is told what stays as it is.",
+    "operationId": "improve_api_projects__project_id__improve_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Improve"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/changes": {
+   "post": {
+    "tags": [
+     "changes"
+    ],
+    "summary": "Change a part of a video with words",
+    "description": "The answer is a job. Ask for it until its `status` is `done`; then `result` is the id of the new video among the files of the project. It begins at\n`start` in the old one, is as long as the part, and has its sound. The old video stays as it is.\n\nThe models download when they are first used, which can take a long time: `download_gb` in `/api/options`.",
+    "operationId": "change_api_projects__project_id__changes_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Change"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/export": {
+   "post": {
+    "tags": [
+     "finished videos"
+    ],
+    "summary": "Make the finished video",
+    "description": "An MP4 with everything that is on the timeline now. The answer is a job, whose `result` is the id in `exports` when it is done. It takes no GPU.",
+    "operationId": "export_api_projects__project_id__export_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Export"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/exports/{export_id}": {
+   "get": {
+    "tags": [
+     "finished videos"
+    ],
+    "summary": "A finished video",
+    "operationId": "get_export_api_projects__project_id__exports__export_id__get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "export_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Export Id"
+      }
+     },
+     {
+      "name": "download",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Save it instead of showing it",
+       "default": false,
+       "title": "Download"
+      },
+      "description": "Save it instead of showing it"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "video/mp4": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "finished videos"
+    ],
+    "summary": "Delete a finished video",
+    "operationId": "delete_export_api_projects__project_id__exports__export_id__delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "export_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Export Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs": {
+   "get": {
+    "tags": [
+     "jobs"
+    ],
+    "summary": "The changes and finished videos in the making, and the last ones that were made",
+    "operationId": "list_jobs_api_jobs_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs/{job_id}": {
+   "get": {
+    "tags": [
+     "jobs"
+    ],
+    "summary": "How a job is going",
+    "operationId": "get_job_api_jobs__job_id__get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     },
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Answer when it is finished",
+       "default": false,
+       "title": "Wait"
+      },
+      "description": "Answer when it is finished"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "jobs"
+    ],
+    "summary": "Cancel a job, or take a finished one out of the list",
+    "description": "What it has made stays.",
+    "operationId": "delete_job_api_jobs__job_id__delete",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/jobs/{job_id}/preview": {
+   "get": {
+    "tags": [
+     "jobs"
+    ],
+    "summary": "What a changed video looks like so far",
+    "description": "An animated PNG.",
+    "operationId": "preview_api_jobs__job_id__preview_get",
+    "parameters": [
+     {
+      "name": "job_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Job Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_add_media_api_projects__project_id__media_post": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "format": "binary",
+      "contentMediaType": "application/octet-stream",
+      "title": "File",
+      "description": "MP4, WebM, MOV, MKV, AVI, GIF; PNG, JPEG, WebP; MP3, M4A, WAV, OGG, FLAC, ..."
+     }
+    },
+    "type": "object",
+    "required": [
+     "file"
+    ],
+    "title": "Body_add_media_api_projects__project_id__media_post"
+   },
+   "Change": {
+    "properties": {
+     "media": {
+      "type": "string",
+      "pattern": "^[\\w-]{1,40}$",
+      "title": "Media",
+      "description": "The video"
+     },
+     "start": {
+      "type": "number",
+      "maximum": 86400.0,
+      "minimum": 0.0,
+      "title": "Start",
+      "description": "Where the part begins in it",
+      "default": 0
+     },
+     "seconds": {
+      "type": "number",
+      "maximum": 6.0,
+      "exclusiveMinimum": 0.0,
+      "title": "Seconds",
+      "description": "How long the part is. With 16 frames per second, up to 5.06, and with 24, up to 3.37"
+     },
+     "prompt": {
+      "type": "string",
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Prompt",
+      "description": "What is to change, and what stays: \"Make it snow. The people and the street stay as they are.\""
+     },
+     "references": {
+      "items": {
+       "type": "string",
+       "pattern": "^[\\w-]{1,40}$"
+      },
+      "type": "array",
+      "maxItems": 4,
+      "title": "References",
+      "description": "Pictures of the project to go by: a person, a thing, clothes, a place or a style",
+      "default": []
+     },
+     "quality": {
+      "type": "string",
+      "enum": [
+       "draft",
+       "fast",
+       "best"
+      ],
+      "title": "Quality",
+      "default": "fast"
+     },
+     "size": {
+      "type": "integer",
+      "enum": [
+       640,
+       848
+      ],
+      "title": "Size",
+      "description": "The longer side of the picture that the model works on. 640 takes about half as long",
+      "default": 848
+     },
+     "fps": {
+      "type": "integer",
+      "enum": [
+       16,
+       24
+      ],
+      "title": "Fps",
+      "description": "Frames per second. The model was made for 16. 24 moves more smoothly",
+      "default": 16
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 2147483647.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed"
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 60.0,
+        "minimum": 1.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Steps",
+      "description": "null: as many as suit the quality"
+     },
+     "strength": {
+      "type": "number",
+      "maximum": 10.0,
+      "minimum": 1.0,
+      "title": "Strength",
+      "description": "How closely it follows the words. Not for the quality fast",
+      "default": 4
+     },
+     "reference_strength": {
+      "type": "number",
+      "maximum": 10.0,
+      "minimum": 1.0,
+      "title": "Reference Strength",
+      "description": "How closely it follows the pictures. Not for the quality fast",
+      "default": 4.5
+     },
+     "refine": {
+      "type": "boolean",
+      "title": "Refine",
+      "description": "With I2VT, an addition to the model that is better with movement, expressions and light. Not for the quality fast",
+      "default": true
+     },
+     "trial": {
+      "type": "boolean",
+      "title": "Trial",
+      "description": "Only the first two seconds of the part, to see how it looks",
+      "default": false
+     },
+     "clip": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^[\\w-]{1,40}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Clip",
+      "description": "The clip on the timeline that this is for, only to remember it"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when it is done",
+      "default": false
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "media",
+     "seconds",
+     "prompt"
+    ],
+    "title": "Change",
+    "description": "What is to be different in a part of a video."
+   },
+   "ChangeProject": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "ChangeProject"
+   },
+   "Clip": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[\\w-]{1,40}$",
+      "title": "Id"
+     },
+     "media": {
+      "type": "string",
+      "pattern": "^[\\w-]{1,40}$",
+      "title": "Media"
+     },
+     "start": {
+      "type": "number",
+      "maximum": 86400.0,
+      "minimum": 0.0,
+      "title": "Start",
+      "default": 0
+     },
+     "end": {
+      "type": "number",
+      "maximum": 86400.0,
+      "exclusiveMinimum": 0.0,
+      "title": "End"
+     },
+     "speed": {
+      "type": "number",
+      "maximum": 4.0,
+      "minimum": 0.25,
+      "title": "Speed",
+      "description": "0.5 takes twice as long",
+      "default": 1
+     },
+     "volume": {
+      "type": "number",
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "Volume",
+      "default": 1
+     },
+     "smooth": {
+      "type": "boolean",
+      "title": "Smooth",
+      "description": "Make up the frames that are missing, for slow motion and for changed clips, which have 16 or 24 frames per second. Only in the exported video",
+      "default": false
+     },
+     "transition": {
+      "type": "string",
+      "enum": [
+       "cut",
+       "fade",
+       "black",
+       "wipe",
+       "slide"
+      ],
+      "title": "Transition",
+      "description": "How the clip before goes over into this one. The first one fades in from black",
+      "default": "cut"
+     },
+     "seconds": {
+      "type": "number",
+      "maximum": 5.0,
+      "minimum": 0.1,
+      "title": "Seconds",
+      "description": "How long the transition takes, at most half of either clip. The two overlap in the meantime",
+      "default": 0.5
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "media",
+     "end"
+    ],
+    "title": "Clip",
+    "description": "A part of a video, or a picture. Clips follow each other without gaps, in the order of the list."
+   },
+   "Export": {
+    "properties": {
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "enum": [
+         480,
+         720,
+         1080,
+         1440,
+         2160
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Height",
+      "description": "The shorter side in pixels. null: that of the first clip"
+     },
+     "quality": {
+      "type": "string",
+      "enum": [
+       "high",
+       "medium",
+       "small"
+      ],
+      "title": "Quality",
+      "default": "high"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when it is done",
+      "default": false
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "Export"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "Improve": {
+    "properties": {
+     "media": {
+      "type": "string",
+      "pattern": "^[\\w-]{1,40}$",
+      "title": "Media"
+     },
+     "start": {
+      "type": "number",
+      "maximum": 86400.0,
+      "minimum": 0.0,
+      "title": "Start",
+      "default": 0
+     },
+     "seconds": {
+      "type": "number",
+      "maximum": 6.0,
+      "exclusiveMinimum": 0.0,
+      "title": "Seconds"
+     },
+     "prompt": {
+      "type": "string",
+      "maxLength": 4000,
+      "minLength": 1,
+      "title": "Prompt"
+     },
+     "references": {
+      "items": {
+       "type": "string",
+       "pattern": "^[\\w-]{1,40}$"
+      },
+      "type": "array",
+      "maxItems": 4,
+      "title": "References",
+      "default": []
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "media",
+     "seconds",
+     "prompt"
+    ],
+    "title": "Improve"
+   },
+   "NewProject": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 80,
+      "minLength": 1,
+      "title": "Name"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "NewProject"
+   },
+   "Sound": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[\\w-]{1,40}$",
+      "title": "Id"
+     },
+     "media": {
+      "type": "string",
+      "pattern": "^[\\w-]{1,40}$",
+      "title": "Media"
+     },
+     "start": {
+      "type": "number",
+      "maximum": 86400.0,
+      "minimum": 0.0,
+      "title": "Start",
+      "default": 0
+     },
+     "end": {
+      "type": "number",
+      "maximum": 86400.0,
+      "exclusiveMinimum": 0.0,
+      "title": "End"
+     },
+     "at": {
+      "type": "number",
+      "maximum": 86400.0,
+      "minimum": 0.0,
+      "title": "At",
+      "default": 0
+     },
+     "volume": {
+      "type": "number",
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "Volume",
+      "default": 1
+     },
+     "fade_in": {
+      "type": "number",
+      "maximum": 60.0,
+      "minimum": 0.0,
+      "title": "Fade In",
+      "default": 0
+     },
+     "fade_out": {
+      "type": "number",
+      "maximum": 60.0,
+      "minimum": 0.0,
+      "title": "Fade Out",
+      "default": 0
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "media",
+     "end"
+    ],
+    "title": "Sound",
+    "description": "Music or a voice under the clips. It is cut off where they end."
+   },
+   "Timeline": {
+    "properties": {
+     "clips": {
+      "items": {
+       "$ref": "#/components/schemas/Clip"
+      },
+      "type": "array",
+      "maxItems": 300,
+      "title": "Clips",
+      "default": []
+     },
+     "titles": {
+      "items": {
+       "$ref": "#/components/schemas/Title"
+      },
+      "type": "array",
+      "maxItems": 200,
+      "title": "Titles",
+      "default": []
+     },
+     "sounds": {
+      "items": {
+       "$ref": "#/components/schemas/Sound"
+      },
+      "type": "array",
+      "maxItems": 100,
+      "title": "Sounds",
+      "default": []
+     },
+     "shape": {
+      "type": "string",
+      "enum": [
+       "auto",
+       "16:9",
+       "9:16",
+       "1:1",
+       "4:3",
+       "4:5"
+      ],
+      "title": "Shape",
+      "description": "auto: that of the first clip",
+      "default": "auto"
+     },
+     "fit": {
+      "type": "string",
+      "enum": [
+       "contain",
+       "cover"
+      ],
+      "title": "Fit",
+      "description": "What happens to clips of another shape. contain: black bars, cover: their edges are cut off",
+      "default": "contain"
+     },
+     "fps": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "enum": [
+         24,
+         25,
+         30,
+         50,
+         60
+        ]
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fps",
+      "description": "Frames per second. null: those of the first video"
+     },
+     "ending": {
+      "type": "number",
+      "maximum": 10.0,
+      "minimum": 0.0,
+      "title": "Ending",
+      "description": "Seconds in which the end fades to black, at most the length of the last clip",
+      "default": 0
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "Timeline"
+   },
+   "Title": {
+    "properties": {
+     "id": {
+      "type": "string",
+      "pattern": "^[\\w-]{1,40}$",
+      "title": "Id"
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 500,
+      "minLength": 1,
+      "title": "Text"
+     },
+     "at": {
+      "type": "number",
+      "maximum": 86400.0,
+      "minimum": 0.0,
+      "title": "At",
+      "default": 0
+     },
+     "seconds": {
+      "type": "number",
+      "maximum": 3600.0,
+      "minimum": 0.1,
+      "title": "Seconds",
+      "default": 3
+     },
+     "position": {
+      "type": "string",
+      "enum": [
+       "top",
+       "middle",
+       "bottom"
+      ],
+      "title": "Position",
+      "default": "bottom"
+     },
+     "size": {
+      "type": "number",
+      "maximum": 30.0,
+      "minimum": 2.0,
+      "title": "Size",
+      "description": "Of the letters, in percent of the shorter side of the picture",
+      "default": 8
+     },
+     "colour": {
+      "type": "string",
+      "pattern": "^#[0-9a-fA-F]{6}$",
+      "title": "Colour",
+      "default": "#ffffff"
+     },
+     "style": {
+      "type": "string",
+      "enum": [
+       "shadow",
+       "box",
+       "plain"
+      ],
+      "title": "Style",
+      "default": "shadow"
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "required": [
+     "id",
+     "text"
+    ],
+    "title": "Title"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

@@ -60,7 +60,7 @@ const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
  * Starts a job for a service with a queue of its own, which then lists it. What is wrong with the request is thrown,
  * if it shows within a moment. If the GPU is busy, the service only gets the request later.
  */
-export async function submitJob(path: string, body: FormData, about?: About): Promise<void> {
+export async function submitJob(path: string, body: FormData | object, about?: About): Promise<void> {
   let job = await startJob(path, body, about)
   for (let i = 0; i < 10 && isActive(job) && !job.jobs.length; i++) {
     await pause(200)

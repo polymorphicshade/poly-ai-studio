@@ -275,6 +275,20 @@ services:
       - ${CONFIG_DIR:-./data/config}/talk:/data/faces
       - ${OUTPUTS_DIR:-./data/outputs}/talk:/data/outputs
 
+  edit:
+    <<: *service
+    build: ./services/edit
+    image: ai-studio-edit
+    environment:
+      GATEWAY_URL: http://gateway:8090   # where Qwen Chat is, which can word changes better
+      EDIT_VARIANT: ${EDIT_VARIANT:-q4_k_m}
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_HUB_OFFLINE: ${OFFLINE:-0}
+    volumes:
+      - ${MODELS_DIR:-./data/models}/edit:/data/cache
+      - ${CONFIG_DIR:-./data/config}/edit:/data/projects
+      - ${OUTPUTS_DIR:-./data/outputs}/edit:/data/outputs
+
   # -------------------------------------------------------------------------------------------------------------- 3D
   # Has no models: they are asked through the gateway. What they write runs in blender-worker.
   blender:
@@ -448,14 +462,14 @@ services:
       - |
         for dir in \
             models/qwen-chat models/chatterbox models/qwen-tts models/stable-audio models/ace-step \
-            models/qwen-image models/stable-diffusion models/framepack models/wan models/talk \
+            models/qwen-image models/stable-diffusion models/framepack models/wan models/talk models/edit \
             models/framepack-loras models/wan-loras models/my-chat-models \
             outputs/character outputs/assistant outputs/chatterbox outputs/qwen-tts outputs/stable-audio outputs/ace-step \
-            outputs/qwen-image outputs/stable-diffusion outputs/framepack outputs/wan outputs/animation outputs/face outputs/talk \
+            outputs/qwen-image outputs/stable-diffusion outputs/framepack outputs/wan outputs/animation outputs/face outputs/talk outputs/edit \
             config/gateway/tls config/qwen-chat config/character config/assistant config/chatterbox/library config/chatterbox/prompts config/qwen-tts \
             config/stable-diffusion/models config/stable-diffusion/outputs config/stable-diffusion \
             config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack \
-            config/wan config/animation config/face config/talk config/blender config/blender-desktop config/code \
+            config/wan config/animation config/face config/talk config/edit config/blender config/blender-desktop config/code \
             code/homes code/work code/games
         do
             mkdir -p "$$dir"

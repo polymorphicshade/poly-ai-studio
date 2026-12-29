@@ -1,0 +1,22 @@
+{
+  "id": "edit",
+  "name": "Edit",
+  "group": "Video",
+  "order": 94,
+  "description": "A simple video editor, in which any clip can be changed with words",
+  "url": "http://edit:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/edit": "/api"
+  },
+  "gpu": "/api/projects/[^/]+/changes",
+  "jobs": [
+    {"path": "/api/projects/([^/]+)/(changes|export)", "follow": "/api/jobs/{id}", "cancel": "DELETE /api/jobs/{id}", "adopt": true}
+  ]
+}

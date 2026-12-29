@@ -6,6 +6,7 @@ import blender from "@services/blender/service.json"
 import character from "@services/character/service.json"
 import chatterbox from "@services/chatterbox/service.json"
 import code from "@services/code/service.json"
+import edit from "@services/edit/service.json"
 import face from "@services/face/service.json"
 import framepack from "@services/framepack-studio/service.json"
 import godot from "@services/godot/service.json"
@@ -35,6 +36,7 @@ export const tools: Tool[] = [
   { ...animation, Component: lazy(() => import("@services/animation/ui")) },
   { ...face, Component: lazy(() => import("@services/face/ui")) },
   { ...talk, Component: lazy(() => import("@services/talk/ui")) },
+  { ...edit, Component: lazy(() => import("@services/edit/ui")) },
   { ...blender, Component: lazy(() => import("@services/blender/ui")) },
   { ...code, Component: lazy(() => import("@services/code/ui")) },
   { ...godot, Component: lazy(() => import("@services/godot/ui")) },
