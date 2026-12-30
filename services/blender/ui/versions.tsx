@@ -3,7 +3,6 @@ import { Box, ChevronDown, Code, Download, FileUp, History, Loader2, RotateCcw }
 import { useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { CopyButton } from "@/components/common"
-import { confirm } from "@/components/dialogs"
 import { Picture } from "@/components/images"
 import { Empty } from "@/components/service"
 import { Button } from "@/components/ui/button"
@@ -11,7 +10,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { attempt, form, message, request } from "@/lib/api"
 import { type Options, type Project, shownVersion, type Version, versionUrl } from "./api"
-import type { Act } from "./project"
+import { type Act, mayReplace } from "./project"
 
 const when = (time: number) => new Date(time * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })
 
@@ -22,8 +21,7 @@ export function Versions({ project, options, act, busy, picked, onPick, tabs }: 
   const [reading, setReading] = useState("")
   const newest = version === versions[0]
   const add = async (file: File) => {
-    const replaces = file.name.toLowerCase().endsWith(".blend")
-    if (replaces && versions.length && !(await confirm({ title: `Replace the scene with ${file.name}?`, description: "It becomes a new version. You can go back to this one in the history.", action: "Replace" }))) return
+    if (!(await mayReplace(project, [file]))) return
     setReading(file.name)
     if (await attempt(() => act("POST", "/files", form({ file })))) onPick(null)
     setReading("")
@@ -38,7 +36,7 @@ export function Versions({ project, options, act, busy, picked, onPick, tabs }: 
       <div className="flex h-full min-h-0 flex-col">
         <div className="bg-card border-b px-4 py-2">{tabs}</div>
         <Empty icon={Box}>
-          <p className="mb-4">Describe what you want to see. A model builds it in Blender, looks at the result and corrects it. You can then change it with more requests, go back to any version, and download it for Blender, Unity, Godot and others.</p>
+          <p className="mb-4">Describe what you want to see. A model builds it in Blender, looks at the result and corrects it. You can then change it with more requests, go back to any version, and download it for Blender, Unity, Godot and others. You can also begin with a model you have: add it here, or attach it to your request.</p>
           {upload}
         </Empty>
       </div>

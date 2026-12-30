@@ -10,7 +10,7 @@ from __future__ import annotations
 import base64
 import json
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
 import anthropic
@@ -30,6 +30,7 @@ SYSTEM = """You build and change 3D scenes in Blender 5.3 for someone who descri
 How to work:
 - Build with run_python, in steps of one or a few related objects, so that a mistake costs little. If code fails, the scene is as it was before that call. Every call starts without the variables of the one before, so find objects by name.
 - {look}
+- Files that the user gives are in the scene already when you begin: <files> says which objects came from them. Look at them first. Change those objects themselves instead of building them again, and keep their shape, names, materials and UV maps except for what should be different. They can be one single mesh, turned, or in another unit (STL files are often in millimetres).
 - Do what was asked and leave the rest of the scene alone. If something is open, choose what suits the scene and mention it at the end. Don't ask questions: nobody can answer before you are done.
 - When it is done, answer in one to three sentences: what is there now, and what may still be worth changing. No code, no lists of every object.
 
@@ -44,7 +45,7 @@ Blender 5.3 differs from what you may remember:
 - Materials and worlds always have a node tree. Inputs of the Principled BSDF are called Base Color, Metallic, Roughness, IOR, Alpha, Specular IOR Level, Subsurface Weight, Transmission Weight, Coat Weight, Sheen Weight, Emission Color and Emission Strength.
 - mesh.use_auto_smooth is gone: use mesh.shade_smooth() or the operator object.shade_smooth_by_angle. The engine for real time is called BLENDER_EEVEE.
 - Actions have no fcurves any more. Use keyframe_insert, and to reach curves: action.layers[0].strips[0].channelbag(action.slots[0]).fcurves
-- There is no internet and there are no files. Images have to be made with code, and packed."""
+- There is no internet, and there are no files to open. Images have to be made with code, and packed."""
 LOOK = "Look at the result with the look tool after every larger step, and correct what is wrong: things that float, overlap or face the wrong way, colours, proportions, the camera. Never finish without having looked at the last change."
 BLIND = "You can't see pictures. Check sizes and positions with scene_info and with code, and calculate where things have to be so that they touch and don't overlap."
 ALONE = "Nobody else touches the scene meanwhile."
@@ -86,8 +87,9 @@ class AgentError(Exception):
     """The work ended early. The message is for people."""
 
 
-def first_message(request: str, images: list[bytes], chat: list[dict[str, Any]], info: dict[str, Any] | None, picture: bytes | None, sees: bool) -> list[dict[str, Any]]:
-    """What the model has to know: what was said, what there is, and what is wanted."""
+def first_message(request: str, images: list[bytes], chat: list[dict[str, Any]], info: dict[str, Any] | None, picture: bytes | None, sees: bool,
+                  files: Sequence[str] = ()) -> list[dict[str, Any]]:
+    """What the model has to know: what was said, what there is, and what is wanted. ``files``: what each file that came with the request brought."""
     content: list[dict[str, Any]] = []
     earlier = []
     for entry in chat[-2 * EARLIER:]:
@@ -103,6 +105,8 @@ def first_message(request: str, images: list[bytes], chat: list[dict[str, Any]],
         content.append(_text("The scene is empty."))
     if images and sees:
         content += [_text("Pictures from the user, for this request:"), *map(_image, images)]
+    if files:
+        content.append(_text("<files>\nFrom the user, for this request. They are in the scene already:\n" + "\n".join(f"- {f}" for f in files) + "\n</files>"))
     content.append(_text(f"<request>\n{request}\n</request>"))
     return content
 

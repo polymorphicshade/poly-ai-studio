@@ -19,6 +19,8 @@ export type Entry = {
   text: string
   time: number
   images?: string[]
+  /** The names of the models that came with it */
+  files?: string[]
   steps?: Step[]
   /** The version it became. On something from the user: what they did themselves */
   version?: string | null
@@ -49,6 +51,7 @@ export type Desktop = {
 }
 
 export const MAX_IMAGES = 4
+export const MAX_FILES = 4
 
 export const load = () => getJson<Row[]>(`${API}/projects`)
 export const projectUrl = (id: string) => `${API}/projects/${id}`
@@ -63,6 +66,22 @@ export const desktopView = ({ running, project }: Desktop, id: string, secure: b
 
 /** The same page over https. */
 export const secureUrl = ({ hostname, hash }: { hostname: string; hash: string }, port: number) => `https://${hostname}${port === 443 ? "" : `:${port}`}/${hash}`
+
+const ending = (name: string) => name.slice(name.lastIndexOf(".") + 1).toLowerCase()
+export const isBlend = ({ name }: { name: string }) => ending(name) === "blend"
+
+/** What was picked or dropped: pictures to go by, models that Blender can read, and what is of no use. */
+export function sorted<T extends { name: string; type: string }>(files: T[], reads: string[]) {
+  const pictures: T[] = [], models: T[] = [], others: T[] = []
+  for (const file of files) (reads.includes(ending(file.name)) ? models : file.type.startsWith("image/") ? pictures : others).push(file)
+  return { pictures, models, others }
+}
+
+/** With more models. There can only be one .blend, because it takes the place of the scene: the last one counts. */
+export function withModels<T extends { name: string }>(now: T[], more: T[]): T[] {
+  const all = [...now, ...more], blend = all.findLast(isBlend)
+  return all.filter((file) => file === blend || !isBlend(file)).slice(0, MAX_FILES)
+}
 
 /** 1234567 -> "1.2M" */
 export const short = (n: number) => (n < 1000 ? String(n) : n < 1e6 ? `${Math.round(n / 1000)}K` : `${(n / 1e6).toFixed(1)}M`)

@@ -23,7 +23,7 @@ from starlette.staticfiles import StaticFiles
 from starlette.websockets import WebSocket, WebSocketDisconnect
 from websockets.asyncio.client import connect, unix_connect
 
-from .worker import Blender, Gone, Scene, WorkerError
+from .worker import Blender, Gone, Scene, WorkerError, added
 
 NOTHING = {"running": False, "starting": False, "busy": False, "rendering": False, "project": "", "version": "", "touched": False, "asked": 0}
 TO_OPEN = 180  # seconds, with the start of Blender
@@ -184,9 +184,10 @@ class LiveScene:
         self.changed = self.changed or bool(answer.get("ok") and answer.get("changed"))
         return answer
 
-    async def add(self, kind: str, data: bytes) -> None:
-        await self.desktop.ask("add", data, self.timeout, format=kind)
+    async def add(self, kind: str, data: bytes) -> list[str]:
+        answer = (await self.desktop.ask("add", data, self.timeout, format=kind))[0]
         self.changed = True
+        return added(answer)
 
     def close(self) -> None:
         self._copy.close()

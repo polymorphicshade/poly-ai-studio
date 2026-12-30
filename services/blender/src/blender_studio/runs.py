@@ -17,11 +17,14 @@ from .desktop import Desktop, LiveScene, small
 from .history import HistoryError
 from .models import Settings
 from .store import NotFound, Store
-from .worker import Blender, Scene, WorkerError
+from .worker import Blender, Closed, Scene, WorkerError
 
 log = logging.getLogger("uvicorn.error")
 EVERY = 2.0  # seconds between looking at the Blender that people see
+MOST_NAMES = 40  # objects of a file that the model is told of
 PREVIEW = {"width": 960, "samples": 32, "seconds": 45, "format": "PNG"}
+
+File = tuple[str, str, bytes]  # its name, what it is ("obj") and what is in it
 
 
 class Busy(Exception):
@@ -272,11 +275,11 @@ class Runs:
 
     # ------------------------------------------------------------------ what can be done
 
-    def ask(self, project: dict[str, Any], prompt: str, images: list[bytes]) -> Run:
-        """Lets the model work on the scene."""
+    def ask(self, project: dict[str, Any], prompt: str, images: list[bytes], files: list[File]) -> Run:
+        """Lets the model work on the scene, with ``files`` in it."""
         settings = Settings(**project["settings"])
         self.must_be_idle(project["id"])
-        asked = {"id": uuid.uuid4().hex[:8], "role": "user", "text": prompt, "images": [self.store.add_image(project, i) for i in images], "time": time.time()}
+        asked = {"id": uuid.uuid4().hex[:8], "role": "user", "text": prompt, "images": [self.store.add_image(project, i) for i in images], "files": [name for name, *_ in files], "time": time.time()}
         project["chat"].append(asked)
         self.store.save(project)
 
@@ -289,9 +292,10 @@ class Runs:
                      "model": settings.who, "tokens": run.tokens}
             run.message = "Opening the scene"
             try:
+                given = await self._put(project, files, run) if files else []
                 scene = await self._scene(project)
-            except (WorkerError, HistoryError) as e:
-                project["chat"].append(entry | {"error": str(e), "time": time.time()})
+            except (WorkerError, HistoryError, OSError, asyncio.CancelledError) as e:
+                project["chat"].append(entry | {"error": "Stopped" if isinstance(e, asyncio.CancelledError) else str(e), "time": time.time()})
                 self.store.save(project)
                 raise
             try:
@@ -301,7 +305,7 @@ class Runs:
                     if settings.sees and (versions := await history.versions()):
                         png = await history.read(versions[0]["id"], "preview.png")
                         seen = await asyncio.to_thread(small, png) if png else None
-                    content = first_message(prompt, images, said(), info, seen, settings.sees)
+                    content = first_message(prompt, images, said(), info, seen, settings.sees, given)
                     entry["text"] = await self.agent.work(settings, content, scene, run.report, lambda jpeg: self.store.add_image(project, jpeg))
                 except (AgentError, WorkerError) as e:
                     run.error = entry["error"] = str(e)
@@ -340,18 +344,55 @@ class Runs:
 
     async def add_file(self, project: dict[str, Any], name: str, kind: str, data: bytes) -> None:
         async def work(run: Run) -> None:
-            live = await self._live(project)
-            scene = LiveScene(self.desktop, self.blender, self.timeout) if live and kind != "blend" else Scene(self.blender, await self._blend(project), self.timeout)
-            try:
-                await scene.add(kind, data)
-                version = await self._commit(project, scene, f"Open {name}" if kind == "blend" else f"Add {name}", "", [])
-            finally:
-                scene.close()
-            if live and kind == "blend":
-                await self._show(project)
-            self._note(project, f"I put {name} into the scene myself." if kind != "blend" else f"I replaced the scene with {name}.", version)
+            await self._put(project, [(name, kind, data)], run)
 
         await self._now(project, work, f"Reading {name}")
+
+    async def _put(self, project: dict[str, Any], files: list[File], run: Run) -> list[str]:
+        """Puts files into the scene, which makes a version, and returns what each of them brought, for the model. A .blend takes the place of the
+        scene, so it comes first. If one can't be read, those before it are kept. ``files`` is empty afterwards: they can be large."""
+        files.sort(key=lambda file: file[1] != "blend")
+        replaces, live = files[0][1] == "blend", await self._live(project)
+        if live and not replaces:
+            scene: Scene | LiveScene = LiveScene(self.desktop, self.blender, self.timeout)
+        else:
+            scene = Scene(self.blender, b"" if replaces else await self._blend(project), self.timeout)
+        opened, added, about, problem = "", [], [], None
+
+        async def store() -> None:
+            names = ", ".join(added)
+            title = "; ".join(filter(None, (opened and f"Open {opened}", names and f"Add {names}")))
+            version = await self._commit(project, scene, title, "", [])
+            self._note(project, " ".join(filter(None, (opened and f"I replaced the scene with {opened}.", names and f"I put {names} into the scene myself."))), version)
+            scene.close()
+            if live and replaces:
+                await self._show(project)
+
+        try:
+            while files and not problem:
+                name, kind, data = files.pop(0)
+                run.message = f"Reading {name}"
+                try:
+                    objects = await scene.add(kind, data)
+                except WorkerError as e:
+                    problem = e if isinstance(e, Closed) else WorkerError(f"{name}: {e}")
+                    continue
+                if kind == "blend":
+                    opened = name
+                    about.append(f"{name}: it is the scene now")
+                else:
+                    added.append(name)
+                    more = f" and {len(objects) - MOST_NAMES} more" if len(objects) > MOST_NAMES else ""
+                    about.append(f"{name}: {', '.join(objects[:MOST_NAMES])}{more}")
+            if about:
+                run.message = "Saving this version"
+                await finished(store())
+        finally:
+            files.clear()
+            scene.close()
+        if problem:
+            raise problem
+        return about
 
     async def restore(self, project: dict[str, Any], version: dict[str, Any]) -> None:
         """As a new version, so nothing is lost."""

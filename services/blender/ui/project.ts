@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { confirm } from "@/components/dialogs"
 import { getJson, send } from "@/lib/api"
 import { usePolling, useVisible } from "@/lib/hooks"
-import { load, type Project, projectUrl, type Row } from "./api"
+import { isBlend, load, type Project, projectUrl, type Row } from "./api"
 
 const HASH = "#blender"
 const idInHash = () => (location.hash.startsWith(`${HASH}/`) ? decodeURIComponent(location.hash.slice(HASH.length + 1)) : null)
@@ -29,6 +30,12 @@ export function useProjects(first: Row[]) {
     setOpenId(id)
   }, [])
   return { rows, refresh, openId, go }
+}
+
+/** Asks before a .blend among the files takes the place of a scene. */
+export async function mayReplace(project: Project, files: File[]) {
+  const blend = files.find(isBlend)
+  return !blend || !project.versions.length || confirm({ title: `Replace the scene with ${blend.name}?`, description: "It becomes a new version. You can go back to this one in the history.", action: "Replace" })
 }
 
 /** The open project, kept up to date. ``act`` sends a change to it: ``path`` begins with "/", or is empty. */

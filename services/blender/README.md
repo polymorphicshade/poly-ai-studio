@@ -4,7 +4,7 @@ This is one of the services of [AI Studio](../../README.md), which has its web U
 
 Builds 3D scenes from descriptions. A language model writes Python for [Blender](https://www.blender.org), looks at pictures of the result and corrects it, until it is done. Every request that changes the scene makes a version, and you can go back to any of them. You can also open the scene in Blender itself, in the browser, and work on it together with the model.
 
-1. **Describe the scene**, a room, or a model for a game. Up to four pictures can show what you have in mind.
+1. **Describe the scene**, a room, or a model for a game. Up to four pictures can show what you have in mind. Or attach a model you have, such as a `.blend` or an `.obj`, and say what to change about it.
 2. **Watch it being built.** Each step shows its code and what the model saw. Work goes on when you close the page. If you stop it, what is there becomes a version.
 3. **Change it** with more requests, by hand in Blender, or put files of your own into the scene.
 4. **Download it.**
@@ -21,6 +21,8 @@ Builds 3D scenes from descriptions. A language model writes Python for [Blender]
 Game engines only take plain colours and image textures over. Blender's procedural textures get lost in every format but its own: ask for the materials to be **baked** to images first.
 
 `.blend`, `.glb`, `.fbx`, `.obj` (without its material file), `.stl`, `.ply` and `.usdz` can be read. A `.blend` takes the place of the scene, the others are added to it.
+
+There are two ways to bring them: attach up to four to a request, with the paper clip or by dropping them on it, and the model knows that it is about them. Or use **Add a file** under **Versions**, without a request. Either way, the scene with the files as they came is a version of its own, so you can always go back to it. All files of a request together can have 500 MB.
 
 ## Blender in the browser
 
@@ -90,6 +92,7 @@ S=http://localhost:8080/api/blender
 
 curl $S/projects -H 'Content-Type: application/json' -d '{"name": "Island", "settings": {"provider": "local"}}'
 curl $S/projects/island/run -F prompt="A small island with three palm trees" -F images=@sketch.png
+curl $S/projects/island/run -F prompt="Give the boat a red sail" -F files=@boat.obj
 curl $S/projects/island                                          # until run.state is idle; then versions has the new one first
 curl -OJ $S/projects/island/versions/latest/files/glb
 ```
@@ -99,7 +102,7 @@ curl -OJ $S/projects/island/versions/latest/files/glb
 | GET | `/api/options` | The formats, and in `problem` why Blender can't be used, if so |
 | GET / POST | `/api/projects` | All projects · a new one: `name`, `settings` (`provider`, `model`, `effort`, `sees`, `steps`) |
 | GET / PATCH / DELETE | `/api/projects/{id}` | Everything about one · change `name` or some `settings` · delete it with all versions |
-| POST | `…/run` | Ask for something: `prompt`, `images` |
+| POST | `…/run` | Ask for something: `prompt`, `images`, and `files` to put into the scene first |
 | POST | `…/stop` | Stop. What was built becomes a version |
 | POST | `…/files` | Put a `file` into the scene |
 | POST | `…/versions/{version}/restore` | Go back to a version. It becomes a new one, so nothing is lost |

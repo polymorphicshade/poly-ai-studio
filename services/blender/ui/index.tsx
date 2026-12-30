@@ -98,7 +98,7 @@ function Studio({ id, options, picker }: { id: string; options: Options; picker:
           setPicked(version)
           setView("versions")
         }} />
-        <Composer project={project} act={act} busy={busy} />
+        <Composer project={project} reads={options.reads} act={act} busy={busy} />
       </div>
       <div className={cn("min-h-0 min-w-0 max-lg:border-t", shown === "blender" && "max-lg:h-[85dvh]")}>
         {shown === "blender" ? (
@@ -118,7 +118,7 @@ function Studio({ id, options, picker }: { id: string; options: Options; picker:
 }
 
 const STEPS = [
-  ["Describe it", "A scene, a room, or a model for a game. Pictures to go by help."],
+  ["Describe it", "A scene, a room, or a model for a game. Pictures to go by help. Or attach a model you have, and say what to change."],
   ["It is built", "The model writes code for Blender, looks at the result and corrects it."],
   ["Change it", "With more requests, or by hand in Blender, right here. You can go back to every version."],
   ["Take it with you", "As a Blender file, or for Unity, Godot, 3D printers and others."],

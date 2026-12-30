@@ -1,6 +1,7 @@
 import { cn } from "cn"
-import { ArrowUp, ChevronRight, Code, Eye, ImagePlus, Loader2, Square, TriangleAlert } from "lucide-react"
+import { ArrowUp, Box, ChevronRight, Code, Eye, Loader2, Paperclip, Square, TriangleAlert, X } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
 import { Facts } from "@/components/common"
 import { Notice } from "@/components/fields"
 import { Picture, Thumb, useDrop, usePastedImages } from "@/components/images"
@@ -9,8 +10,8 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Textarea } from "@/components/ui/textarea"
 import { attempt, form } from "@/lib/api"
-import { type Entry, imageUrl, MAX_IMAGES, type Project, short, type Step } from "./api"
-import type { Act } from "./project"
+import { type Entry, imageUrl, MAX_FILES, MAX_IMAGES, type Project, short, sorted, type Step, withModels } from "./api"
+import { type Act, mayReplace } from "./project"
 
 const EXAMPLES = ["A small island in simple shapes, with palm trees, a wooden pier and a small boat", "A medieval well with a roof, for a game: under 3000 faces, plain colours", "A desk with a lamp that is on, a mug and a stack of books, at night"]
 
@@ -42,8 +43,33 @@ function Asked({ entry, project }: { entry: Entry; project: string }) {
           ))}
         </div>
       )}
+      {!!entry.files?.length && (
+        <div className="flex max-w-full flex-wrap justify-end gap-1.5">
+          {entry.files.map((name, i) => (
+            // biome-ignore lint: two files can have the same name
+            <Model key={i} name={name} />
+          ))}
+        </div>
+      )}
       <p className="bg-accent text-accent-foreground max-w-full rounded-xl px-3 py-2 break-words whitespace-pre-wrap">{entry.text}</p>
     </div>
+  )
+}
+
+/** A file with a model, by its name. */
+function Model({ name, onRemove }: { name: string; onRemove?: () => void }) {
+  return (
+    <span className="bg-muted flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs">
+      <Box className="text-muted-foreground size-3.5 shrink-0" />
+      <span className="truncate" title={name}>
+        {name}
+      </span>
+      {onRemove && (
+        <button type="button" aria-label={`Remove ${name}`} title="Remove" onClick={onRemove} className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/50 rounded outline-none focus-visible:ring-[3px]">
+          <X className="size-3.5" />
+        </button>
+      )}
+    </span>
   )
 }
 
@@ -119,21 +145,30 @@ function Working({ project: { id, run } }: { project: Project }) {
   )
 }
 
-export function Composer({ project, act, busy }: { project: Project; act: Act; busy: boolean }) {
+export function Composer({ project, reads, act, busy }: { project: Project; reads: string[]; act: Act; busy: boolean }) {
   const [text, setText] = useState("")
   const [images, setImages] = useState<File[]>([])
+  const [models, setModels] = useState<File[]>([])
   const [sending, setSending] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const { sees } = project.settings
-  const add = (files: File[]) => sees && setImages((now) => [...now, ...files].slice(0, MAX_IMAGES))
+  const endings = reads.map((r) => `.${r}`)
+  const add = (files: File[]) => {
+    const { pictures, models: given, others } = sorted(files, reads)
+    if (sees) setImages((now) => [...now, ...pictures].slice(0, MAX_IMAGES))
+    else if (pictures.length) toast.error("The model that you chose can't see pictures")
+    setModels((now) => withModels(now, given))
+    if (others.length) toast.error(`${others.map((f) => f.name).join(", ")} can't be used here. Models can be ${endings.join(", ")}`)
+  }
   usePastedImages(add)
-  const { over, props } = useDrop(add)
+  const { over, props } = useDrop(add, () => true)
   const submit = async () => {
-    if (!text.trim() || busy || sending) return
+    if (!text.trim() || busy || sending || !(await mayReplace(project, models))) return
     setSending(true)
-    if (await attempt(() => act("POST", "/run", form({ prompt: text.trim(), images: sees ? images : [] })))) {
+    if (await attempt(() => act("POST", "/run", form({ prompt: text.trim(), images: sees ? images : [], files: models })))) {
       setText("")
       setImages([])
+      setModels([])
     }
     setSending(false)
   }
@@ -146,7 +181,7 @@ export function Composer({ project, act, busy }: { project: Project; act: Act; b
         void submit()
       }}
     >
-      {!project.chat.length && !text && (
+      {!project.chat.length && !text && !models.length && (
         <div className="flex flex-wrap gap-1.5">
           {EXAMPLES.map((example) => (
             <button key={example} type="button" onClick={() => setText(example)} className="text-muted-foreground hover:text-foreground hover:border-ring focus-visible:ring-ring/50 rounded-lg border px-2.5 py-1.5 text-left text-xs outline-none focus-visible:ring-[3px]">
@@ -165,23 +200,27 @@ export function Composer({ project, act, busy }: { project: Project; act: Act; b
           ))}
         </div>
       )}
+      {models.length > 0 && (
+        <div className="flex flex-wrap gap-1.5">
+          {models.map((file, i) => (
+            // biome-ignore lint: two files can have the same name
+            <Model key={`${i} ${file.name}`} name={file.name} onRemove={() => setModels(models.toSpliced(i, 1))} />
+          ))}
+        </div>
+      )}
       <div className="flex items-end gap-2">
-        {sees && (
-          <>
-            <Button type="button" variant="ghost" size="icon" aria-label="Add pictures to go by" title="Add pictures to go by" disabled={images.length >= MAX_IMAGES} onClick={() => input.current?.click()}>
-              <ImagePlus />
-            </Button>
-            <input ref={input} type="file" accept="image/*" multiple hidden onChange={(e) => {
-              add([...(e.target.files ?? [])])
-              e.target.value = ""
-            }} />
-          </>
-        )}
+        <Button type="button" variant="ghost" size="icon" aria-label="Attach files" title={`Attach models to change (${endings.join(", ")})${sees ? ", or pictures to go by" : ""}`} disabled={models.length >= MAX_FILES && (!sees || images.length >= MAX_IMAGES)} onClick={() => input.current?.click()}>
+          <Paperclip />
+        </Button>
+        <input ref={input} type="file" accept={[...endings, ...(sees ? ["image/*"] : [])].join(",")} multiple hidden onChange={(e) => {
+          add([...(e.target.files ?? [])])
+          e.target.value = ""
+        }} />
         <Textarea
           aria-label="What to build or change"
           className="max-h-60 min-h-9 flex-1 resize-none py-1.5"
           rows={1}
-          placeholder={project.versions.length ? "What should be different?" : "What should be there?"}
+          placeholder={models.length ? "What should be done with it?" : project.versions.length ? "What should be different?" : "What should be there?"}
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {

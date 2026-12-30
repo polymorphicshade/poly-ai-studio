@@ -25,6 +25,12 @@ class Closed(WorkerError):
     """There is no Blender to ask any more, and nothing will change that by itself."""
 
 
+def added(answer: dict[str, Any]) -> list[str]:
+    """The names of the objects that a file brought."""
+    names = answer.get("added")
+    return [str(n) for n in names] if isinstance(names, list) else []
+
+
 class Session:
     """One Blender. ``ask`` one thing after the other."""
 
@@ -139,14 +145,16 @@ class Scene:
         except Gone as e:
             return {"ok": False, "output": "", "error": str(e)}
 
-    async def add(self, kind: str, data: bytes) -> None:
-        """Puts a file into the scene. A .blend takes its place."""
+    async def add(self, kind: str, data: bytes) -> list[str]:
+        """Puts a file into the scene, and returns the names of its objects. A .blend takes the place of the scene, so all of them are its."""
+        names: list[str] = []
         if kind == "blend":
             self.close()
             self.blend = data
         else:
-            await self.ask("add", data, format=kind)
+            names = added((await self.ask("add", data, format=kind))[0])
         await self._keep()  # a .blend of an older version is stored as one of this version
+        return names
 
     def close(self) -> None:
         if self._session:

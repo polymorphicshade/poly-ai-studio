@@ -272,7 +272,7 @@
      "work"
     ],
     "summary": "Ask for something to be built or changed",
-    "description": "The work goes on by itself: ask for the project to follow it. If the scene has changed at the end, there is a new version.",
+    "description": "The work goes on by itself: ask for the project to follow it. ``files`` are put into the scene first, which makes a version. If the\nscene has changed at the end, there is another one.",
     "operationId": "run_api_projects__project_id__run_post",
     "parameters": [
      {
@@ -803,6 +803,17 @@
       "type": "array",
       "title": "Images",
       "description": "Up to 4 pictures of what it should look like",
+      "default": []
+     },
+     "files": {
+      "items": {
+       "type": "string",
+       "format": "binary",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Files",
+      "description": "Up to 4 models to work on, 500 MB together. A .blend takes the place of the scene. GLB, FBX, OBJ, STL, PLY and USDZ are added to it",
       "default": []
      }
     },

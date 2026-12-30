@@ -194,6 +194,32 @@ def test_files_in_and_out(world):
     assert world.client.post(f"{url}/run", data={"prompt": "x"}, files=[("images", ("a.png", b"no picture"))]).status_code == 400
 
 
+def test_a_request_with_files(world):
+    project = world.project()
+    url = "/api/projects/my-castle"
+    files = [("files", ("chair.obj", b"v 0 0 0")), ("files", ("room.blend", b'BLEND["Room"]')), ("images", ("a.png", picture("blue"), "image/png"))]
+    started = world.ask(project, "Make the chair red", [python("add Cushion")], "It is red.", files=files)
+    assert started["chat"][0]["files"] == ["chair.obj", "room.blend"]
+    now = world.settled(project)
+    assert now["run"]["error"] is None and [v["title"] for v in now["versions"]] == ["Make the chair red", "Open room.blend; Add chair.obj"]
+    assert [e["role"] for e in now["chat"]] == ["user", "user", "assistant"] and now["chat"][1]["version"] == now["versions"][1]["id"]
+    assert world.client.get(f"{url}/versions/{now['versions'][1]['id']}/files/blend").content == b'BLEND["Room", "imported"]'  # as it was given
+    assert world.client.get(f"{url}/versions/latest/files/blend").content == b'BLEND["Room", "imported", "Cushion"]'
+    said = [b.get("text", "") for b in world.model.requests[0].body["messages"][0]["content"]]
+    assert "- room.blend: it is the scene now\n- chair.obj: imported\n</files>" in said[-2] and "I put chair.obj into the scene" in said[0] and '"imported"' in said[1]
+
+    # What can't be read ends the request before the model gets it. What was read before is kept.
+    requests = len(world.model.requests)
+    world.ask(project, "x", files=[("files", ("bad.blend", b"garbage"))])
+    now = world.settled(project)
+    assert now["run"]["error"] == now["chat"][-1]["error"] and "bad.blend: Blender can't open" in now["run"]["error"]
+    assert len(now["versions"]) == 2 and len(world.model.requests) == requests and world.blender.open == 0
+
+    for files, status in (([("a.exe", b"MZ")], 415), ([("a.blend", b"BLEND[]"), ("b.blend", b"BLEND[]")], 422), ([("a.obj", b"v")] * 5, 422), ([("a.obj", b"")], 400)):
+        assert world.client.post(f"{url}/run", data={"prompt": "x"}, files=[("files", f) for f in files]).status_code == status
+    assert len(world.get(project)["chat"]) == len(now["chat"])
+
+
 def test_projects_are_folders(world):
     first, second = world.project(), world.project()
     assert (first["id"], second["id"]) == ("my-castle", "my-castle-2") and [p["id"] for p in world.client.get("/api/projects").json()] == ["my-castle-2", "my-castle"]

@@ -87,6 +87,14 @@ def test_when_blender_ends(world):
     assert world.settled(project)["run"]["error"] is None and latest(world) == b'BLEND["Rock", "House", "Tree"]'
 
 
+def test_files_with_a_request(world):
+    project = opened(world)
+    for name, data, there in (("tree.glb", b"glTF", ["imported", "Nest"]), ("house.blend", b'BLEND["House"]', ["House", "Nest"])):
+        world.ask(project, f"Change {name}", [python("add Nest")], "Done.", files=[("files", (name, data))])
+        assert world.settled(project)["run"]["error"] is None and world.desktop.objects == there and not world.desktop.state["touched"]
+    assert world.titles(project) == ["Change house.blend", "Open house.blend", "Change tree.glb", "Add tree.glb"]
+
+
 def test_what_takes_the_place_of_the_scene(world):
     project = opened(world)
     for name in ("A", "B"):
