@@ -8,13 +8,13 @@ import json
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, File, Query, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import JSONResponse
 
 from . import __version__
 from .config import Settings
 from .docker import DockerError, Terminal
-from .instances import LEAVE, Conflict, Instances, NotFound
+from .instances import LEAVE, Conflict, Instances, NotFound, TooLarge
 from .models import ChangeInstance, Input, NewInstance
 
 DESCRIPTION = """Runs coding agents, Claude Code and OpenCode, each in a container of its own.
@@ -62,7 +62,7 @@ def create_app(settings: Settings, instances: Instances) -> FastAPI:
             code = 503 if getattr(e, "status", None) == 503 else status
             return JSONResponse({"detail": str(e)}, code)
 
-    for error, status in ((NotFound, 404), (Conflict, 409), (DockerError, 502)):
+    for error, status in ((NotFound, 404), (Conflict, 409), (TooLarge, 413), (DockerError, 502)):
         answers(error, status)
 
     def shown(instance: dict[str, Any], states: dict[str, str]) -> dict[str, Any]:
@@ -132,6 +132,23 @@ def create_app(settings: Settings, instances: Instances) -> FastAPI:
         await instances.stop(instance_id)
         return await one(instance_id)
 
+    # ------------------------------------------------------------------ attachments
+
+    @app.get("/api/instances/{instance_id}/attachments", tags=["attachments"], summary="The files that were attached")
+    async def attachments(instance_id: str):
+        """``path`` is where the agent finds a file."""
+        return instances.attached(instance_id)
+
+    @app.post("/api/instances/{instance_id}/attachments", tags=["attachments"], status_code=201, summary="Give the agent files")
+    async def attach(instance_id: str, files: list[UploadFile] = File(..., max_length=20, description="Any kind of file, up to 20 at once with 500 MB each")):
+        """It can read them, but not change them. To tell it about them, give their names to `/input`. If the instance hasn't been started yet, what it begins
+        with (`prompt`) mentions them. They are deleted with the instance."""
+        return await instances.attach(instance_id, [(f.filename or "file", f.file) for f in files])
+
+    @app.delete("/api/instances/{instance_id}/attachments/{name}", tags=["attachments"], status_code=204, summary="Delete an attached file")
+    async def detach(instance_id: str, name: str):
+        instances.detach(instance_id, name)
+
     # ------------------------------------------------------------------ terminal
 
     @app.get("/api/instances/{instance_id}/output", tags=["terminal"], summary="The text in the terminal")
@@ -140,7 +157,7 @@ def create_app(settings: Settings, instances: Instances) -> FastAPI:
 
     @app.post("/api/instances/{instance_id}/input", tags=["terminal"], status_code=204, summary="Type into the terminal")
     async def type_in(instance_id: str, new: Input):
-        await instances.input(instance_id, new.text, new.enter, new.key)
+        await instances.input(instance_id, new.text, new.enter, new.key, new.attachments)
 
     @app.websocket("/api/instances/{instance_id}/terminal")
     async def terminal(ws: WebSocket, instance_id: str, cols: int = 120, rows: int = 32):

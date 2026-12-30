@@ -220,6 +220,20 @@ def test_a_request_with_files(world):
     assert len(world.get(project)["chat"]) == len(now["chat"])
 
 
+def test_documents_are_read(world):
+    project = world.project(sees=False)
+    started = world.ask(project, "Build this", [python("add Table")], "Done.", files=[("documents", ("sizes.csv", b"part,cm\ntop,120"))])
+    assert started["chat"][0]["documents"] == ["sizes.csv"] and started["chat"][0]["files"] == []
+    world.settled(project)
+    said = [b.get("text", "") for b in world.model.requests[0].body["messages"][0]["content"]]
+    assert said[-4:] == ['<file name="sizes.csv">', "part,cm\ntop,120", "</file>", "<request>\nBuild this\n</request>"]
+    world.ask(project, "Go on", "Done.")
+    world.settled(project)
+    assert "Build this (with sizes.csv, which you can't see any more)" in world.model.requests[-1].body["messages"][0]["content"][0]["text"]
+    for file, status in ((("a.zip", b"PK\x03\x04"), 415), (("empty.txt", b""), 400), (("a.png", picture()), 422)):
+        assert world.client.post("/api/projects/my-castle/run", data={"prompt": "x"}, files=[("documents", file)]).status_code == status
+
+
 def test_projects_are_folders(world):
     first, second = world.project(), world.project()
     assert (first["id"], second["id"]) == ("my-castle", "my-castle-2") and [p["id"] for p in world.client.get("/api/projects").json()] == ["my-castle-2", "my-castle"]

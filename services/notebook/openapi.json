@@ -1,0 +1,927 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Notebook",
+  "description": "A notebook: pages in Markdown that link to each other. People write in them, and so does a language model that is asked to: Qwen Chat, or one of\nAnthropic's or OpenRouter's with a key in the settings of AI Studio.\n\nThe pages are files in a Git repository, and every version of them is a commit.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Unload",
+    "description": "There is nothing to unload: the models belong to other services.",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Wait"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/pages": {
+   "get": {
+    "tags": [
+     "pages"
+    ],
+    "summary": "All pages, by name",
+    "description": "``version`` is different whenever a page is.",
+    "operationId": "pages_api_pages_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "pages"
+    ],
+    "summary": "Add a page",
+    "operationId": "create_api_pages_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewPage"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/pages/{name}": {
+   "get": {
+    "tags": [
+     "pages"
+    ],
+    "summary": "A page",
+    "description": "``linked_from`` has the names of the pages with a link to it.",
+    "operationId": "get_api_pages__name__get",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "put": {
+    "tags": [
+     "pages"
+    ],
+    "summary": "Change what is in a page",
+    "description": "It becomes a version in the history when nothing has changed for two minutes, or before a model begins to work.",
+    "operationId": "put_api_pages__name__put",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/PageText"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "pages"
+    ],
+    "summary": "Delete a page",
+    "description": "It stays in the history: undo the version in which it was deleted to get it back.",
+    "operationId": "delete_api_pages__name__delete",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/pages/{name}/rename": {
+   "post": {
+    "tags": [
+     "pages"
+    ],
+    "summary": "Give a page another name",
+    "description": "Links to it in other pages are changed, too.",
+    "operationId": "rename_api_pages__name__rename_post",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewName"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/search": {
+   "get": {
+    "tags": [
+     "pages"
+    ],
+    "summary": "Find pages with all of these words",
+    "operationId": "search_api_search_get",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "title": "Q"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/history": {
+   "get": {
+    "tags": [
+     "history"
+    ],
+    "summary": "The versions, the newest first",
+    "description": "``model`` says which model did it; null if it was a person. ``pages`` are the pages that were changed, called what they were then.",
+    "operationId": "history_api_history_get",
+    "parameters": [
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only those in which this page was changed",
+       "title": "Page"
+      },
+      "description": "Only those in which this page was changed"
+     },
+     {
+      "name": "skip",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "minimum": 0,
+       "default": 0,
+       "title": "Skip"
+      }
+     },
+     {
+      "name": "most",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 500,
+       "minimum": 1,
+       "default": 100,
+       "title": "Most"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/history/{version}": {
+   "get": {
+    "tags": [
+     "history"
+    ],
+    "summary": "What is different in a version",
+    "operationId": "version_api_history__version__get",
+    "parameters": [
+     {
+      "name": "version",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Version"
+      }
+     },
+     {
+      "name": "page",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Also gives `text`: this page as it was then",
+       "title": "Page"
+      },
+      "description": "Also gives `text`: this page as it was then"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/history/{version}/undo": {
+   "post": {
+    "tags": [
+     "history"
+    ],
+    "summary": "Take back what was changed in a version",
+    "description": "What was changed since then stays. If that isn't possible, because it was in the same lines, nothing happens, and the answer is 409.",
+    "operationId": "undo_api_history__version__undo_post",
+    "parameters": [
+     {
+      "name": "version",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Version"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/pages/{name}/restore": {
+   "post": {
+    "tags": [
+     "history"
+    ],
+    "summary": "Make a page what it was in an earlier version",
+    "description": "That is a new version, so nothing is lost.",
+    "operationId": "restore_api_pages__name__restore_post",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Restore"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chat": {
+   "get": {
+    "tags": [
+     "work"
+    ],
+    "summary": "What was asked for, and what is being done",
+    "description": "``version`` of an answer is the one in the history with what it changed, and ``pages`` are the pages.",
+    "operationId": "get_chat_api_chat_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "work"
+    ],
+    "summary": "Forget what was said",
+    "description": "The pages stay as they are.",
+    "operationId": "clear_api_chat_delete",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "work"
+    ],
+    "summary": "Choose who does the work",
+    "operationId": "change_settings_api_chat_patch",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeSettings"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/run": {
+   "post": {
+    "tags": [
+     "work"
+    ],
+    "summary": "Ask for something to be written, changed or looked up",
+    "description": "The work goes on by itself: ask for the chat to follow it.",
+    "operationId": "run_api_run_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_run_api_run_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/stop": {
+   "post": {
+    "tags": [
+     "work"
+    ],
+    "summary": "Stop the work. What was written so far stays",
+    "operationId": "stop_api_stop_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/images/{name}": {
+   "get": {
+    "tags": [
+     "work"
+    ],
+    "summary": "A picture in the chat",
+    "operationId": "picture_api_images__name__get",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/jpeg": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_run_api_run_post": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Prompt",
+      "description": "What to do"
+     },
+     "page": {
+      "type": "string",
+      "title": "Page",
+      "description": "The page that it is about, unless the prompt says something else",
+      "default": ""
+     },
+     "selection": {
+      "type": "string",
+      "maxLength": 100000,
+      "title": "Selection",
+      "description": "The part of that page that it is about",
+      "default": ""
+     },
+     "files": {
+      "items": {
+       "type": "string",
+       "format": "binary",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Files",
+      "description": "Up to 8 files to go by: pictures, PDFs and text files of any kind",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "prompt"
+    ],
+    "title": "Body_run_api_run_post"
+   },
+   "ChangeSettings": {
+    "properties": {
+     "settings": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Settings",
+      "description": "Only those that change: `provider`, `model`, `effort`, `sees`, `steps`"
+     }
+    },
+    "type": "object",
+    "required": [
+     "settings"
+    ],
+    "title": "ChangeSettings"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "NewName": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "NewName"
+   },
+   "NewPage": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "title": "Name"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "NewPage"
+   },
+   "PageText": {
+    "properties": {
+     "text": {
+      "type": "string",
+      "title": "Text"
+     },
+     "base": {
+      "type": "string",
+      "title": "Base",
+      "description": "`version` of the page that this was made from. If there is a newer one, nothing is stored, and the answer is 409"
+     }
+    },
+    "type": "object",
+    "required": [
+     "text",
+     "base"
+    ],
+    "title": "PageText"
+   },
+   "Restore": {
+    "properties": {
+     "version": {
+      "type": "string",
+      "title": "Version",
+      "description": "`id` of a version in the page's history"
+     },
+     "name": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name",
+      "description": "What the page was called then, if it was something else"
+     }
+    },
+    "type": "object",
+    "required": [
+     "version"
+    ],
+    "title": "Restore"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

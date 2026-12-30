@@ -1,5 +1,8 @@
 # Blender: builds 3D scenes from descriptions, and keeps every version of them in Git. Blender itself runs in containers of its
-# own: worker/Dockerfile and worker/desktop.Dockerfile. docker-compose.yml in the repository's root starts them all.
+# own: worker/Dockerfile and worker/desktop.Dockerfile. docker-compose.yml in the repository's root starts them all, and names the folder of
+# the code that this one shares:
+#
+#   docker build --build-context common=../common -t ai-studio-blender .
 
 # ---------------------------------------------------------------------------- build
 FROM python:3.12-slim-bookworm AS build
@@ -9,9 +12,12 @@ ENV UV_PROJECT_ENVIRONMENT=/opt/venv \
     UV_PYTHON_PREFERENCE=only-system \
     UV_LINK_MODE=copy \
     UV_NO_CACHE=1
-WORKDIR /src
+# Next to each other, as in the repository.
+WORKDIR /src/blender
+COPY --from=common pyproject.toml /src/common/
+COPY --from=common src /src/common/src
 COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
+RUN uv sync --frozen --no-dev --no-editable --no-install-project
 COPY src ./src
 RUN uv sync --frozen --no-dev --no-editable
 

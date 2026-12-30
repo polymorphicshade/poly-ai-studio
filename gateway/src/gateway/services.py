@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
@@ -54,6 +54,15 @@ class Place:
 
 
 @dataclass(frozen=True)
+class Embed:
+    """A service's own web UI, which AI Studio shows on the service's tab: ``embed`` in a service.json. It gets a port of its own."""
+    setting: str                        # what its settings begin with: with WEBUI, they are WEBUI_PORT, WEBUI_HTTPS_PORT and WEBUI_URL
+    port: int
+    https_port: int
+    url: str = ""                       # where it is, if it isn't the service itself that has it
+
+
+@dataclass(frozen=True)
 class Service:
     id: str
     name: str
@@ -71,7 +80,7 @@ class Service:
     jobs: tuple[Rule, ...] = ()         # the first whose path fits counts
     own_models: tuple[Place, ...] = ()
     open: str = NEVER                   # GET paths that everyone can use, also while there is a password: their addresses are secrets
-    embed: bool = False                 # it has a web UI of its own, shown inside AI Studio's
+    embed: Optional[Embed] = None       # it has a web UI of its own, shown inside AI Studio's
     folder: Optional[Path] = None
 
     @property
@@ -127,13 +136,15 @@ def _swap(path: str, prefixes) -> Optional[str]:
 
 
 def load_services(folder: Path, env: Mapping[str, str] = os.environ) -> dict[str, Service]:
-    """Every ``<folder>/*/service.json``, in tab order. ``<ID>_URL`` (e.g. QWEN_CHAT_URL) overrides an address."""
+    """Every ``<folder>/*/service.json``, in tab order. ``<ID>_URL`` (e.g. QWEN_CHAT_URL) overrides an address, and
+    ``<ID>_EMBED_URL`` that of a web UI somewhere else."""
     services = []
     for file in sorted(folder.glob("*/service.json")):
         data = json.loads(file.read_text(encoding="utf-8"))
         if unknown := data.keys() - KNOWN:
             raise ValueError(f"{file}: unknown key(s) {', '.join(sorted(unknown))}")
-        url = (env.get(data["id"].upper().replace("-", "_") + "_URL") or "").strip() or data["url"]
+        name = data["id"].upper().replace("-", "_")
+        url = (env.get(f"{name}_URL") or "").strip() or data["url"]
         try:
             jobs = tuple(Rule(**rule) for rule in data.get("jobs", []))
         except TypeError as e:
@@ -142,7 +153,13 @@ def load_services(folder: Path, env: Mapping[str, str] = os.environ) -> dict[str
             own = tuple(Place(**{**place, "types": tuple(place["types"])}) for place in data.get("own_models", []))
         except (TypeError, KeyError) as e:
             raise ValueError(f"{file}: own_models: {e}") from e
-        services.append(Service(**{**data, "url": url.rstrip("/"), "folder": file.parent, "jobs": jobs, "own_models": own}))
+        try:
+            embed = Embed(**data["embed"]) if data.get("embed") else None
+        except TypeError as e:
+            raise ValueError(f"{file}: embed: {e}") from e
+        if embed and (there := (env.get(f"{name}_EMBED_URL") or "").strip() or embed.url):
+            embed = replace(embed, url=there.rstrip("/"))
+        services.append(Service(**{**data, "url": url.rstrip("/"), "folder": file.parent, "jobs": jobs, "own_models": own, "embed": embed}))
     if not services:
         raise ValueError(f"No service.json files under {folder}")
     return {s.id: s for s in sorted(services, key=lambda s: s.order)}

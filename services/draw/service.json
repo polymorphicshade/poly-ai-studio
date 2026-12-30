@@ -1,0 +1,23 @@
+{
+  "id": "draw",
+  "name": "Draw",
+  "group": "Image",
+  "order": 55,
+  "description": "Diagrams, wireframes and sketches in ExcaliDash, drawn by hand or by a model",
+  "url": "http://draw:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/draw": "/api"
+  },
+  "gpu": "(?!)",
+  "embed": {"setting": "DRAW_WEB", "port": 7861, "https_port": 8447, "url": "http://draw-web:8080"},
+  "jobs": [
+    {"path": "/api/drawings/([^/]+)/run", "follow": "/api/drawings/{1}", "at": "run", "cancel": "POST /api/drawings/{1}/stop", "adopt": true}
+  ]
+}

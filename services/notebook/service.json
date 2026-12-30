@@ -1,0 +1,22 @@
+{
+  "id": "notebook",
+  "name": "Notebook",
+  "group": "Notebook",
+  "order": 120,
+  "description": "Pages in Markdown that you and a model write, with every version in Git",
+  "url": "http://notebook:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/notebook": "/api"
+  },
+  "gpu": "(?!)",
+  "jobs": [
+    {"path": "/api/run", "follow": "/api/chat", "at": "run", "cancel": "POST /api/stop", "adopt": true}
+  ]
+}

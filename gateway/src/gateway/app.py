@@ -9,8 +9,9 @@ from __future__ import annotations
 
 import asyncio
 import tempfile
+from dataclasses import replace
 from pathlib import Path
-from typing import Any, AsyncIterator, Optional
+from typing import Any, AsyncIterator, Mapping, Optional
 
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
@@ -90,10 +91,10 @@ def _join(hub: Hub, proxy: Proxy):
 
 
 def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[Preferences] = None,
-               embed: Optional[dict[str, Any]] = None, outputs_dir: Optional[Path] = None, keep_audio: bool = True, jobs_dir: Optional[Path] = None,
+               embeds: Mapping[str, dict[str, Any]] = {}, outputs_dir: Optional[Path] = None, keep_audio: bool = True, jobs_dir: Optional[Path] = None,
                providers: Optional[Providers] = None, models_dir: Optional[Path] = None) -> FastAPI:
-    """``embed``: where browsers find the services' own web UIs
-    ({"port": ..., "https_port": ..., "url": ...}). ``outputs_dir``: the folder with the services' results.
+    """``embeds``: where browsers find the services' own web UIs
+    ({"stable-diffusion": {"port": ..., "https_port": ..., "url": ...}}). ``outputs_dir``: the folder with the services' results.
     ``keep_audio``: store the audio there too, which its services only send. ``jobs_dir``: where jobs are kept; None: only until
     this process ends. ``app.state.jobs.start()`` goes on with those that were there. ``models_dir``: the folder with the models."""
     app = FastAPI(title="AI Studio", version=__version__, description=DESCRIPTION, docs_url=None, redoc_url=None, openapi_url=None,
@@ -123,7 +124,7 @@ def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[P
     @app.get("/api/services", tags=["AI Studio"], summary="The services")
     def services():
         return {"services": [{"id": s.id, "name": s.name, "group": s.group, "description": s.description,
-                              "routes": list(s.routes), "embed": embed if s.embed else None} for s in hub.services.values()]}
+                              "routes": list(s.routes), "embed": embeds.get(s.id)} for s in hub.services.values()]}
 
     @app.get("/api/status", tags=["AI Studio"], summary="The GPU's memory, what each service has loaded, and how many jobs wait or run")
     async def status():
@@ -184,6 +185,8 @@ def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[P
 
 def create_embed_app(hub: Hub, service: Service, preferences: Optional[Preferences] = None) -> GuardMiddleware:
     """The service's own web UI at the root of a port, because its pages and extensions use absolute paths."""
+    if service.embed and service.embed.url:
+        service = replace(service, url=service.embed.url)
     preferences = preferences or Preferences()
     proxy = Proxy(hub, preferences)
 

@@ -12,7 +12,7 @@ ROOT = SERVICES.parent
 TEXT = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
 COMPOSE = yaml.safe_load(TEXT)["services"]
 IMAGES = {"code-agent", "godot-agent"}  # only there to be built
-HELPERS = {*IMAGES, "blender-worker", "blender-desktop", "godot-worker"}  # containers that only their own service knows
+HELPERS = {*IMAGES, "blender-worker", "blender-desktop", "godot-worker", "draw-backend", "draw-web"}  # containers that only their own service knows
 CODE = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("#"))
 MANIFESTS = {s.id: s for s in load_services(SERVICES, {}).values()}
 FOLDERS = {"MODELS_DIR": "models", "OUTPUTS_DIR": "outputs", "CONFIG_DIR": "config", "CODE_DIR": "code"}
@@ -53,7 +53,7 @@ def test_links_go_through_the_gateway():
         if base := service.get("environment", {}).get("API_BASE_URL"):
             assert MANIFESTS[name].to_internal(base + "/x") == "/api/x"
     assert COMPOSE["stable-diffusion"]["environment"]["GPU_LEASE_URL"] == "http://gateway:8090/lease/stable-diffusion"
-    for name in ("character", "assistant", "animation", "face", "talk", "edit", "blender", "code", "godot"):
+    for name in ("character", "assistant", "animation", "face", "talk", "edit", "blender", "code", "godot", "draw", "notebook"):
         assert COMPOSE[name]["environment"]["GATEWAY_URL"] == "http://gateway:8090"
 
 
@@ -74,7 +74,10 @@ def test_settings_reach_their_service():
             continue
         folder = context(name) if name != "gateway" else ROOT / "gateway" / "src"
         code = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in [*folder.rglob("*.py")] if ".venv" not in p.parts) + dockerfile(name)
-        for variable in service.get("environment", {}):
+        # The gateway makes the names of these from the manifests.
+        embeds = {f"{s.embed.setting}_{what}" for s in MANIFESTS.values() if s.embed for what in ("PORT", "HTTPS_PORT", "URL")} if name == "gateway" else set()
+        assert embeds <= set(service.get("environment", {}))
+        for variable in set(service.get("environment", {})) - embeds:
             short = re.sub(r"^(CHATTERBOX|TTS)_", "", variable)  # these read theirs with a prefix
             assert short in code or variable in {"HF_TOKEN", "HF_HUB_OFFLINE", "SELKIES_VIDEO_BITRATE", "SELKIES_FRAMERATE"}, f"{name}: {variable}"
 
@@ -106,6 +109,31 @@ def test_what_models_write_is_locked_in():
     worker_text, prompt = dockerfile("blender-worker"), (SERVICES / "blender" / "src" / "blender_studio" / "agent.py").read_text(encoding="utf-8")
     version = re.search(r"bpy==(\d+\.\d+\.\d+)", worker_text)[1]
     assert f"Blender {version.rpartition('.')[0]}" in prompt and f"/blender-{version}-linux-x64.tar.xz" in dockerfile("blender-desktop")
+
+
+def test_embedded_uis_have_their_ports():
+    embeds = [s.embed for s in MANIFESTS.values() if s.embed]
+    published = {p.rsplit(":", 1)[1] for p in COMPOSE["gateway"]["ports"]}
+    assert len(embeds) == 2 and published == {"8080", "8443", *(str(port) for e in embeds for port in (e.port, e.https_port))}
+
+
+def test_excalidash():
+    """Its server and its pages are made for each other. Nobody signs in to it, so only the gateway and the Draw service may reach it."""
+    backend, web = dockerfile("draw-backend"), dockerfile("draw-web")
+    version = re.compile(r"^FROM zimengxiong/excalidash-(?:backend|frontend):([\d.]+)@sha256:\w{64}$", re.M)
+    assert version.findall(backend) == version.findall(web) != []
+    url = COMPOSE["draw"]["environment"]["DRAW_EXCALIDASH_URL"]
+    assert url == "http://draw-backend:8000" and url in (SERVICES / "draw" / "web" / "nginx.conf").read_text(encoding="utf-8") and "EXPOSE 8000" in backend
+    assert MANIFESTS["draw"].embed.url == "http://draw-web:8080" and "EXPOSE 8080" in web
+
+
+def test_shared_code():
+    """The services that use services/common get it when their image is built."""
+    for name, service in COMPOSE.items():
+        project = SERVICES / name / "pyproject.toml"
+        shared = project.is_file() and "ai-studio-common" in project.read_text(encoding="utf-8")
+        given = isinstance(service.get("build"), dict) and service["build"].get("additional_contexts", {}).get("common")
+        assert bool(given) == shared and (not given or "--from=common" in dockerfile(name) and (ROOT / given / "pyproject.toml").is_file()), name
 
 
 def test_the_same_godot_everywhere():

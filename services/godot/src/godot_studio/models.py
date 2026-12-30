@@ -15,6 +15,7 @@ class NewGame(BaseModel):
     name: Name
     description: Text = Field("", description="What kind of game it is. The agent begins with this")
     agent: dict[str, Any] | None = Field(None, description="Who writes it: cli, provider, model and so on, as in POST /api/code/instances. Empty: nobody yet")
+    start: bool = Field(True, description="Let the agent begin at once. false: to give it files first, with POST /api/code/instances/{agent}/attachments and then …/start")
     assets: dict[str, Any] | None = Field(None, description="Who builds its 3D models: the settings of a project in the Blender service. Empty: the agent's provider, if Blender has it")
 
 

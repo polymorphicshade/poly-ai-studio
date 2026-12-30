@@ -6,8 +6,8 @@ import rehypeHighlight from "rehype-highlight"
 import rehypeKatex from "rehype-katex"
 import remarkGfm from "remark-gfm"
 import remarkMath from "remark-math"
-import { CopyButton } from "@/components/common"
-import { formulas } from "./math"
+import { formulas } from "../lib/math"
+import { CopyButton } from "./common"
 
 function CodeBlock({ children }: { children?: React.ReactNode }) {
   const pre = useRef<HTMLPreElement>(null)
@@ -56,12 +56,12 @@ const components: Components = {
   td: ({ children, style }) => <td style={style} className="border-b px-3 py-1.5 align-top [tr:last-child>&]:border-b-0">{children}</td>,
 }
 
-/** What the model wrote. HTML in it is shown as text, never as HTML. */
-export const Reply = memo(function Reply({ text }: { text: string }) {
+/** Text as the model wrote it. HTML in it is shown as text, never as HTML. ``more``: other ways to show some of it; it has to stay the same object. */
+export const Reply = memo(function Reply({ text, more, change = (text) => text }: { text: string; more?: Components; change?: (text: string) => string }) {
   return (
     <div className="text-[0.925rem] leading-relaxed break-words">
-      <Markdown remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }]]} rehypePlugins={[[rehypeKatex, { strict: false }], [rehypeHighlight, { plainText: ["text", "txt"] }]]} components={components}>
-        {formulas(text)}
+      <Markdown remarkPlugins={[remarkGfm, [remarkMath, { singleDollarTextMath: false }]]} rehypePlugins={[[rehypeKatex, { strict: false }], [rehypeHighlight, { plainText: ["text", "txt"] }]]} components={more ? { ...components, ...more } : components}>
+        {change(formulas(text))}
       </Markdown>
     </div>
   )

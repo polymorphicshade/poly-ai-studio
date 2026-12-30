@@ -60,17 +60,17 @@ class Studio:
         error = None
         if new.agent is not None:
             try:
-                error = await self.hire(game, new.agent, new.description)
+                error = await self.hire(game, new.agent, new.description, new.start)
             except GatewayError as e:
                 error = str(e)
         return game, error
 
-    async def hire(self, game: dict[str, Any], agent: dict[str, Any], description: str = "") -> str | None:
+    async def hire(self, game: dict[str, Any], agent: dict[str, Any], description: str = "", start: bool = True) -> str | None:
         """Has the Code service start an agent for this game, instead of the one there was. Returns why it isn't running, if so."""
         before = game["agent"]
         prompt = BEGIN.format(description=description) if description else ""
         wanted = {k: v for k, v in agent.items() if k not in ("work", "clone", "start")}
-        made = await self.gateway.json("POST", INSTANCES, json=wanted | {"name": game["name"], "game": game["id"], "prompt": prompt})
+        made = await self.gateway.json("POST", INSTANCES, json=wanted | {"name": game["name"], "game": game["id"], "prompt": prompt, "start": start})
         game["agent"] = made["id"]
         self.store.save(game)
         await self._dismiss(before)

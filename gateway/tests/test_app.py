@@ -143,6 +143,16 @@ def test_the_embedded_ui_sees_the_address_it_is_seen_at(world):
         assert c.post("/sdapi/v1/txt2img", json={}).status_code == 200 and world.log[-1] == "run stable-diffusion" and len(world.log) == 9
 
 
+def test_an_embedded_ui_can_be_somewhere_else(world):
+    """Draw's service answers the API, and ExcaliDash, in a container of its own, has the pages."""
+    world.transport.fakes["draw-web"] = world.fakes["wan"]
+    with TestClient(create_embed_app(world.hub, world.hub.services["draw"], world.preferences)) as c:
+        assert c.put("/api/echo/x", content="hi").json()["body"] == "hi"
+        world.stop("draw-web")
+        r = c.get("/api/echo/x")
+        assert r.status_code == 503 and "Draw is not running" in r.text
+
+
 def test_the_password(make_world):
     world = make_world(password="me:secret")
     with TestClient(world.app) as c:

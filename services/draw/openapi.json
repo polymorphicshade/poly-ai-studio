@@ -1,0 +1,668 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Draw",
+  "description": "Draws diagrams, wireframes and sketches in ExcaliDash, a home for Excalidraw drawings.\n\nExcaliDash has the drawings, and people draw in it by hand. A language model draws in the same ones: Qwen Chat, or one of Anthropic's or OpenRouter's\nwith a key in the settings of AI Studio. It adds, changes and deletes elements, and looks at a picture of the result.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Health",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Unload",
+    "description": "There is nothing to unload: the models belong to other services.",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Wait"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/drawings": {
+   "get": {
+    "tags": [
+     "drawings"
+    ],
+    "summary": "All drawings, the one last changed first",
+    "description": "Without those in ExcaliDash's trash.",
+    "operationId": "drawings_api_drawings_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "drawings"
+    ],
+    "summary": "Create a drawing",
+    "operationId": "create_api_drawings_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewDrawing"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/drawings/{drawing_id}": {
+   "get": {
+    "tags": [
+     "drawings"
+    ],
+    "summary": "A drawing, with what was asked for",
+    "description": "``run`` says what is being done, and ``chat`` is what was asked for and what was done. The drawing itself is in ExcaliDash.",
+    "operationId": "get_api_drawings__drawing_id__get",
+    "parameters": [
+     {
+      "name": "drawing_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Drawing Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "drawings"
+    ],
+    "summary": "Change the name or some of the settings",
+    "operationId": "patch_api_drawings__drawing_id__patch",
+    "parameters": [
+     {
+      "name": "drawing_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Drawing Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeDrawing"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "drawings"
+    ],
+    "summary": "Put a drawing into the trash",
+    "description": "It can be taken out again in ExcaliDash. What was asked for is deleted.",
+    "operationId": "delete_api_drawings__drawing_id__delete",
+    "parameters": [
+     {
+      "name": "drawing_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Drawing Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/drawings/{drawing_id}/run": {
+   "post": {
+    "tags": [
+     "work"
+    ],
+    "summary": "Ask for something to be drawn or changed",
+    "description": "The work goes on by itself: ask for the drawing to follow it. Whoever has the drawing open sees every change at once.",
+    "operationId": "run_api_drawings__drawing_id__run_post",
+    "parameters": [
+     {
+      "name": "drawing_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Drawing Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_run_api_drawings__drawing_id__run_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/drawings/{drawing_id}/stop": {
+   "post": {
+    "tags": [
+     "work"
+    ],
+    "summary": "Stop the work. What was drawn so far stays",
+    "operationId": "stop_api_drawings__drawing_id__stop_post",
+    "parameters": [
+     {
+      "name": "drawing_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Drawing Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/drawings/{drawing_id}/undo/{undo_id}": {
+   "post": {
+    "tags": [
+     "work"
+    ],
+    "summary": "Take back what a request changed",
+    "description": "The drawings become what they were before it. What was drawn since then goes, too: ExcaliDash has it in the history of the drawing.\n``undo_id`` is ``undo`` of an answer in the chat.",
+    "operationId": "undo_api_drawings__drawing_id__undo__undo_id__post",
+    "parameters": [
+     {
+      "name": "drawing_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Drawing Id"
+      }
+     },
+     {
+      "name": "undo_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Undo Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/drawings/{drawing_id}/chat": {
+   "delete": {
+    "tags": [
+     "work"
+    ],
+    "summary": "Forget what was said",
+    "description": "The drawing stays as it is. The model begins with what is in it.",
+    "operationId": "clear_api_drawings__drawing_id__chat_delete",
+    "parameters": [
+     {
+      "name": "drawing_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Drawing Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/drawings/{drawing_id}/images/{name}": {
+   "get": {
+    "tags": [
+     "work"
+    ],
+    "summary": "A picture in the chat",
+    "operationId": "picture_api_drawings__drawing_id__images__name__get",
+    "parameters": [
+     {
+      "name": "drawing_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Drawing Id"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/jpeg": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_run_api_drawings__drawing_id__run_post": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Prompt",
+      "description": "What should be there, or be different"
+     },
+     "files": {
+      "items": {
+       "type": "string",
+       "format": "binary",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Files",
+      "description": "Up to 8 files to go by: pictures, PDFs and text files of any kind",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "prompt"
+    ],
+    "title": "Body_run_api_drawings__drawing_id__run_post"
+   },
+   "ChangeDrawing": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "settings": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Settings",
+      "description": "Only the settings that change"
+     }
+    },
+    "type": "object",
+    "title": "ChangeDrawing",
+    "description": "What is left out stays."
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "NewDrawing": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "settings": {
+      "$ref": "#/components/schemas/Settings"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "NewDrawing"
+   },
+   "Settings": {
+    "properties": {
+     "provider": {
+      "type": "string",
+      "enum": [
+       "local",
+       "anthropic",
+       "openrouter"
+      ],
+      "title": "Provider",
+      "description": "local: Qwen Chat. anthropic and openrouter: with the key in AI Studio's settings",
+      "default": "local"
+     },
+     "model": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Model",
+      "description": "The provider's name of the model. Needed for openrouter; empty: the usual one. For local: anything that `CHAT_MODEL` can be, or a `model` from `GET /api/qwen-chat/models`",
+      "default": ""
+     },
+     "effort": {
+      "type": "string",
+      "enum": [
+       "low",
+       "medium",
+       "high",
+       "xhigh",
+       "max"
+      ],
+      "title": "Effort",
+      "description": "How much the model thinks. Not passed on to openrouter",
+      "default": "medium"
+     },
+     "sees": {
+      "type": "boolean",
+      "title": "Sees",
+      "description": "Whether the model can see pictures",
+      "default": true
+     },
+     "steps": {
+      "type": "integer",
+      "maximum": 200.0,
+      "minimum": 1.0,
+      "title": "Steps",
+      "description": "After how many answers of the model a request ends, finished or not",
+      "default": 40
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "Settings",
+    "description": "Who does the work."
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

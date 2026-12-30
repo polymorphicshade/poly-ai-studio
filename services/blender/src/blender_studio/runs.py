@@ -8,9 +8,11 @@ import json
 import logging
 import time
 import uuid
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
 from dataclasses import dataclass, field
 from typing import Any
+
+from studio_common.attachments import Attached
 
 from .agent import Agent, AgentError, first_message
 from .desktop import Desktop, LiveScene, small
@@ -275,11 +277,12 @@ class Runs:
 
     # ------------------------------------------------------------------ what can be done
 
-    def ask(self, project: dict[str, Any], prompt: str, images: list[bytes], files: list[File]) -> Run:
-        """Lets the model work on the scene, with ``files`` in it."""
+    def ask(self, project: dict[str, Any], prompt: str, images: list[bytes], files: list[File], documents: Sequence[Attached] = ()) -> Run:
+        """Lets the model work on the scene, with ``files`` in it. ``documents`` are only for the model to read."""
         settings = Settings(**project["settings"])
         self.must_be_idle(project["id"])
-        asked = {"id": uuid.uuid4().hex[:8], "role": "user", "text": prompt, "images": [self.store.add_image(project, i) for i in images], "files": [name for name, *_ in files], "time": time.time()}
+        asked = {"id": uuid.uuid4().hex[:8], "role": "user", "text": prompt, "images": [self.store.add_image(project, i) for i in images], "files": [name for name, *_ in files],
+                 "documents": [d.name for d in documents], "time": time.time()}
         project["chat"].append(asked)
         self.store.save(project)
 
@@ -305,7 +308,7 @@ class Runs:
                     if settings.sees and (versions := await history.versions()):
                         png = await history.read(versions[0]["id"], "preview.png")
                         seen = await asyncio.to_thread(small, png) if png else None
-                    content = first_message(prompt, images, said(), info, seen, settings.sees, given)
+                    content = first_message(prompt, images, said(), info, seen, settings.sees, given, documents)
                     entry["text"] = await self.agent.work(settings, content, scene, run.report, lambda jpeg: self.store.add_image(project, jpeg))
                 except (AgentError, WorkerError) as e:
                     run.error = entry["error"] = str(e)

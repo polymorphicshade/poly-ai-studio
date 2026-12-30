@@ -71,7 +71,7 @@ function Form() {
       <div className="grid gap-3 border-t pt-5">
         <div className="grid gap-1">
           <p className="text-sm font-medium">Models of other providers</p>
-          <Hint>Optional, for Code and Blender. With a key, they can use these models instead of the one on this machine. What they work on is then sent there, and the provider bills you for it.</Hint>
+          <Hint>Optional, for Draw, Blender, Code, Godot and Notebook. With a key, they can use these models instead of the one on this machine. What they work on is then sent there, and the provider bills you for it.</Hint>
         </div>
         {PROVIDERS.map((p) => (
           <KeySetting key={p.id} name={p.name} page={p.page} on={settings.keys[p.id]} busy={busy} change={(key) => change({ keys: { [p.id]: key } })} />

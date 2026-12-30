@@ -34,12 +34,16 @@ def test_a_new_game(world):
     assert made["id"] == "the-best-game" and made["error"] is None and made["agent"] == "i1" and not made["changed"]
     assert made["assets"] == {"provider": "anthropic", "model": "m"} and [v["title"] for v in made["versions"]] == ['New game: The "best" game']
     asked = world.services.instances["i1"]
-    assert asked["game"] == "the-best-game" and "A game about frogs" in asked["prompt"] and "work" not in asked
+    assert asked["game"] == "the-best-game" and "A game about frogs" in asked["prompt"] and "work" not in asked and asked["start"] is True
     project = world.folder / "the-best-game" / "project"
     assert 'config/name="The \\"best\\" game"' in (project / "project.godot").read_text("utf-8") and (project / "CLAUDE.md").read_text() == "@AGENTS.md\n"
     assert '"studio.games.the-best-game"' in (project / "export_presets.cfg").read_text("utf-8")
     assert (project / ".git").read_text() == "gitdir: ../history.git\n"  # good on the server and for the agent
     assert subprocess.run(["git", "-c", "safe.directory=*", "status", "--porcelain"], cwd=project, capture_output=True, text=True).stdout == ""
+
+    waiting = create(world, name="Waiting", description="Like the picture", agent={"provider": "local"}, start=False)
+    assert waiting["agent"] == "i2" and world.services.instances["i2"]["start"] is False
+    world.client.delete("/api/games/waiting")
 
     assert create(world)["agent"] is None and create(world)["id"] == "my-game-2"
     assert {g["id"] for g in world.client.get("/api/games").json()} == {"the-best-game", "my-game", "my-game-2"}

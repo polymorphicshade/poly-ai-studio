@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { BookOpen, Box, CodeXml, Cpu, File, Gamepad2, Loader2, type LucideIcon, AudioLines, Clapperboard, Image, MessageSquareText, Moon, Settings, Sun, Unplug } from "lucide-react"
+import { BookOpen, Box, CodeXml, Cpu, File, Gamepad2, Loader2, type LucideIcon, AudioLines, Clapperboard, Image, MessageSquareText, Moon, NotebookPen, Settings, Sun, Unplug } from "lucide-react"
 import { useTheme } from "next-themes"
 import { Component, Suspense, useEffect, useState } from "react"
 import { toast } from "sonner"
@@ -15,7 +15,7 @@ import { readStored, Visible, writeStored } from "./lib/hooks"
 import { type ServiceStatus, StatusProvider, useStatus } from "./lib/status"
 import { groups, type Tool, tools } from "./tools"
 
-const ICONS: Record<string, LucideIcon> = { Chat: MessageSquareText, Audio: AudioLines, Image, Video: Clapperboard, "3D": Box, Code: CodeXml, Games: Gamepad2 }
+const ICONS: Record<string, LucideIcon> = { Chat: MessageSquareText, Audio: AudioLines, Image, Video: Clapperboard, "3D": Box, Code: CodeXml, Games: Gamepad2, Notebook: NotebookPen }
 
 const fromHash = () => tools.find((t) => t.id === location.hash.slice(1).split("/")[0])
 

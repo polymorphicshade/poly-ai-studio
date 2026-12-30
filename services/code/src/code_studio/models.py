@@ -64,6 +64,7 @@ class Input(BaseModel):
     text: str = Field("", max_length=50_000)
     enter: bool = Field(True, description="Press Enter after the text")
     key: Literal[KEYS] | None = Field(None, description="Press this key instead")
+    attachments: list[str] = Field([], max_length=100, description="Names of files that were attached before. The agent is told where they are, after the text")
 
 
 def short_name(model: str) -> str:

@@ -3,18 +3,14 @@ import { useState } from "react"
 import { ServiceGate, useGpuWait } from "@/components/service"
 import { Notice } from "@/components/fields"
 import { Button } from "@/components/ui/button"
-import { ApiError, getJson, request } from "@/lib/api"
-
-type Embed = { port: number; https_port: number; url: string | null }
-type Services = { services: { id: string; embed: Embed | null }[] }
+import { request } from "@/lib/api"
+import { embedUrl } from "@/lib/embed"
 
 /** The WebUI brings its own interface, so it is shown as it is: the gateway serves it on a port of its own. */
 async function load(): Promise<string> {
-  const embed = (await getJson<Services>("/api/services")).services.find((s) => s.id === "stable-diffusion")?.embed
-  if (!embed) throw new ApiError(500, "AI Studio doesn't know where the WebUI is")
+  const url = await embedUrl("stable-diffusion")
   await request("/api/stable-diffusion/memory") // it is up
-  if (embed.url) return embed.url
-  return `${location.protocol}//${location.hostname}:${location.protocol === "https:" ? embed.https_port : embed.port}/`
+  return url
 }
 
 export default function StableDiffusion() {

@@ -4,8 +4,8 @@ This is one of the services of [AI Studio](../../README.md), which has its web U
 
 Makes games with [Godot](https://godotengine.org) 4.8. You say what kind of game you want, and a coding agent writes it, tries it out and corrects it. You play it in the browser, say what should be different, share it with a link, and export it.
 
-1. **Describe the game.** The agent begins with that. It is Claude Code or OpenCode, as in the [Code tab](../code/README.md), in its real terminal, with Godot in its container.
-2. **Watch, or don't.** It goes on when you close the page. Tell it more at any time.
+1. **Describe the game**, and attach sketches, notes or pictures if you have some. The agent begins with that. It is Claude Code or OpenCode, as in the [Code tab](../code/README.md), in its real terminal, with Godot in its container.
+2. **Watch, or don't.** It goes on when you close the page. Tell it more at any time, also with [files](../code/README.md#folders).
 3. **Play it** in the tab "Play & export", as it is right now or as it was in any version. If Godot finds errors, one button gives them to the agent.
 4. **Share or export it.**
 
@@ -94,7 +94,7 @@ curl -OJ $S/games/fox-island/builds/<build>/file
 | Method | Path | Purpose |
 |---|---|---|
 | GET | `/api/options` | The platforms, and in `problem` why nothing can be exported, if so |
-| GET / POST | `/api/games` | All games · a new one: `name`, `description`, `agent` (as for `POST /api/code/instances`), `assets` (the `settings` of a Blender project) |
+| GET / POST | `/api/games` | All games · a new one: `name`, `description`, `agent` (as for `POST /api/code/instances`), `assets` (the `settings` of a Blender project), and `start`: `false` leaves the agent waiting until it has its files |
 | GET / PATCH / DELETE | `/api/games/{id}` | Everything about one · change `name` or `assets` · delete it with its versions, its builds and its agent |
 | POST | `…/agent` | Another agent. To write to it, use the Code service with the ID in the game's `agent` |
 | GET / POST | `…/versions` | The versions · save one: `title` |

@@ -138,11 +138,11 @@ def free_ports(n):
 
 
 def test_the_whole_process(tmp_path):
-    names = ("GATEWAY_PORT", "GATEWAY_WEBUI_PORT", "GATEWAY_HTTPS_PORT", "GATEWAY_WEBUI_HTTPS_PORT", "GATEWAY_LEASE_PORT")
+    names = ("GATEWAY_PORT", "GATEWAY_WEBUI_PORT", "GATEWAY_HTTPS_PORT", "GATEWAY_WEBUI_HTTPS_PORT", "GATEWAY_LEASE_PORT", "GATEWAY_DRAW_WEB_PORT", "GATEWAY_DRAW_WEB_HTTPS_PORT")
     ports = free_ports(len(names))
     (tmp_path / "index.html").write_text("hello")
     env = {**os.environ, **dict(zip(names, map(str, ports))), "HTTPS": "1", "TLS_DIR": str(tmp_path / "tls"), "TLS_SAN": "studio.lan,192.168.1.5",
-           "WEB_DIR": str(tmp_path), "WEBUI_PORT": "1234", "AUTH": "me:pw", "SETTINGS_FILE": str(tmp_path / "config" / "settings.json"), "SERVICES_DIR": str(SERVICES)}
+           "WEB_DIR": str(tmp_path), "WEBUI_PORT": "1234", "DRAW_WEB_URL": "https://draw.lan", "AUTH": "me:pw", "SETTINGS_FILE": str(tmp_path / "config" / "settings.json"), "SERVICES_DIR": str(SERVICES)}
     process = subprocess.Popen([sys.executable, "-m", "gateway"], env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     try:
         with httpx.Client(trust_env=False, auth=("me", "pw"), timeout=10) as client:
@@ -155,9 +155,10 @@ def test_the_whole_process(tmp_path):
                     assert process.poll() is None and time.time() < deadline
                     time.sleep(0.1)
             assert client.get(f"http://127.0.0.1:{ports[0]}/").text == "hello"
-            embed = [s["embed"] for s in client.get(f"http://127.0.0.1:{ports[0]}/api/services").json()["services"] if s["id"] == "stable-diffusion"]
-            assert embed == [{"port": 1234, "https_port": ports[3], "url": None}]
-            assert client.get(f"http://127.0.0.1:{ports[1]}/").status_code == 503  # the webui's port: it isn't running
+            embeds = {s["id"]: s["embed"] for s in client.get(f"http://127.0.0.1:{ports[0]}/api/services").json()["services"] if s["embed"]}
+            assert embeds == {"stable-diffusion": {"port": 1234, "https_port": ports[3], "url": None}, "draw": {"port": ports[5], "https_port": ports[6], "url": "https://draw.lan"}}
+            for port in (ports[1], ports[5]):
+                assert client.get(f"http://127.0.0.1:{port}/").status_code == 503  # the web UIs of their own: they aren't running
         context = ssl.create_default_context(cafile=str(tmp_path / "tls" / "server.crt"))
         with httpx.Client(trust_env=False, auth=("me", "pw"), verify=context, timeout=10) as client:
             r = client.get(f"https://127.0.0.1:{ports[2]}/api/services")

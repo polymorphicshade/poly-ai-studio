@@ -13,6 +13,8 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import ValidationError
 
+from studio_common.attachments import AttachmentError, read_uploads
+
 from . import __version__
 from .agent import Agent
 from .config import Settings as Config
@@ -110,6 +112,10 @@ def create_app(config: Config, http_client: Any = None) -> FastAPI:
     for error, status in ((NotFound, 404), (WorkerError, 502), (HistoryError, 500), (Busy, 409)):
         answers(error, status)
 
+    @app.exception_handler(AttachmentError)
+    async def unreadable(_: Request, e: AttachmentError):
+        return JSONResponse({"detail": str(e)}, e.status)
+
     async def stream(ws: WebSocket) -> None:
         await desktop.stream(ws)
 
@@ -183,7 +189,8 @@ def create_app(config: Config, http_client: Any = None) -> FastAPI:
     @app.post("/api/projects/{project_id}/run", tags=["work"], status_code=202, summary="Ask for something to be built or changed")
     async def run(project_id: str, prompt: str = Form(..., min_length=1, max_length=20_000, description="What should be there, or be different"),
                   images: list[UploadFile] = File([], description="Up to 4 pictures of what it should look like"),
-                  files: list[UploadFile] = File([], description="Up to 4 models to work on, 500 MB together. A .blend takes the place of the scene. GLB, FBX, OBJ, STL, PLY and USDZ are added to it")):
+                  files: list[UploadFile] = File([], description="Up to 4 models to work on, 500 MB together. A .blend takes the place of the scene. GLB, FBX, OBJ, STL, PLY and USDZ are added to it"),
+                  documents: list[UploadFile] = File([], description="Up to 8 other files to go by: PDFs and text files of any kind, such as notes or a list of sizes")):
         """The work goes on by itself: ask for the project to follow it. ``files`` are put into the scene first, which makes a version. If the
         scene has changed at the end, there is another one."""
         if not prompt.strip():
@@ -195,7 +202,9 @@ def create_app(config: Config, http_client: Any = None) -> FastAPI:
         given = await _models(files)
         pictures = [await asyncio.to_thread(_picture, await _read(i, MAX_IMAGE)) for i in images]
         project = store.get(project_id)
-        runs.ask(project, prompt.strip(), pictures, given)
+        runs.must_be_idle(project_id)
+        read = await read_uploads(documents, project["settings"].get("sees", True))
+        runs.ask(project, prompt.strip(), pictures, given, read)
         return await shown(project)
 
     @app.post("/api/projects/{project_id}/stop", tags=["work"], summary="Stop the work. What was done so far becomes a version")

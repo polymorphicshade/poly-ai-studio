@@ -6,10 +6,12 @@ import blender from "@services/blender/service.json"
 import character from "@services/character/service.json"
 import chatterbox from "@services/chatterbox/service.json"
 import code from "@services/code/service.json"
+import draw from "@services/draw/service.json"
 import edit from "@services/edit/service.json"
 import face from "@services/face/service.json"
 import framepack from "@services/framepack-studio/service.json"
 import godot from "@services/godot/service.json"
+import notebook from "@services/notebook/service.json"
 import qwenChat from "@services/qwen-chat/service.json"
 import qwenImage from "@services/qwen-image/service.json"
 import qwenTts from "@services/qwen-tts/service.json"
@@ -31,6 +33,7 @@ export const tools: Tool[] = [
   { ...aceStep, Component: lazy(() => import("@services/ace-step/ui")) },
   { ...qwenImage, Component: lazy(() => import("@services/qwen-image/ui")) },
   { ...stableDiffusion, Component: lazy(() => import("@services/stable-diffusion-webui/ui")) },
+  { ...draw, Component: lazy(() => import("@services/draw/ui")) },
   { ...framepack, Component: lazy(() => import("@services/framepack-studio/ui")) },
   { ...wan, Component: lazy(() => import("@services/wan/ui")) },
   { ...animation, Component: lazy(() => import("@services/animation/ui")) },
@@ -40,6 +43,7 @@ export const tools: Tool[] = [
   { ...blender, Component: lazy(() => import("@services/blender/ui")) },
   { ...code, Component: lazy(() => import("@services/code/ui")) },
   { ...godot, Component: lazy(() => import("@services/godot/ui")) },
+  { ...notebook, Component: lazy(() => import("@services/notebook/ui")) },
 ].sort((a, b) => a.order - b.order)
 
 export const groups = [...new Set(tools.map((t) => t.group))]

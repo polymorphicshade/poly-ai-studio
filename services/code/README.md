@@ -27,9 +27,13 @@ An instance that is started again gets a new container and goes on with the last
 
 **In the terminal**, the mouse wheel scrolls back, and text you select there is copied. Hold Shift (Option on a Mac) to select as in any other page. The box below the terminal is for longer texts and for phones.
 
+**To give an agent files**, such as pictures, PDFs, logs or data, use the paper clip next to that box, drop them anywhere on the terminal, or paste a picture into the box. The agent gets them in `/attachments`, where it can read but not change them, and what you write tells it their names. That works for both agents, and for a shell, where the paths are typed. They are in `CODE_DIR/attachments` and are deleted with the instance. An instance that has been running since before an update of AI Studio that brought this has to be started again once.
+
+Whether an agent can look at a picture depends on its model.
+
 ## What an agent can and can't reach
 
-An agent runs as a normal user without any special rights, in a network away from the other services. It can reach its two folders, the internet, and your local network, like any program on this computer. It can't reach Docker, your keys or this service's API. With **Work without asking** it does everything on its own, so give it only folders you have a copy of.
+An agent runs as a normal user without any special rights, in a network away from the other services. It can reach its two folders, the files you attach, the internet, and your local network, like any program on this computer. It can't reach Docker, your keys or this service's API. With **Work without asking** it does everything on its own, so give it only folders you have a copy of.
 
 It can also open AI Studio's own port like everyone else in your network. That is the second reason for a password.
 
@@ -55,7 +59,9 @@ curl -X POST $S/instances/<id>/stop
 | GET / PATCH / DELETE | `/api/instances/{id}` | One · change its `name` or `setup` · stop and delete it, but not its folders |
 | POST | `…/start` · `…/stop` | Start it, again if it is running · stop it |
 | GET | `…/output?lines=200` | The text in the terminal, with that much of what has scrolled away |
-| POST | `…/input` | Type `text`, then Enter (`"enter": false` leaves that out), or press a `key` such as `Escape` or `C-c` |
+| POST | `…/input` | Type `text`, then Enter (`"enter": false` leaves that out). `attachments` are names of attached files to tell it about. Or press a `key` such as `Escape` or `C-c` |
+| GET / POST | `…/attachments` | The files it was given · give it `files` |
+| DELETE | `…/attachments/{name}` | Delete one |
 | WebSocket | `…/terminal?cols=120&rows=32` | The terminal: binary messages both ways, and `{"cols": 100, "rows": 30}` as text when its size changes |
 
 ## Development

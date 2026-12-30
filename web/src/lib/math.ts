@@ -10,14 +10,17 @@ const DOLLAR = /(?<![\w$\\])\$(?=[^\s$])((?:\\.|[^\\$`\n])+)(?<!\s)\$(?![\w$])/g
  * Models write formulas as \(x\), \[x\], $x$ and $$x$$. This turns all of them into the $$ form, the only one the
  * Markdown parser is told about: with a line for each $$ when the formula is on its own, which displays it large.
  */
-export function formulas(text: string): string {
+export const formulas = (text: string) => outsideCode(text, convert)
+
+/** Changes a text, but not the code in it. */
+export function outsideCode(text: string, change: (part: string) => string): string {
   let out = ""
   let at = 0
   for (const m of text.matchAll(CODE)) {
-    out += convert(text.slice(at, m.index)) + m[0]
+    out += change(text.slice(at, m.index)) + m[0]
     at = m.index + m[0].length
   }
-  return out + convert(text.slice(at))
+  return out + change(text.slice(at))
 }
 
 /** A formula on lines of its own. Its lines keep the indent, so that it stays in the list item it is in. */

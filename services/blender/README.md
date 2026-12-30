@@ -4,7 +4,7 @@ This is one of the services of [AI Studio](../../README.md), which has its web U
 
 Builds 3D scenes from descriptions. A language model writes Python for [Blender](https://www.blender.org), looks at pictures of the result and corrects it, until it is done. Every request that changes the scene makes a version, and you can go back to any of them. You can also open the scene in Blender itself, in the browser, and work on it together with the model.
 
-1. **Describe the scene**, a room, or a model for a game. Up to four pictures can show what you have in mind. Or attach a model you have, such as a `.blend` or an `.obj`, and say what to change about it.
+1. **Describe the scene**, a room, or a model for a game. Up to four pictures can show what you have in mind, and a PDF, a list or notes can say more about it. Or attach a model you have, such as a `.blend` or an `.obj`, and say what to change about it.
 2. **Watch it being built.** Each step shows its code and what the model saw. Work goes on when you close the page. If you stop it, what is there becomes a version.
 3. **Change it** with more requests, by hand in Blender, or put files of your own into the scene.
 4. **Download it.**
@@ -102,7 +102,7 @@ curl -OJ $S/projects/island/versions/latest/files/glb
 | GET | `/api/options` | The formats, and in `problem` why Blender can't be used, if so |
 | GET / POST | `/api/projects` | All projects · a new one: `name`, `settings` (`provider`, `model`, `effort`, `sees`, `steps`) |
 | GET / PATCH / DELETE | `/api/projects/{id}` | Everything about one · change `name` or some `settings` · delete it with all versions |
-| POST | `…/run` | Ask for something: `prompt`, `images`, and `files` to put into the scene first |
+| POST | `…/run` | Ask for something: `prompt`, `images`, `documents` to go by, and `files` to put into the scene first |
 | POST | `…/stop` | Stop. What was built becomes a version |
 | POST | `…/files` | Put a `file` into the scene |
 | POST | `…/versions/{version}/restore` | Go back to a version. It becomes a new one, so nothing is lost |

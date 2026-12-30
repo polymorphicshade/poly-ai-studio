@@ -2,6 +2,7 @@ import { cn } from "cn"
 import { ChevronLeft, ChevronRight, FileText, Loader2, Pencil, RotateCw } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Notice } from "@/components/fields"
+import { Reply } from "@/components/markdown"
 import { useGpuWait } from "@/components/service"
 import { CopyButton, Facts } from "@/components/common"
 import { Button } from "@/components/ui/button"
@@ -9,7 +10,6 @@ import { Textarea } from "@/components/ui/textarea"
 import { attempt } from "@/lib/api"
 import type { Attached, Call, Message, Step } from "./api"
 import type { Chats } from "./chats"
-import { Reply } from "./markdown"
 
 type Actions = { edit: (message: Message, text: string) => Promise<unknown>; regenerate: () => Promise<unknown>; context: number }
 

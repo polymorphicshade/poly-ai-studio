@@ -11,12 +11,14 @@ import logging
 import os
 import re
 import secrets
+import shlex
+import shutil
 import socket
 import time
 import uuid
 from collections import defaultdict
 from pathlib import Path
-from typing import Any
+from typing import Any, BinaryIO
 
 from .config import Settings
 from .docker import Docker, DockerError, Terminal
@@ -29,6 +31,8 @@ AGENT = 1000  # the user in the containers
 LEAVE = b"\x1b[5;30012~"  # see agent/tmux.conf
 LOCAL = "qwen"  # any name does: relay.py says which model it is
 DEFAULT_MODEL = "claude-opus-5-6"
+ATTACHED = "/attachments"   # where agents find the files that people gave them
+MAX_FILE = 500 * 2**20      # bytes
 
 
 class NotFound(LookupError):
@@ -36,6 +40,10 @@ class NotFound(LookupError):
 
 
 class Conflict(Exception):
+    pass
+
+
+class TooLarge(Exception):
     pass
 
 
@@ -47,6 +55,38 @@ def _bytes(size: str) -> int:
     return int(float(found[1]) * 1024 ** " kmgt".index(found[2] or " "))
 
 
+def file_name(given: str) -> str:
+    """A name without anything that a shell or an agent could take for something else."""
+    name = re.sub(r"[^\w.()+-]+", "-", given.replace("\\", "/").rpartition("/")[2]).strip("-").lstrip(".-")
+    stem, dot, ending = name.rpartition(".")
+    return f"{stem[:80]}{dot}{ending[:20]}" if stem else name[:80] or "file"
+
+
+def _store(folder: Path, name: str, source: BinaryIO) -> str:
+    """Returns the name it got."""
+    stem, dot, ending = name.rpartition(".") if "." in name else (name, "", "")
+    names = (name, *(f"{stem}-{n}{dot}{ending}" for n in range(2, 10_000)))
+    name = next(n for n in names if not (folder / n).exists())
+    part, size = folder / ".part", 0
+    try:
+        with open(part, "wb") as out:
+            while data := source.read(2**20):
+                size += len(data)
+                if size > MAX_FILE:
+                    raise TooLarge(f"{name} is too large ({MAX_FILE // 2**20} MB at most)")
+                out.write(data)
+        part.chmod(0o644)  # for the user in the container
+        os.replace(part, folder / name)
+    finally:
+        part.unlink(missing_ok=True)
+    return name
+
+
+def with_files(text: str, paths: list[str]) -> str:
+    """What to tell an agent that gets files along with it."""
+    return "\n\n".join([*([text] if text else []), "\n".join(["Attached files:", *(f"- {path}" for path in paths)])]) if paths else text
+
+
 class Instances:
     def __init__(self, settings: Settings, docker: Docker):
         self.settings, self.docker = settings, docker
@@ -54,8 +94,10 @@ class Instances:
         self.file = settings.config_dir / "instances.json"
         self.homes, self.works = settings.data_dir / "homes", settings.data_dir / "work"
         self.games = settings.data_dir / "games"  # the Godot service makes these, one folder for each game
+        self.attachments = settings.data_dir / "attachments"  # a folder for each instance, which only this service writes to
         for folder in (settings.config_dir, self.homes, self.works):
             self._own(folder)
+        self.attachments.mkdir(parents=True, exist_ok=True)
         self._all: dict[str, dict[str, Any]] = json.loads(self.file.read_text("utf-8")) if self.file.exists() else {}
         self._locks: dict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
         self._outside: Path | None = None
@@ -106,11 +148,55 @@ class Instances:
             await self._remove(instance)
             self._all.pop(instance_id, None)
             self._save()
+            await asyncio.to_thread(shutil.rmtree, self.attachments / instance_id, ignore_errors=True)
 
     def folders(self) -> dict[str, list[str]]:
         """The folders there are. Those that can't be chosen, because of their name, are left out."""
         return {kind: sorted(p.name for p in folder.iterdir() if p.is_dir() and re.fullmatch(r"[a-z0-9][a-z0-9._-]{0,59}", p.name))
                 for kind, folder in (("homes", self.homes), ("work", self.works))}
+
+    # ------------------------------------------------------------------ files that people attach
+
+    def attached(self, instance_id: str) -> list[dict[str, Any]]:
+        """The oldest first."""
+        folder = self.attachments / self.get(instance_id)["id"]
+        files = [(p.stat(), p.name) for p in folder.iterdir() if p.is_file() and not p.name.startswith(".")] if folder.is_dir() else []
+        return [{"name": name, "path": f"{ATTACHED}/{name}", "size": stat.st_size} for stat, name in sorted(files, key=lambda f: (f[0].st_mtime_ns, f[1]))]
+
+    async def attach(self, instance_id: str, files: list[tuple[str, BinaryIO]]) -> list[dict[str, Any]]:
+        """Stores files where the agent can read them, but not change them. If there is one with the same name, the new one gets another."""
+        instance = self.get(instance_id)
+        folder = self.attachments / instance_id
+        try:
+            code, _ = await self.docker.run(self.container(instance), ["test", "-d", ATTACHED])
+        except DockerError as e:
+            if e.status not in (404, 409):  # those: it isn't running, and gets the folder when it starts
+                raise
+            code = 0
+        if code:
+            raise Conflict("This instance was started before files could be attached. Start it again once, then it can get them")
+        made = []
+        async with self._locks[instance_id]:
+            folder.mkdir(parents=True, exist_ok=True)
+            try:
+                for given, source in files:
+                    made.append(await asyncio.to_thread(_store, folder, file_name(given), source))
+            except BaseException:  # all or nothing
+                for name in made:
+                    (folder / name).unlink(missing_ok=True)
+                raise
+        return [f for f in self.attached(instance_id) if f["name"] in made]
+
+    def detach(self, instance_id: str, name: str) -> None:
+        self._attached_one(instance_id, name)
+        (self.attachments / instance_id / name).unlink(missing_ok=True)
+
+    def _attached_one(self, instance_id: str, name: str) -> str:
+        """Where the agent finds it."""
+        found = next((f["path"] for f in self.attached(instance_id) if f["name"] == name), None)
+        if found is None:
+            raise NotFound(f"No file called {name} is attached")
+        return found
 
     # ------------------------------------------------------------------ containers
 
@@ -163,7 +249,7 @@ class Instances:
         relay, provider = self.settings.relay_url, setup.provider
         env = {"AGENT_CLI": setup.cli, "AGENT_CLONE": instance["clone"], "AGENT_ARGS": ""}
         if prompt := instance.get("prompt"):
-            env["AGENT_PROMPT"] = prompt
+            env["AGENT_PROMPT"] = with_files(prompt, [f["path"] for f in self.attached(instance["id"])])
         if instance.get("game"):  # for the program studio, which asks the Godot service: see relay.py
             env |= {"AI_STUDIO_URL": relay, "AI_STUDIO_TOKEN": token}
         for part, value in (("NAME", setup.git_name), ("EMAIL", setup.git_email)):
@@ -188,7 +274,8 @@ class Instances:
         elif setup.cli == "opencode":
             if setup.auto_approve:
                 env["AGENT_ARGS"] = "--auto"
-            config: dict[str, Any] = {"$schema": "https://opencode.ai/config.json", "autoupdate": False}
+            config: dict[str, Any] = {"$schema": "https://opencode.ai/config.json", "autoupdate": False,
+                                      "permission": {"external_directory": {f"{ATTACHED}/**": "allow"}}}
             if provider == "own":
                 if model:
                     config["model"] = model
@@ -236,6 +323,9 @@ class Instances:
                 mounts.append((self.games / game / "history.git", "/work/games/history.git", True))
             for folder in (home,) if game else (home, work):
                 self._own(folder)
+            attached = self.attachments / instance_id
+            attached.mkdir(parents=True, exist_ok=True)
+            mounts.append((attached, ATTACHED, True))
             host: dict[str, Any] = {
                 "Mounts": [{"Type": "bind", "Source": await self._outside_path(folder), "Target": target} | ({"ReadOnly": True} if fixed else {})
                            for folder, target, fixed in mounts],
@@ -277,8 +367,14 @@ class Instances:
         text = await self._tmux(self.get(instance_id), "capture-pane", "-p", "-t", "main", "-S", str(-lines))
         return "\n".join(line.rstrip() for line in text.rstrip().splitlines())
 
-    async def input(self, instance_id: str, text: str, enter: bool, key: str | None) -> None:
+    async def input(self, instance_id: str, text: str, enter: bool, key: str | None, attachments: list[str] | None = None) -> None:
         instance = self.get(instance_id)
+        if attachments:
+            paths = [self._attached_one(instance_id, name) for name in attachments]
+            if instance["setup"]["cli"] == "shell":  # as if somebody had dropped them onto the terminal
+                text = " ".join([*([text] if text else []), *map(shlex.quote, paths)])
+            else:
+                text = with_files(text, paths)
         if key:
             await self._tmux(instance, "send-keys", "-t", "main", key)
             return

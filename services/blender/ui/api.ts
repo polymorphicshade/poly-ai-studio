@@ -1,17 +1,11 @@
+import type { AgentSettings } from "@/lib/agent"
 import { getJson } from "@/lib/api"
-import { shortName } from "@/lib/chat-models"
+
+export { short, worker } from "@/lib/agent"
 
 export const API = "/api/blender"
 
-export type Settings = {
-  provider: "local" | "anthropic" | "openrouter"
-  model: string
-  effort: "low" | "medium" | "high" | "xhigh" | "max"
-  /** Whether the model can see pictures */
-  sees: boolean
-  /** After how many answers of the model a request ends */
-  steps: number
-}
+export type Settings = AgentSettings
 export type Step = { kind: "say" | "python" | "look"; text: string; code?: string; output?: string; ok?: boolean; image?: string }
 export type Entry = {
   id: string
@@ -21,6 +15,8 @@ export type Entry = {
   images?: string[]
   /** The names of the models that came with it */
   files?: string[]
+  /** The names of what else came with it, to read */
+  documents?: string[]
   steps?: Step[]
   /** The version it became. On something from the user: what they did themselves */
   version?: string | null
@@ -58,9 +54,6 @@ export const projectUrl = (id: string) => `${API}/projects/${id}`
 export const imageUrl = (project: string, name: string) => `${projectUrl(project)}/images/${name}`
 export const versionUrl = (project: string, version: string) => `${projectUrl(project)}/versions/${version}`
 
-/** Who does the work, in a few words. */
-export const worker = ({ provider, model }: Settings) => (provider === "local" ? shortName(model) : model) || { local: "Qwen Chat", anthropic: "Anthropic", openrouter: "OpenRouter" }[provider]
-
 /** What there is to see of Blender for a project: it, a way to open it, another project, or the reason why browsers don't show it. */
 export const desktopView = ({ running, project }: Desktop, id: string, secure: boolean) => (!secure ? "insecure" : running && project === id ? "open" : running && project ? "other" : "closed")
 
@@ -70,7 +63,7 @@ export const secureUrl = ({ hostname, hash }: { hostname: string; hash: string }
 const ending = (name: string) => name.slice(name.lastIndexOf(".") + 1).toLowerCase()
 export const isBlend = ({ name }: { name: string }) => ending(name) === "blend"
 
-/** What was picked or dropped: pictures to go by, models that Blender can read, and what is of no use. */
+/** What was picked or dropped: pictures to go by, models that Blender can read, and others that only the model of the chat reads. */
 export function sorted<T extends { name: string; type: string }>(files: T[], reads: string[]) {
   const pictures: T[] = [], models: T[] = [], others: T[] = []
   for (const file of files) (reads.includes(ending(file.name)) ? models : file.type.startsWith("image/") ? pictures : others).push(file)
@@ -82,9 +75,6 @@ export function withModels<T extends { name: string }>(now: T[], more: T[]): T[]
   const all = [...now, ...more], blend = all.findLast(isBlend)
   return all.filter((file) => file === blend || !isBlend(file)).slice(0, MAX_FILES)
 }
-
-/** 1234567 -> "1.2M" */
-export const short = (n: number) => (n < 1000 ? String(n) : n < 1e6 ? `${Math.round(n / 1000)}K` : `${(n / 1e6).toFixed(1)}M`)
 
 /** The version to show: the one that was picked, for as long as it is there, or the newest. */
 export const shownVersion = (versions: Version[], picked: string | null): Version | undefined => versions.find((v) => v.id === picked) ?? versions[0]

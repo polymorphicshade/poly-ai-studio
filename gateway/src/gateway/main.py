@@ -9,7 +9,7 @@ import os
 import signal
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Mapping, Optional
+from typing import Any, Mapping
 
 import uvicorn
 
@@ -17,7 +17,7 @@ from .app import create_app, create_embed_app, create_inner_app
 from .hub import Hub
 from .preferences import Preferences
 from .providers import Providers
-from .services import load_services
+from .services import Embed, load_services
 
 log = logging.getLogger("uvicorn.error")
 OFF = {"0", "false", "no", "off", ""}
@@ -41,13 +41,8 @@ class Settings:
     # Where this process listens. In Docker, docker-compose.yml decides which ports these get on the host.
     port: int
     https_port: int
-    webui_port: int
-    webui_https_port: int
     lease_port: int
-    # The embedded web UI's ports as browsers see them
-    public_webui_port: int
-    public_webui_https_port: int
-    public_webui_url: Optional[str]
+    env: Mapping[str, str]      # which also has the ports of the services' own web UIs
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "Settings":
@@ -70,12 +65,21 @@ class Settings:
             auth=auth, free_gpu=get("FREE_GPU", "1").lower() not in OFF, https=get("HTTPS", "0").lower() not in OFF,
             tls_names=[n.strip() for n in get("TLS_SAN").split(",") if n.strip()],
             port=int(get("GATEWAY_PORT", "8080")), https_port=int(get("GATEWAY_HTTPS_PORT", "8443")),
-            webui_port=int(get("GATEWAY_WEBUI_PORT", "7860")), webui_https_port=int(get("GATEWAY_WEBUI_HTTPS_PORT", "8446")),
-            lease_port=int(get("GATEWAY_LEASE_PORT", "8090")),
-            public_webui_port=int(get("WEBUI_PORT", get("GATEWAY_WEBUI_PORT", "7860"))),
-            public_webui_https_port=int(get("WEBUI_HTTPS_PORT", get("GATEWAY_WEBUI_HTTPS_PORT", "8446"))),
-            public_webui_url=get("WEBUI_URL") or None,
+            lease_port=int(get("GATEWAY_LEASE_PORT", "8090")), env=env,
         )
+
+    def ports(self, embed: Embed) -> tuple[int, int]:
+        """Where this process has a service's own web UI: http and https."""
+        return self._number(f"GATEWAY_{embed.setting}_PORT", embed.port), self._number(f"GATEWAY_{embed.setting}_HTTPS_PORT", embed.https_port)
+
+    def public(self, embed: Embed) -> dict[str, Any]:
+        """Where browsers find it."""
+        port, https_port = self.ports(embed)
+        return {"port": self._number(f"{embed.setting}_PORT", port), "https_port": self._number(f"{embed.setting}_HTTPS_PORT", https_port),
+                "url": (self.env.get(f"{embed.setting}_URL") or "").strip() or None}
+
+    def _number(self, name: str, default: int) -> int:
+        return int((self.env.get(name) or "").strip() or default)
 
 
 class Server(uvicorn.Server):
@@ -90,15 +94,11 @@ async def serve(settings: Settings) -> None:
     hub = Hub(load_services(settings.services_dir))
     preferences = Preferences(settings.settings_file, settings.auth, settings.free_gpu)
     providers = Providers(preferences)
-    embed = {"port": settings.public_webui_port, "https_port": settings.public_webui_https_port, "url": settings.public_webui_url}
-    ui = create_app(hub, settings.web_dir, preferences, embed, settings.outputs_dir, settings.keep_audio, settings.jobs_dir, providers,
+    embedded = [s for s in hub.services.values() if s.embed]
+    ui = create_app(hub, settings.web_dir, preferences, {s.id: settings.public(s.embed) for s in embedded}, settings.outputs_dir, settings.keep_audio, settings.jobs_dir, providers,
                     settings.models_dir)
     apps = [(ui, settings.port, settings.https_port)]
-    embedded = [s for s in hub.services.values() if s.embed]
-    if len(embedded) > 1:
-        raise SystemExit("Only one service can have \"embed\" in its service.json: there is one port for it")
-    if embedded:
-        apps.append((create_embed_app(hub, embedded[0], preferences), settings.webui_port, settings.webui_https_port))
+    apps += [(create_embed_app(hub, s, preferences), *settings.ports(s.embed)) for s in embedded]
 
     # Browser tabs hold connections open, so don't wait for them on the way out. The size: Gradio sends images over a websocket.
     common = {"host": settings.host, "lifespan": "off", "timeout_graceful_shutdown": 3, "ws_max_size": 1024**3, "ws_ping_interval": None,

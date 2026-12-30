@@ -1,0 +1,226 @@
+"""The REST API. AI Studio's gateway serves /api/... as /api/notebook/..."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from contextlib import asynccontextmanager
+from typing import Any
+
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
+
+from studio_common.agent import Agent
+from studio_common.attachments import AttachmentError, read_uploads
+from studio_common.chats import Chat, NotFound
+from studio_common.runs import Busy, Runs
+
+from . import __version__
+from .config import Settings as Config
+from .pages import Notebook, Page, PageError
+from .work import NotebookJob
+
+DESCRIPTION = """A notebook: pages in Markdown that link to each other. People write in them, and so does a language model that is asked to: Qwen Chat, or one of
+Anthropic's or OpenRouter's with a key in the settings of AI Studio.
+
+The pages are files in a Git repository, and every version of them is a commit."""
+
+FOREVER = {"Cache-Control": "private, max-age=31536000, immutable"}  # a picture never changes
+JPEG = {200: {"content": {"image/jpeg": {}}}}
+KEY = "notebook"        # there is only one conversation
+LOOK_EVERY = 15         # seconds, for what isn't a commit yet
+
+log = logging.getLogger("uvicorn.error")
+
+
+class NewPage(BaseModel):
+    name: str
+    text: str = ""
+
+
+class PageText(BaseModel):
+    text: str
+    base: str = Field(description="`version` of the page that this was made from. If there is a newer one, nothing is stored, and the answer is 409")
+
+
+class NewName(BaseModel):
+    name: str
+
+
+class Restore(BaseModel):
+    version: str = Field(description="`id` of a version in the page's history")
+    name: str | None = Field(None, description="What the page was called then, if it was something else")
+
+
+class ChangeSettings(BaseModel):
+    settings: dict[str, Any] = Field(description="Only those that change: `provider`, `model`, `effort`, `sees`, `steps`")
+
+
+def create_app(config: Config, http_client: Any = None) -> FastAPI:
+    """``http_client``: for tests, instead of the network to the models."""
+    agent, book = Agent(config.gateway_url, http_client), Notebook(config.data_dir / "pages")
+    runs, chat = Runs(agent), Chat(config.data_dir / "chat")
+
+    async def keep_now_and_then() -> None:
+        while True:
+            await asyncio.sleep(LOOK_EVERY)
+            try:
+                await book.keep(patient=True)
+            except (PageError, OSError) as e:
+                log.warning("What was written couldn't be put into the history: %s", e)
+
+    @asynccontextmanager
+    async def lifespan(_: FastAPI):
+        await book.open()
+        keeping = asyncio.create_task(keep_now_and_then())
+        yield
+        await runs.close()
+        await agent.close()
+        async with book.lock:  # not in the middle of a commit
+            keeping.cancel()
+        await book.keep()
+
+    app = FastAPI(title="Notebook", version=__version__, description=DESCRIPTION, lifespan=lifespan)
+
+    def answers(error: type[Exception], status: int | None) -> None:
+        @app.exception_handler(error)
+        async def handler(_: Request, e: Exception):
+            return JSONResponse({"detail": str(e)}, status or getattr(e, "status", 500))
+
+    for error, status in ((NotFound, 404), (Busy, 409), (PageError, None), (AttachmentError, None)):
+        answers(error, status)
+
+    def shown(page: Page) -> dict[str, Any]:
+        return {"name": page.name, "text": page.text, "version": page.version, "updated": page.updated, "linked_from": book.linked_from(page.name)}
+
+    def talk() -> dict[str, Any]:
+        return {"settings": chat.settings.model_dump(), "chat": chat.entries, "run": runs.status(KEY)}
+
+    # ------------------------------------------------------------------ service
+
+    @app.get("/api/health", tags=["service"])
+    async def health():
+        return {"ok": True, "version": __version__, "loaded": []}
+
+    @app.post("/api/unload", tags=["service"])
+    async def unload(wait: bool = False):
+        """There is nothing to unload: the models belong to other services."""
+        return {"unloaded": [], "vram": None}
+
+    # ------------------------------------------------------------------ pages
+
+    @app.get("/api/pages", tags=["pages"], summary="All pages, by name")
+    async def pages():
+        """``version`` is different whenever a page is."""
+        return book.list()
+
+    @app.post("/api/pages", tags=["pages"], status_code=201, summary="Add a page")
+    async def create(new: NewPage):
+        return shown(await book.write(new.name, new.text, ""))
+
+    @app.get("/api/pages/{name}", tags=["pages"], summary="A page")
+    async def get(name: str):
+        """``linked_from`` has the names of the pages with a link to it."""
+        return shown(book.read(name))
+
+    @app.put("/api/pages/{name}", tags=["pages"], summary="Change what is in a page")
+    async def put(name: str, new: PageText):
+        """It becomes a version in the history when nothing has changed for two minutes, or before a model begins to work."""
+        if not new.base:
+            raise HTTPException(422, "base is missing: the version of the page that this was made from")
+        return shown(await book.write(name, new.text, new.base))
+
+    @app.post("/api/pages/{name}/rename", tags=["pages"], summary="Give a page another name")
+    async def rename(name: str, new: NewName):
+        """Links to it in other pages are changed, too."""
+        runs.must_be_idle(KEY)
+        return shown((await book.rename(name, new.name))[0])
+
+    @app.delete("/api/pages/{name}", tags=["pages"], status_code=204, summary="Delete a page")
+    async def delete(name: str):
+        """It stays in the history: undo the version in which it was deleted to get it back."""
+        runs.must_be_idle(KEY)
+        await book.delete(name)
+
+    @app.get("/api/search", tags=["pages"], summary="Find pages with all of these words")
+    async def search(q: str = Query(max_length=200)):
+        return await asyncio.to_thread(book.search, q)
+
+    # ------------------------------------------------------------------ history
+
+    @app.get("/api/history", tags=["history"], summary="The versions, the newest first")
+    async def history(page: str | None = Query(None, description="Only those in which this page was changed"), skip: int = Query(0, ge=0), most: int = Query(100, ge=1, le=500)):
+        """``model`` says which model did it; null if it was a person. ``pages`` are the pages that were changed, called what they were then."""
+        return await book.history(page and (book.find(page) or page), most, skip)
+
+    @app.get("/api/history/{version}", tags=["history"], summary="What is different in a version")
+    async def version(version: str, page: str | None = Query(None, description="Also gives `text`: this page as it was then")):
+        found = await book.version(version)
+        return found if page is None else found | {"text": await book.text_at(version, page)}
+
+    @app.post("/api/history/{version}/undo", tags=["history"], summary="Take back what was changed in a version")
+    async def undo(version: str):
+        """What was changed since then stays. If that isn't possible, because it was in the same lines, nothing happens, and the answer is 409."""
+        runs.must_be_idle(KEY)
+        made = await book.undo(version)
+        for entry in chat.entries:
+            if entry.get("version") == version:
+                entry["undone"] = True
+                chat.add("user", "I took back what you did there", note=True)
+                chat.save()
+                break
+        return await book.version(made)
+
+    @app.post("/api/pages/{name}/restore", tags=["history"], summary="Make a page what it was in an earlier version")
+    async def restore(name: str, what: Restore):
+        """That is a new version, so nothing is lost."""
+        runs.must_be_idle(KEY)
+        return shown(await book.restore(name, what.version, what.name or name))
+
+    # ------------------------------------------------------------------ work
+
+    @app.get("/api/chat", tags=["work"], summary="What was asked for, and what is being done")
+    async def get_chat():
+        """``version`` of an answer is the one in the history with what it changed, and ``pages`` are the pages."""
+        return talk()
+
+    @app.patch("/api/chat", tags=["work"], summary="Choose who does the work")
+    async def change_settings(new: ChangeSettings):
+        try:
+            chat.settings = chat.settings.changed(new.settings)
+        except ValueError as e:
+            raise HTTPException(422, str(e)) from e
+        chat.save()
+        return talk()
+
+    @app.delete("/api/chat", tags=["work"], summary="Forget what was said")
+    async def clear():
+        """The pages stay as they are."""
+        runs.must_be_idle(KEY)
+        chat.clear()
+        return talk()
+
+    @app.post("/api/run", tags=["work"], status_code=202, summary="Ask for something to be written, changed or looked up")
+    async def run(prompt: str = Form(..., min_length=1, max_length=20_000, description="What to do"),
+                  page: str = Form("", description="The page that it is about, unless the prompt says something else"),
+                  selection: str = Form("", max_length=100_000, description="The part of that page that it is about"),
+                  files: list[UploadFile] = File([], description="Up to 8 files to go by: pictures, PDFs and text files of any kind")):
+        """The work goes on by itself: ask for the chat to follow it."""
+        if not prompt.strip():
+            raise HTTPException(422, "Write what you want")
+        runs.must_be_idle(KEY)
+        given = await read_uploads(files, chat.settings.sees)
+        runs.ask(KEY, chat, prompt.strip(), given, NotebookJob(book, chat, prompt.strip(), page, selection))
+        return talk()
+
+    @app.post("/api/stop", tags=["work"], summary="Stop the work. What was written so far stays")
+    async def stop():
+        await runs.stop(KEY)
+        return talk()
+
+    @app.get("/api/images/{name}", tags=["work"], response_class=FileResponse, responses=JPEG, summary="A picture in the chat")
+    async def picture(name: str):
+        return FileResponse(chat.image(name), media_type="image/jpeg", headers=FOREVER)
+
+    return app

@@ -345,6 +345,140 @@
     }
    }
   },
+  "/api/instances/{instance_id}/attachments": {
+   "get": {
+    "tags": [
+     "attachments"
+    ],
+    "summary": "The files that were attached",
+    "description": "``path`` is where the agent finds a file.",
+    "operationId": "attachments_api_instances__instance_id__attachments_get",
+    "parameters": [
+     {
+      "name": "instance_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Instance Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "attachments"
+    ],
+    "summary": "Give the agent files",
+    "description": "It can read them, but not change them. To tell it about them, give their names to `/input`. If the instance hasn't been started yet, what it begins\nwith (`prompt`) mentions them. They are deleted with the instance.",
+    "operationId": "attach_api_instances__instance_id__attachments_post",
+    "parameters": [
+     {
+      "name": "instance_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Instance Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_attach_api_instances__instance_id__attachments_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/instances/{instance_id}/attachments/{name}": {
+   "delete": {
+    "tags": [
+     "attachments"
+    ],
+    "summary": "Delete an attached file",
+    "operationId": "detach_api_instances__instance_id__attachments__name__delete",
+    "parameters": [
+     {
+      "name": "instance_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Instance Id"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/instances/{instance_id}/output": {
    "get": {
     "tags": [
@@ -447,6 +581,26 @@
  },
  "components": {
   "schemas": {
+   "Body_attach_api_instances__instance_id__attachments_post": {
+    "properties": {
+     "files": {
+      "items": {
+       "type": "string",
+       "format": "binary",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "maxItems": 20,
+      "title": "Files",
+      "description": "Any kind of file, up to 20 at once with 500 MB each"
+     }
+    },
+    "type": "object",
+    "required": [
+     "files"
+    ],
+    "title": "Body_attach_api_instances__instance_id__attachments_post"
+   },
    "ChangeInstance": {
     "properties": {
      "name": {
@@ -532,6 +686,16 @@
       ],
       "title": "Key",
       "description": "Press this key instead"
+     },
+     "attachments": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "maxItems": 100,
+      "title": "Attachments",
+      "description": "Names of files that were attached before. The agent is told where they are, after the text",
+      "default": []
      }
     },
     "type": "object",

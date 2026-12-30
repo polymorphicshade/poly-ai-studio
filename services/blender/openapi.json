@@ -815,6 +815,17 @@
       "title": "Files",
       "description": "Up to 4 models to work on, 500 MB together. A .blend takes the place of the scene. GLB, FBX, OBJ, STL, PLY and USDZ are added to it",
       "default": []
+     },
+     "documents": {
+      "items": {
+       "type": "string",
+       "format": "binary",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Documents",
+      "description": "Up to 8 other files to go by: PDFs and text files of any kind, such as notes or a list of sizes",
+      "default": []
      }
     },
     "type": "object",

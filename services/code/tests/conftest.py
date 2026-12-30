@@ -23,6 +23,7 @@ class FakeDocker:
         self.calls, self.containers, self.execs, self.typed, self.sizes = [], {}, {}, bytearray(), []
         self.image = True
         self.refuse_start = False
+        self.old = False  # its containers have no folder for attachments
         self.left = threading.Event()
 
     # ------------------------------------------------------------------ what it does
@@ -44,7 +45,7 @@ class FakeDocker:
         if path.startswith("/exec/"):
             command = self.execs[name]
             if path.endswith("/json"):
-                return 200, {"ExitCode": 0}
+                return 200, {"ExitCode": int(self.old and command[0] == "test")}
             if path.endswith("/resize"):
                 self.sizes.append((int(query["w"][0]), int(query["h"][0])))
                 return 200, None

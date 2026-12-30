@@ -41,6 +41,8 @@ services:
       - "${WEBUI_PORT:-7860}:7860"
       - "${HTTPS_PORT:-8443}:8443"
       - "${WEBUI_HTTPS_PORT:-8446}:8446"
+      - "${DRAW_WEB_PORT:-7861}:7861"
+      - "${DRAW_WEB_HTTPS_PORT:-8447}:8447"
     environment:
       AUTH: ${AUTH:-}
       HTTPS: ${HTTPS:-1}
@@ -50,6 +52,10 @@ services:
       WEBUI_PORT: ${WEBUI_PORT:-7860}
       WEBUI_HTTPS_PORT: ${WEBUI_HTTPS_PORT:-8446}
       WEBUI_URL: ${WEBUI_URL:-}
+      # Where they find ExcaliDash, for the Draw tab
+      DRAW_WEB_PORT: ${DRAW_WEB_PORT:-7861}
+      DRAW_WEB_HTTPS_PORT: ${DRAW_WEB_HTTPS_PORT:-8447}
+      DRAW_WEB_URL: ${DRAW_WEB_URL:-}
       KEEP_AUDIO: ${KEEP_AUDIO:-1}
     volumes:
       # For the file manager. The folders for your own models are where they are by default, wherever they really are.
@@ -196,6 +202,40 @@ services:
       - ${OUTPUTS_DIR:-./data/outputs}/stable-diffusion:/data/outputs
       - stable-diffusion-packages:/opt/venv
 
+  # Lets a model draw in ExcaliDash. Has no models: they are asked through the gateway.
+  draw:
+    <<: *container
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      draw-backend:
+        condition: service_started
+      draw-web:
+        condition: service_started
+    build:
+      context: ./services/draw
+      additional_contexts:
+        common: ./services/common   # code that several services share
+    image: ai-studio-draw
+    environment:
+      GATEWAY_URL: http://gateway:8090   # where the models are
+      DRAW_EXCALIDASH_URL: http://draw-backend:8000
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/draw/chats:/data/chats
+
+  # ExcaliDash: its server, which has the drawings, and its web UI. Browsers reach that through the gateway, which asks for the password.
+  draw-backend:
+    <<: *container
+    build: ./services/draw/backend
+    image: ai-studio-draw-backend
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/draw/excalidash:/app/prisma
+
+  draw-web:
+    <<: *container
+    build: ./services/draw/web
+    image: ai-studio-draw-web
+
   # ----------------------------------------------------------------------------------------------------------- video
   framepack:
     <<: *service
@@ -301,7 +341,10 @@ services:
       blender-desktop:
         condition: service_started
         required: false   # without it, only the view in the web UI is missing
-    build: ./services/blender
+    build:
+      context: ./services/blender
+      additional_contexts:
+        common: ./services/common   # code that several services share
     image: ai-studio-blender
     environment:
       GATEWAY_URL: http://gateway:8090   # where the models are
@@ -442,6 +485,20 @@ services:
     network_mode: none
     restart: "no"
 
+  # -------------------------------------------------------------------------------------------------------- notebook
+  # Has no models: they are asked through the gateway. The pages are files in a Git repository.
+  notebook:
+    <<: *container
+    build:
+      context: ./services/notebook
+      additional_contexts:
+        common: ./services/common
+    image: ai-studio-notebook
+    environment:
+      GATEWAY_URL: http://gateway:8090   # where the models are
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/notebook:/data/notebook
+
   # Runs once before the others: makes the folders above and gives the ones Docker made as root to uid 1000, the user
   # every service runs as. Folders that belong to someone else are left alone.
   init:
@@ -470,12 +527,13 @@ services:
             config/stable-diffusion/models config/stable-diffusion/outputs config/stable-diffusion \
             config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack \
             config/wan config/animation config/face config/talk config/edit config/blender config/blender-desktop config/code \
+            config/draw/chats config/draw/excalidash config/notebook \
             code/homes code/work code/games
         do
             mkdir -p "$$dir"
             [ "$$(stat -c %u "$$dir")" != 0 ] || chown -R 1000:1000 "$$dir" || echo "$$dir belongs to root, which can't be changed"
         done
-        for dir in models outputs config config/gateway config/chatterbox loras wan-loras chat-models code; do
+        for dir in models outputs config config/gateway config/chatterbox config/draw loras wan-loras chat-models code; do
             [ "$$(stat -c %u "$$dir")" != 0 ] || chown 1000:1000 "$$dir" || true
         done
 

@@ -33,7 +33,7 @@ export type Game = Omit<Row, "published"> & {
   link: { url: string; build: string; time: number } | null
 }
 export type Options = { problem: string | null; platforms: { id: Platform; name: string }[] }
-export type NewGame = { name: string; description: string; agent: Setup & { home: string } }
+export type NewGame = { name: string; description: string; agent: Setup & { home: string }; /** false: it waits for files */ start: boolean }
 
 export const load = () => getJson<Row[]>(`${API}/games`)
 export const gameUrl = (id: string) => `${API}/games/${id}`

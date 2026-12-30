@@ -15,6 +15,8 @@ from typing import Any
 
 import anthropic
 
+from studio_common.attachments import Attached, content as as_content
+
 from .models import Settings
 from .desktop import LiveScene
 from .worker import Closed, Gone, Scene, WorkerError
@@ -30,7 +32,8 @@ SYSTEM = """You build and change 3D scenes in Blender 5.3 for someone who descri
 How to work:
 - Build with run_python, in steps of one or a few related objects, so that a mistake costs little. If code fails, the scene is as it was before that call. Every call starts without the variables of the one before, so find objects by name.
 - {look}
-- Files that the user gives are in the scene already when you begin: <files> says which objects came from them. Look at them first. Change those objects themselves instead of building them again, and keep their shape, names, materials and UV maps except for what should be different. They can be one single mesh, turned, or in another unit (STL files are often in millimetres).
+- Models that the user gives are in the scene already when you begin: <files> says which objects came from them. Look at them first. Change those objects themselves instead of building them again, and keep their shape, names, materials and UV maps except for what should be different. They can be one single mesh, turned, or in another unit (STL files are often in millimetres).
+- Other files from the user, such as notes or a list of sizes, are in the message as text and pictures. Go by them.
 - Do what was asked and leave the rest of the scene alone. If something is open, choose what suits the scene and mention it at the end. Don't ask questions: nobody can answer before you are done.
 - When it is done, answer in one to three sentences: what is there now, and what may still be worth changing. No code, no lists of every object.
 
@@ -88,13 +91,13 @@ class AgentError(Exception):
 
 
 def first_message(request: str, images: list[bytes], chat: list[dict[str, Any]], info: dict[str, Any] | None, picture: bytes | None, sees: bool,
-                  files: Sequence[str] = ()) -> list[dict[str, Any]]:
-    """What the model has to know: what was said, what there is, and what is wanted. ``files``: what each file that came with the request brought."""
+                  files: Sequence[str] = (), documents: Sequence[Attached] = ()) -> list[dict[str, Any]]:
+    """What the model has to know: what was said, what there is, and what is wanted. ``files``: what each model that came with the request brought."""
     content: list[dict[str, Any]] = []
     earlier = []
     for entry in chat[-2 * EARLIER:]:
         said = " ".join((entry["text"] or entry.get("error") or "").split())
-        earlier.append(f"{'User' if entry['role'] == 'user' else 'You'}: {said[:1500]}")
+        earlier.append(f"{'User' if entry['role'] == 'user' else 'You'}: {said[:1500]}" + (f" (with {', '.join(had)}, which you can't see any more)" if (had := entry.get("documents")) else ""))
     if earlier:
         content.append(_text("<earlier>\n" + "\n".join(earlier) + "\n</earlier>"))
     if info and info.get("objects"):
@@ -107,6 +110,7 @@ def first_message(request: str, images: list[bytes], chat: list[dict[str, Any]],
         content += [_text("Pictures from the user, for this request:"), *map(_image, images)]
     if files:
         content.append(_text("<files>\nFrom the user, for this request. They are in the scene already:\n" + "\n".join(f"- {f}" for f in files) + "\n</files>"))
+    content += as_content(documents)
     content.append(_text(f"<request>\n{request}\n</request>"))
     return content
 

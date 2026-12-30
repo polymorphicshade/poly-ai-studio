@@ -1,8 +1,11 @@
+import { cn } from "cn"
 import { useState } from "react"
+import { AttachButton, AttachedFiles, useAttachedFiles } from "@/components/attachments"
 import { SelectField, TextArea, TextField } from "@/components/fields"
-import { send } from "@/lib/api"
+import { useDrop, usePastedImages } from "@/components/images"
+import { message, send } from "@/lib/api"
 import { readStored, writeStored } from "@/lib/hooks"
-import { type Options as CodeOptions, SETUP, type Setup } from "@services/code/ui/api"
+import { attach, FILES, type Options as CodeOptions, instanceUrl, SETUP, type Setup } from "@services/code/ui/api"
 import { Frame, SetupFields } from "@services/code/ui/form"
 import { API, type Game, gameUrl, type NewGame } from "./api"
 
@@ -24,11 +27,22 @@ function useAgent(options: CodeOptions) {
 export function NewGameDialog({ options, onDone, onClose }: { options: CodeOptions; onDone: (made: Made) => Promise<void>; onClose: () => void }) {
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
+  const { files, add, remove } = useAttachedFiles(FILES)
+  const { over, props } = useDrop(add, () => true)
+  usePastedImages(add)
   const { agent, fields, remember } = useAgent(options)
   const create = async () => {
-    const body: NewGame = { name: name.trim() || "My game", description, agent }
+    const start = !files.length
+    const body: NewGame = { name: name.trim() || "My game", description: description.trim() || start ? description : "What the attached files say.", agent, start }
     const made = await send<Made>("POST", `${API}/games`, body)
     remember()
+    if (!start && made.agent && !made.error)
+      try {
+        await attach(made.agent, files)
+        await send("POST", `${instanceUrl(made.agent)}/start`)
+      } catch (e) {
+        made.error = message(e) // the game is there anyway
+      }
     await onDone(made)
   }
   return (
@@ -43,6 +57,10 @@ export function NewGameDialog({ options, onDone, onClose }: { options: CodeOptio
         onChange={setDescription}
         hint="The agent begins with this. Leave it empty to tell it yourself"
       />
+      <div {...props} className={cn("flex min-h-11 flex-wrap items-center gap-2 rounded-lg border border-dashed px-2 py-1", over && "border-primary bg-primary/5")}>
+        <AttachButton onFiles={add} disabled={files.length >= FILES.most} />
+        {files.length ? <AttachedFiles files={files} onRemove={remove} /> : <span className="text-muted-foreground text-xs">Sketches, notes, sounds or pictures for the agent to go by</span>}
+      </div>
       {fields}
     </Frame>
   )

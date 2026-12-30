@@ -1,11 +1,13 @@
 import { CornerDownLeft, FolderCode, Loader2, Play, RotateCw, Settings, Square, SquareTerminal, Trash2 } from "lucide-react"
 import { useState } from "react"
+import { AttachButton, AttachedFiles, useAttachedFiles } from "@/components/attachments"
 import { confirm } from "@/components/dialogs"
+import { useDrop, usePastedImages } from "@/components/images"
 import { Empty } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { attempt, request, send } from "@/lib/api"
-import { type Instance, instanceUrl, summary } from "./api"
+import { attach, FILES, type Instance, instanceUrl, summary } from "./api"
 import { Terminal } from "./terminal"
 
 /** An agent at work. The Godot tab shows those of its games with this, too. */
@@ -63,21 +65,42 @@ export function InstanceView({ instance, refresh, onSettings }: { instance: Inst
           </Button>
         </Empty>
       ) : (
-        <>
-          <Terminal id={instance.id} />
-          <Prompt id={instance.id} />
-        </>
+        <Running instance={instance} />
       )}
     </div>
   )
 }
 
-/** For longer texts, and for phones, whose keyboards have none of a terminal's keys. */
-function Prompt({ id }: { id: string }) {
+/** Files can be dropped anywhere on it. They go to the agent with the next message. */
+function Running({ instance }: { instance: Instance }) {
+  const attached = useAttachedFiles(FILES)
+  const { over, props } = useDrop(attached.add, () => true)
+  usePastedImages(attached.add)
+  return (
+    <div {...props} className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+      <Terminal id={instance.id} />
+      <Prompt id={instance.id} attached={attached} />
+      {over && <div className="bg-background/80 border-primary pointer-events-none absolute inset-2 z-10 grid place-items-center rounded-lg border-2 border-dashed font-medium">Drop files here to give them to {instance.setup.cli === "shell" ? "the shell" : "the agent"}</div>}
+    </div>
+  )
+}
+
+/** For files and longer texts, and for phones, whose keyboards have none of a terminal's keys. */
+function Prompt({ id, attached }: { id: string; attached: ReturnType<typeof useAttachedFiles> }) {
   const [text, setText] = useState("")
-  const type = (body: { text?: string; key?: string }) => attempt(() => send("POST", `${instanceUrl(id)}/input`, body))
+  const [sending, setSending] = useState(false)
+  const { files, add, remove, clear } = attached
+  const type = (body: { text?: string; key?: string; attachments?: string[] }) => attempt(() => send("POST", `${instanceUrl(id)}/input`, body))
   const submit = async () => {
-    if (text.trim() && (await type({ text: text.trimEnd() }))) setText("")
+    if ((!text.trim() && !files.length) || sending) return
+    setSending(true)
+    await attempt(async () => {
+      const attachments = await attach(id, files)
+      if (!(await type({ text: text.trimEnd(), attachments }))) return
+      setText("")
+      clear()
+    })
+    setSending(false)
   }
   return (
     <form
@@ -87,6 +110,12 @@ function Prompt({ id }: { id: string }) {
         void submit()
       }}
     >
+      {files.length > 0 && (
+        <div className="w-full">
+          <AttachedFiles files={files} onRemove={remove} />
+        </div>
+      )}
+      <AttachButton title="Attach files. The agent finds them in /attachments" disabled={files.length >= FILES.most} onFiles={add} />
       <Textarea
         aria-label="Prompt"
         placeholder="Write here or in the terminal. Enter sends, Shift+Enter starts a new line"
@@ -100,8 +129,8 @@ function Prompt({ id }: { id: string }) {
           void submit()
         }}
       />
-      <Button type="submit" disabled={!text.trim()}>
-        <CornerDownLeft /> Send
+      <Button type="submit" disabled={(!text.trim() && !files.length) || sending}>
+        {sending ? <Loader2 className="animate-spin" /> : <CornerDownLeft />} Send
       </Button>
       <div className="flex gap-1">
         {[["Esc", "Escape"], ["Tab", "Tab"], ["⇧Tab", "BTab"], ["↑", "Up"], ["↓", "Down"], ["⏎", "Enter"], ["Ctrl+C", "C-c"]].map(([label, key]) => (

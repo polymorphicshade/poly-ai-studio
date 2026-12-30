@@ -23,6 +23,8 @@ claude)
     elif [ -n "$prompt" ]; then
         args+=("$prompt")
     fi
+    # The files that people attach. At the end, because it takes as many folders as follow it.
+    [ ! -d /attachments ] || args+=(--add-dir /attachments)
     claude "${args[@]}"
     ;;
 opencode)

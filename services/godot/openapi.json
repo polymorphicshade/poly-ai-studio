@@ -1076,6 +1076,12 @@
       "title": "Agent",
       "description": "Who writes it: cli, provider, model and so on, as in POST /api/code/instances. Empty: nobody yet"
      },
+     "start": {
+      "type": "boolean",
+      "title": "Start",
+      "description": "Let the agent begin at once. false: to give it files first, with POST /api/code/instances/{agent}/attachments and then …/start",
+      "default": true
+     },
      "assets": {
       "anyOf": [
        {

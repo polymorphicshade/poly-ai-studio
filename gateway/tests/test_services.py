@@ -9,10 +9,11 @@ services = load_services(SERVICES, {"QWEN_CHAT_URL": "http://127.0.0.1:9000/", "
 
 
 def test_the_manifests():
-    assert list(services) == ["qwen-chat", "character", "assistant", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "framepack", "wan", "animation", "face", "talk", "edit", "blender", "code", "godot"]
-    assert [s.group for s in services.values()] == ["Chat", "Chat", "Chat", "Audio", "Audio", "Audio", "Audio", "Image", "Image", "Video", "Video", "Video", "Video", "Video", "Video", "3D", "Code", "Games"]
+    assert list(services) == ["qwen-chat", "character", "assistant", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "draw", "framepack", "wan", "animation", "face", "talk", "edit", "blender", "code", "godot", "notebook"]
+    assert [s.group for s in services.values()] == ["Chat", "Chat", "Chat", "Audio", "Audio", "Audio", "Audio", "Image", "Image", "Image", "Video", "Video", "Video", "Video", "Video", "Video", "3D", "Code", "Games", "Notebook"]
     assert services["qwen-chat"].url == "http://127.0.0.1:9000" and services["chatterbox"].url == "http://chatterbox:8000"
-    assert [s.id for s in services.values() if s.embed] == ["stable-diffusion"]
+    assert {s.id: (s.embed.setting, s.embed.url) for s in services.values() if s.embed} == {"stable-diffusion": ("WEBUI", ""), "draw": ("DRAW_WEB", "http://draw-web:8080")}
+    assert load_services(SERVICES, {"DRAW_EMBED_URL": "http://127.0.0.1:9001/"})["draw"].embed.url == "http://127.0.0.1:9001"
 
 
 @pytest.mark.parametrize("public, service, internal", [
@@ -69,9 +70,11 @@ def test_routes(public, service, internal):
     ("edit", "POST", "/api/projects/x/improve", False),
     ("edit", "POST", "/api/projects/x/media", False),
     ("edit", "POST", "/api/unload", False),
+    ("draw", "POST", "/api/drawings/x/run", False),
     ("blender", "POST", "/api/projects/x/run", False),
     ("code", "POST", "/api/instances", False),
     ("godot", "POST", "/api/games/x/builds", False),
+    ("notebook", "POST", "/api/run", False),
     ("stable-diffusion", "POST", "/sdapi/v1/txt2img", True),
     ("stable-diffusion", "POST", "/sdapi/v1/interrupt", False),
     ("stable-diffusion", "POST", "/run/predict", False),  # the web UI's: it asks for a lease itself
@@ -113,4 +116,7 @@ def test_bad_manifests(tmp_path):
     (tmp_path / "x").mkdir()
     (tmp_path / "x" / "service.json").write_text(json.dumps({"id": "x", "colour": "red"}))
     with pytest.raises(ValueError, match="colour"):
+        load_services(tmp_path, {})
+    (tmp_path / "x" / "service.json").write_text(json.dumps({"id": "x", "url": "http://x", "embed": {"port": 1}}))
+    with pytest.raises(ValueError, match="embed"):
         load_services(tmp_path, {})

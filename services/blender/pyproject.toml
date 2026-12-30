@@ -4,6 +4,7 @@ version = "0.1.0"
 description = "Builds 3D scenes in Blender from descriptions, with every version in Git."
 requires-python = ">=3.11"
 dependencies = [
+    "ai-studio-common",
     "anthropic>=2.25,<3",
     "fastapi>=0.115",
     "uvicorn>=0.30",
@@ -28,6 +29,10 @@ packages = ["src/blender_studio"]
 
 [tool.uv]
 python-preference = "managed"
+
+# How attached files are read.
+[tool.uv.sources]
+ai-studio-common = { path = "../common", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

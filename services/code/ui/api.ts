@@ -1,4 +1,4 @@
-import { getJson } from "@/lib/api"
+import { form, getJson, send } from "@/lib/api"
 import { shortName } from "@/lib/chat-models"
 
 export const API = "/api/code"
@@ -30,6 +30,12 @@ export const loadAll = () => getJson<Instance[]>(`${API}/instances`)
 /** Those of games are in the Godot tab. */
 export const load = async () => (await loadAll()).filter((i) => !i.game)
 export const instanceUrl = (id: string) => `${API}/instances/${id}`
+
+/** What an agent can be given at once: see the service's app.py. */
+export const FILES = { most: 20, largest: 500 * 2 ** 20 }
+
+/** Puts files where the agent finds them. Returns what they are called there. */
+export const attach = async (id: string, files: File[]) => (files.length ? (await send<{ name: string }[]>("POST", `${instanceUrl(id)}/attachments`, form({ files }))).map((f) => f.name) : [])
 
 /** A name for a new instance that no other one has. */
 export function freeName(cli: Cli, instances: { name: string }[]): string {

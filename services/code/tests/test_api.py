@@ -7,7 +7,7 @@ from starlette.websockets import WebSocketDisconnect
 
 from code_studio.app import create_app
 from code_studio.docker import Docker
-from code_studio.instances import Instances
+from code_studio.instances import Instances, file_name
 from code_studio.models import NewInstance
 
 
@@ -32,7 +32,8 @@ def test_an_instance_from_start_to_end(world):
     assert c["Image"] == "ai-studio-code-agent" and c["WorkingDir"] == "/work/my-game"
     host = c["HostConfig"]
     assert {m["Target"]: m["Source"] for m in host["Mounts"]} == {
-        "/home/agent": str(world.folder.resolve()) + "/homes/default", "/work/my-game": str(world.folder.resolve()) + "/work/my-game"}
+        "/home/agent": str(world.folder.resolve()) + "/homes/default", "/work/my-game": str(world.folder.resolve()) + "/work/my-game",
+        "/attachments": f"{world.folder.resolve()}/attachments/{made['id']}"}
     assert host["CapDrop"] == ["ALL"] and host["NetworkMode"] == "ai-studio-agents" and host["Memory"] == 8 * 1024**3
     assert "docker.sock" not in json.dumps(c) and "Privileged" not in host
     (world.folder / "work" / "my-game" / "main.py").write_text("x")
@@ -103,6 +104,7 @@ def test_an_agent_for_a_game(world):
     assert c["Image"] == "ai-studio-godot-agent" and c["WorkingDir"] == "/work/games/my-game"
     mounts = {m["Target"]: (m["Source"], m.get("ReadOnly", False)) for m in c["HostConfig"]["Mounts"]}
     assert mounts == {"/home/agent": (f"{here}/homes/default", False), "/work/games/my-game": (f"{here}/games/my-game/project", False),
+                      "/attachments": (f"{here}/attachments/{made['id']}", True),
                       "/work/games/history.git": (f"{here}/games/my-game/history.git", True)}  # so that no agent can change how Git works for the service
     env = environment(world, made)
     assert env["AGENT_PROMPT"] == "Make a game" and env["AI_STUDIO_URL"] == "http://code:8001" and env["AI_STUDIO_TOKEN"]
@@ -158,6 +160,51 @@ def test_reading_and_typing(world):
     assert world.client.post(f"{url}/input", json={"key": "rm"}).status_code == 422
     world.client.post(f"{url}/stop")
     assert world.client.get(f"{url}/output").status_code == 409
+
+
+def test_attaching_files(world):
+    made = create(world)
+    url = f"/api/instances/{made['id']}"
+    files = [("files", ("../My sketch (1).png", b"png")), ("files", ("notes.md", b"one")), ("files", ("notes.md", b"two"))]
+    given = world.client.post(f"{url}/attachments", files=files)
+    assert given.status_code == 201, given.text
+    names = {f["name"] for f in given.json()}
+    assert names == {"My-sketch-(1).png", "notes.md", "notes-2.md"} and (world.folder / "attachments" / made["id"] / "notes-2.md").read_bytes() == b"two"
+    assert world.client.post(f"{url}/input", json={"text": "Do it like this", "attachments": ["My-sketch-(1).png", "notes.md"]}).status_code == 204
+    typed = [c[-1] for c in world.docker.execs.values() if "-l" in c]
+    assert typed == ["Do it like this\n\nAttached files:\n- /attachments/My-sketch-(1).png\n- /attachments/notes.md"]
+
+    assert world.client.delete(f"{url}/attachments/notes.md").status_code == 204
+    assert {f["name"] for f in world.client.get(f"{url}/attachments").json()} == names - {"notes.md"}
+    for name in ("notes.md", "..", ".part"):
+        assert world.client.post(f"{url}/input", json={"attachments": [name]}).status_code == 404, name
+    world.docker.old = True  # an instance from before there were attachments
+    refused = world.client.post(f"{url}/attachments", files=files)
+    assert refused.status_code == 409 and "Start it again" in refused.json()["detail"]
+    world.client.delete(url)
+    assert not (world.folder / "attachments" / made["id"]).exists()
+
+
+def test_files_for_the_beginning(world):
+    made = create(world, start=False, prompt="Make a game", cli="opencode")
+    url = f"/api/instances/{made['id']}"
+    assert made["state"] == "stopped" and world.client.post(f"{url}/attachments", files=[("files", ("idea.txt", b"frogs"))]).status_code == 201
+    world.client.post(f"{url}/start")
+    env = environment(world, made)
+    assert env["AGENT_PROMPT"] == "Make a game\n\nAttached files:\n- /attachments/idea.txt"
+    assert json.loads(env["OPENCODE_CONFIG_CONTENT"])["permission"] == {"external_directory": {"/attachments/**": "allow"}}
+
+
+def test_files_for_a_shell(world):
+    url = f"/api/instances/{create(world, cli='shell', provider='own')['id']}"
+    world.client.post(f"{url}/attachments", files=[("files", ("a (1).txt", b"x"))])
+    world.client.post(f"{url}/input", json={"text": "cat", "enter": False, "attachments": ["a-(1).txt"]})
+    assert [c[-1] for c in world.docker.execs.values() if "-l" in c] == ["cat '/attachments/a-(1).txt'"]
+
+
+def test_the_names_of_attached_files():
+    names = {"C:\\x\\a b.txt": "a-b.txt", ".env": "env", "-rf": "rf", "Größe.pdf": "Größe.pdf", "a;$(x).sh": "a-(x).sh", "": "file", "///": "file", "x" * 200 + ".png": "x" * 80 + ".png"}
+    assert {given: file_name(given) for given in names} == names
 
 
 def test_a_terminal(world):
