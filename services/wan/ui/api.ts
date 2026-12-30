@@ -14,10 +14,12 @@ export type Options = {
   face_areas: Record<string, string>
   samplers: Record<string, string>
   steps: { fast: number; normal: number }
+  image_to_video: { options: Record<string, Limits>; transparent: Record<string, string>; steps: { fast: number; normal: number } }
   prompt: string
   negative_prompt: string
 }
-export type Variant = { name: string; label: string; description: string; approx_download_gb: number; downloaded: boolean; loaded: boolean }
+type State = { approx_download_gb: number; downloaded: boolean; loaded: boolean }
+export type Variant = State & { name: string; label: string; description: string; /** The model for image to video, in the same size. */ image_to_video: State }
 export type AddOn = { name: string; label: string; description: string; size_gb: number; downloaded: boolean }
 export type Models = { default: string; loaded: string | null; variants: Variant[]; addons: AddOn[] }
 /** A clip in the library. */
@@ -34,7 +36,7 @@ export type Job = {
   seed: number | null
   prompt: string | null
   variant: string | null
-  info: { size?: [number, number]; fps?: number; frames?: number; seconds?: number; missing?: number; fitted?: boolean; steps?: number; segments?: number; face?: { frames: number; made_at: number; pixels: number; found?: boolean } | null }
+  info: { size?: [number, number]; fps?: number; frames?: number; seconds?: number; missing?: number; fitted?: boolean; transparent?: boolean; steps?: number; segments?: number; face?: { frames: number; made_at: number; pixels: number; found?: boolean } | null }
   params: Record<string, unknown>
   videos: { url: string }[]
   extras: Record<string, string>

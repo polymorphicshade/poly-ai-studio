@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Wan",
-  "description": "Wan2.2-Animate: a picture of a character moves like the person in a video, or takes the person's place in it.\n\nThe video can be a file, a motion from the library (`/api/motions`) or an earlier result.\n\n`/api/face` gives someone in a video the face of a picture, and keeps everything else.",
+  "description": "Wan2.2-Animate: a picture of a character moves like the person in a video, or takes the person's place in it.\n\nThe video can be a file, a motion from the library (`/api/motions`) or an earlier result.\n\n`/api/image-to-video` makes a video from a picture and a sentence. Cut-out pictures stay transparent, which is good for sprites.\n\n`/api/face` gives someone in a video the face of a picture, and keeps everything else.",
   "version": "0.1.0"
  },
  "paths": {
@@ -217,6 +217,46 @@
       "multipart/form-data": {
        "schema": {
         "$ref": "#/components/schemas/Body_animate_api_animate_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/image-to-video": {
+   "post": {
+    "tags": [
+     "video"
+    ],
+    "summary": "Make a video from a picture",
+    "description": "Up to 8 seconds, without sound. The result of a transparent picture is a WebM; get its frames or a sprite sheet with `format=zip` or\n`format=sheet` from `/api/jobs/{id}/videos/0`.",
+    "operationId": "image_to_video_api_image_to_video_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_image_to_video_api_image_to_video_post"
        }
       }
      },
@@ -614,12 +654,18 @@
       "in": "query",
       "required": false,
       "schema": {
-       "type": "string",
-       "description": "mp4, webm or gif",
-       "default": "mp4",
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "mp4, webm, gif, png (animated), sheet (a PNG with all frames in rows) or zip (a PNG for every frame). Empty: as it was made, which is mp4, or webm if it is transparent. mp4 is the only one that can't be transparent",
        "title": "Format"
       },
-      "description": "mp4, webm or gif"
+      "description": "mp4, webm, gif, png (animated), sheet (a PNG with all frames in rows) or zip (a PNG for every frame). Empty: as it was made, which is mp4, or webm if it is transparent. mp4 is the only one that can't be transparent"
      },
      {
       "name": "fps",
@@ -690,7 +736,9 @@
       "content": {
        "video/mp4": {},
        "video/webm": {},
-       "image/gif": {}
+       "image/gif": {},
+       "image/png": {},
+       "application/zip": {}
       }
      },
      "422": {
@@ -711,7 +759,7 @@
     "tags": [
      "jobs"
     ],
-    "summary": "The skeleton a video was made with (name: pose), or the video before its face was made again (before)",
+    "summary": "The skeleton a video was made with (name: pose), the video before its face was made again (before), or a transparent one without any loss (frames, an .mkv)",
     "operationId": "extra_api_jobs__job_id__extras__name__get",
     "parameters": [
      {
@@ -737,7 +785,8 @@
      "200": {
       "description": "Successful Response",
       "content": {
-       "video/mp4": {}
+       "video/mp4": {},
+       "video/x-matroska": {}
       }
      },
      "422": {
@@ -981,6 +1030,7 @@
       "anyOf": [
        {
         "type": "string",
+        "format": "binary",
         "contentMediaType": "application/octet-stream"
        },
        {
@@ -1031,6 +1081,7 @@
     "properties": {
      "image": {
       "type": "string",
+      "format": "binary",
       "contentMediaType": "application/octet-stream",
       "title": "Image",
       "description": "The character. For replace, best one that is seen completely"
@@ -1039,6 +1090,7 @@
       "anyOf": [
        {
         "type": "string",
+        "format": "binary",
         "contentMediaType": "application/octet-stream"
        },
        {
@@ -1076,6 +1128,7 @@
       "anyOf": [
        {
         "type": "string",
+        "format": "binary",
         "contentMediaType": "application/octet-stream"
        },
        {
@@ -1482,6 +1535,7 @@
     "properties": {
      "face": {
       "type": "string",
+      "format": "binary",
       "contentMediaType": "application/octet-stream",
       "title": "Face",
       "description": "The face. Best from the front, sharp, and with even light"
@@ -1490,6 +1544,7 @@
       "anyOf": [
        {
         "type": "string",
+        "format": "binary",
         "contentMediaType": "application/octet-stream"
        },
        {
@@ -1853,6 +1908,7 @@
       "anyOf": [
        {
         "type": "string",
+        "format": "binary",
         "contentMediaType": "application/octet-stream"
        },
        {
@@ -2047,6 +2103,12 @@
       "title": "Name",
       "description": "Of a model or an add-on, from /api/models"
      },
+     "image_to_video": {
+      "type": "boolean",
+      "title": "Image To Video",
+      "description": "The model for image to video in that size, instead of the one that animates characters",
+      "default": false
+     },
      "wait": {
       "type": "boolean",
       "title": "Wait",
@@ -2063,6 +2125,7 @@
     "properties": {
      "image": {
       "type": "string",
+      "format": "binary",
       "contentMediaType": "application/octet-stream",
       "title": "Image",
       "description": "For example a frame of a video"
@@ -2091,6 +2154,243 @@
     ],
     "title": "Body_find_faces_api_face_find_post"
    },
+   "Body_image_to_video_api_image_to_video_post": {
+    "properties": {
+     "image": {
+      "type": "string",
+      "format": "binary",
+      "contentMediaType": "application/octet-stream",
+      "title": "Image",
+      "description": "The first frame. A transparent one (PNG, WebP) stays transparent"
+     },
+     "last_image": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "binary",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Last Image",
+      "description": "The last frame, if it is to end with a certain picture"
+     },
+     "prompt": {
+      "type": "string",
+      "title": "Prompt",
+      "description": "What happens: who or what moves, how, and what the camera does. Empty: anything",
+      "default": ""
+     },
+     "negative_prompt": {
+      "type": "string",
+      "title": "Negative Prompt",
+      "description": "What to avoid. Only used with guidance over 1. Empty: Wan's own",
+      "default": ""
+     },
+     "variant": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Variant",
+      "description": "The model, from /api/models. Empty: the default"
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when the video is done",
+      "default": false
+     },
+     "resolution": {
+      "type": "string",
+      "enum": [
+       "480p",
+       "720p"
+      ],
+      "title": "Resolution",
+      "description": "How many pixels a frame has. 720p takes about three times as long and more GPU memory",
+      "default": "480p"
+     },
+     "aspect": {
+      "type": "string",
+      "enum": [
+       "auto",
+       "16:9",
+       "9:16",
+       "4:3",
+       "3:4",
+       "1:1"
+      ],
+      "title": "Aspect",
+      "description": "auto: that of the picture",
+      "default": "auto"
+     },
+     "width": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 1280.0,
+      "minimum": 256.0,
+      "title": "Width",
+      "description": "Instead of resolution and aspect, together with height. Rounded to 16"
+     },
+     "height": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 1280.0,
+      "minimum": 256.0,
+      "title": "Height",
+      "description": "Instead of resolution and aspect, together with width. Rounded to 16"
+     },
+     "seconds": {
+      "type": "number",
+      "maximum": 8.0,
+      "minimum": 0.25,
+      "title": "Seconds",
+      "description": "How long the video is, at 16 frames per second. The model was trained with up to 5 seconds",
+      "default": 5.0
+     },
+     "loop": {
+      "type": "boolean",
+      "title": "Loop",
+      "description": "End where it starts, so that the video can be repeated without a jump",
+      "default": false
+     },
+     "transparent": {
+      "type": "string",
+      "enum": [
+       "auto",
+       "on",
+       "off"
+      ],
+      "title": "Transparent",
+      "description": "Keep what is around the picture's subject transparent, with Wan-Alpha. auto: when the picture is transparent",
+      "default": "auto"
+     },
+     "margin": {
+      "type": "number",
+      "maximum": 0.4,
+      "minimum": 0.0,
+      "title": "Margin",
+      "description": "For transparent pictures: how much empty room there is around the subject to move in, as a share of the size",
+      "default": 0.1
+     },
+     "fast": {
+      "type": "boolean",
+      "title": "Fast",
+      "description": "Use the Lightning LoRA: 4 steps instead of 20. Without it things move more, and it takes about ten times as long",
+      "default": true
+     },
+     "steps": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 60.0,
+      "minimum": 2.0,
+      "title": "Steps",
+      "description": "Empty: 4 in fast mode, 20 otherwise"
+     },
+     "guidance": {
+      "anyOf": [
+       {
+        "type": "number"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 10.0,
+      "minimum": 1.0,
+      "title": "Guidance",
+      "description": "How strictly to follow the prompt. Everything over 1 takes twice as long, and is not meant for fast mode. Empty: 1 in fast mode, 3.5 otherwise"
+     },
+     "shift": {
+      "type": "number",
+      "maximum": 12.0,
+      "minimum": 1.0,
+      "title": "Shift",
+      "description": "Higher: more steps for the movement. Lower: more for details",
+      "default": 5.0
+     },
+     "sampler": {
+      "type": "string",
+      "enum": [
+       "unipc",
+       "dpm++",
+       "euler"
+      ],
+      "title": "Sampler",
+      "default": "euler"
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "maximum": 2147483647.0,
+      "minimum": 0.0,
+      "title": "Seed",
+      "description": "Empty: a random one"
+     },
+     "fast_strength": {
+      "type": "number",
+      "maximum": 2.0,
+      "minimum": 0.0,
+      "title": "Fast Strength",
+      "description": "The strength of the fast mode's LoRA",
+      "default": 1.0
+     },
+     "preview": {
+      "type": "boolean",
+      "title": "Preview",
+      "description": "Show what the video looks like while it is being made",
+      "default": true
+     },
+     "loras": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Loras",
+      "description": "Your own LoRAs and their strengths, as JSON: {\"name\": 0.8}. Those with high or low in their name are only used by that half of the model. See /api/loras"
+     }
+    },
+    "type": "object",
+    "required": [
+     "image"
+    ],
+    "title": "Body_image_to_video_api_image_to_video_post"
+   },
    "Body_load_api_models_load_post": {
     "properties": {
      "variant": {
@@ -2115,6 +2415,7 @@
       "anyOf": [
        {
         "type": "string",
+        "format": "binary",
         "contentMediaType": "application/octet-stream"
        },
        {
@@ -2128,6 +2429,7 @@
       "anyOf": [
        {
         "type": "string",
+        "format": "binary",
         "contentMediaType": "application/octet-stream"
        },
        {

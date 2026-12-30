@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ai-studio-wan"
 version = "0.1.0"
-description = "Wan2.2-Animate: moves a character picture like the person in a video, or puts it into the video"
+description = "Wan2.2-Animate: moves a character picture like the person in a video, or puts it into the video. Wan2.2-I2V: makes a video from a picture"
 requires-python = ">=3.11"
 dependencies = [
     "torch>=2.6",

@@ -1,4 +1,4 @@
-"""What the service does: reads the motion of a video, fits it onto a character and makes the video.
+"""What the service does: reads the motion of a video, fits it onto a character and makes the video. Or makes one from a picture and a sentence.
 
 ``Engine`` holds at most one model. Only the job queue calls it, one job at a time.
 """
@@ -20,13 +20,13 @@ from pathlib import Path
 from PIL import Image
 
 from . import face as faces
-from . import loras, pose
+from . import clips, loras, pose
 from .models import build_pipeline, free_memory
 from .retarget import MODES as RETARGET
 from .retarget import Retarget
 from .sampler import MIN_FRAMES, SAMPLERS, TRAINED_FRAMES, Sampler, Stopped, plan, set_scheduler
 from .variants import MOCK, Variant, get_variant
-from .video import VideoWriter, probe, read_frames
+from .video import VideoWriter, export, probe, read_frames
 
 log = logging.getLogger(__name__)
 
@@ -43,6 +43,7 @@ DEFAULT_NEGATIVE = (
     "in the background, walking backwards"
 )
 STEPS = {True: 6, False: 20}  # in fast mode or not
+CLIP_STEPS = {True: 4, False: 20}  # the same for image to video
 
 
 def limited(default, low, high, description=""):
@@ -57,8 +58,31 @@ def text(default, description=""):
     return field(default=default, metadata={"description": description})
 
 
+class Checked:
+    """What all options have in common."""
+
+    def validate(self):
+        for f in fields(self):
+            value, meta = getattr(self, f.name), f.metadata
+            if "choices" in meta and value not in meta["choices"]:
+                raise ValueError(f"{f.name} must be one of {', '.join(map(str, meta['choices']))}")
+            if "min" in meta and value is not None and not (meta["min"] <= value <= meta["max"]):
+                raise ValueError(f"{f.name} must be between {meta['min']} and {meta['max']}")
+        if (self.width is None) != (self.height is None):
+            raise ValueError("width and height go together")
+        if not isinstance(self.loras, dict):
+            raise ValueError('loras must be a JSON object, like {"name": 0.8}')
+        known = loras.scan() if self.loras else []
+        for name, weight in self.loras.items():
+            if name not in known:
+                raise ValueError(f"There is no LoRA '{name}'. There are: {', '.join(known) or 'none'}")
+            if isinstance(weight, bool) or not isinstance(weight, (int, float)) or not -2 <= weight <= 2:
+                raise ValueError("The strength of a LoRA must be between -2 and 2")
+        return self
+
+
 @dataclass
-class Options:
+class Options(Checked):
     """Everything that can be set. The web UI, the API and its documentation read the limits from here."""
 
     mode: str = choice("animate", MODES, "animate: the character moves in its own picture. replace: it takes the person's place in the video")
@@ -104,24 +128,9 @@ class Options:
     loras: dict = field(default_factory=dict, metadata={"description": "Your own LoRAs and their strengths, as JSON: {\"name\": 0.8}. See /api/loras"})
 
     def validate(self) -> Options:
-        for f in fields(self):
-            value, meta = getattr(self, f.name), f.metadata
-            if "choices" in meta and value not in meta["choices"]:
-                raise ValueError(f"{f.name} must be one of {', '.join(map(str, meta['choices']))}")
-            if "min" in meta and value is not None and not (meta["min"] <= value <= meta["max"]):
-                raise ValueError(f"{f.name} must be between {meta['min']} and {meta['max']}")
-        if (self.width is None) != (self.height is None):
-            raise ValueError("width and height go together")
+        super().validate()
         if (self.person_x is None) != (self.person_y is None):
             raise ValueError("person_x and person_y go together")
-        if not isinstance(self.loras, dict):
-            raise ValueError('loras must be a JSON object, like {"name": 0.8}')
-        known = loras.scan() if self.loras else []
-        for name, weight in self.loras.items():
-            if name not in known:
-                raise ValueError(f"There is no LoRA '{name}'. There are: {', '.join(known) or 'none'}")
-            if isinstance(weight, bool) or not isinstance(weight, (int, float)) or not -2 <= weight <= 2:
-                raise ValueError("The strength of a LoRA must be between -2 and 2")
         return self
 
     def spot(self, fps: float, start: float) -> tuple[int, float, float] | None:
@@ -137,6 +146,39 @@ class Options:
         if self.relight and self.mode == "replace":
             out["relight"] = self.relight_strength
         return out | {f"own/{name}": float(weight) for name, weight in self.loras.items()}
+
+
+TRANSPARENT = {"auto": "If the picture is", "on": "Yes", "off": "No, put it on grey"}
+
+
+@dataclass
+class ClipOptions(Checked):
+    """What can be set for image to video."""
+
+    resolution: str = choice("480p", AREAS, "How many pixels a frame has. 720p takes about three times as long and more GPU memory")
+    aspect: str = choice("auto", ASPECTS, "auto: that of the picture")
+    width: int | None = limited(None, 256, 1280, "Instead of resolution and aspect, together with height. Rounded to 16")
+    height: int | None = limited(None, 256, 1280, "Instead of resolution and aspect, together with width. Rounded to 16")
+    seconds: float = limited(5.0, 0.25, 8, "How long the video is, at 16 frames per second. The model was trained with up to 5 seconds")
+    loop: bool = text(False, "End where it starts, so that the video can be repeated without a jump")
+    transparent: str = choice("auto", TRANSPARENT, "Keep what is around the picture's subject transparent, with Wan-Alpha. auto: when the picture is transparent")
+    margin: float = limited(0.1, 0, 0.4, "For transparent pictures: how much empty room there is around the subject to move in, as a share of the size")
+    fast: bool = text(True, "Use the Lightning LoRA: 4 steps instead of 20. Without it things move more, and it takes about ten times as long")
+    steps: int | None = limited(None, 2, 60, "Empty: 4 in fast mode, 20 otherwise")
+    guidance: float | None = limited(None, 1, 10, "How strictly to follow the prompt. Everything over 1 takes twice as long, and is not meant for fast mode. Empty: 1 in fast mode, 3.5 otherwise")
+    shift: float = limited(5.0, 1, 12, "Higher: more steps for the movement. Lower: more for details")
+    sampler: str = choice("euler", SAMPLERS)
+    seed: int | None = limited(None, 0, 2**31 - 1, "Empty: a random one")
+    fast_strength: float = limited(1.0, 0, 2, "The strength of the fast mode's LoRA")
+    preview: bool = text(True, "Show what the video looks like while it is being made")
+    loras: dict = field(default_factory=dict, metadata={"description": "Your own LoRAs and their strengths, as JSON: {\"name\": 0.8}. Those with high or low in their name are only used by that half of the model. See /api/loras"})
+
+    def adapters(self, stage: str, transparent: bool) -> dict[str, float]:
+        """The LoRAs for one of the two denoisers."""
+        out = {f"transparent:{stage}": 1.0} if transparent else {}
+        if self.fast:
+            out[f"fast_clip:{stage}"] = self.fast_strength
+        return out | {f"own/{name}": float(weight) for name, weight in self.loras.items() if loras.stage(name) in (None, stage)}
 
 
 @dataclass
@@ -163,7 +205,7 @@ class Result:
     extras: dict[str, Path] = field(default_factory=dict)
 
 
-def output_size(opts: Options, source: tuple[int, int]) -> tuple[int, int]:
+def output_size(opts: Options | ClipOptions, source: tuple[int, int]) -> tuple[int, int]:
     """In pixels, both sides a multiple of 16."""
     if opts.width and opts.height:
         return round(opts.width / 16) * 16, round(opts.height / 16) * 16
@@ -181,11 +223,11 @@ def output_fps(opts: Options, source: float) -> float:
     return round(max(8.0, min(30.0, source)), 3)
 
 
-def place(image: Image.Image, size: tuple[int, int], crop: bool) -> Image.Image:
+def place(image: Image.Image, size: tuple[int, int], crop: bool, pixel_art: bool = False) -> Image.Image:
     """The picture in another size: it fills it and loses its edges, or all of it is in and the rest is black."""
     image = flatten(image)
     k = (max if crop else min)(size[0] / image.width, size[1] / image.height)
-    scaled = image.resize((max(1, round(image.width * k)), max(1, round(image.height * k))), Image.Resampling.LANCZOS)
+    scaled = image.resize((max(1, round(image.width * k)), max(1, round(image.height * k))), clips.filter_for(image, k) if pixel_art else Image.Resampling.LANCZOS)
     out = Image.new("RGB", size)
     out.paste(scaled, ((size[0] - scaled.width) // 2, (size[1] - scaled.height) // 2))
     return out
@@ -220,6 +262,17 @@ class Motion:
         return sum(p is not None for p in self.people)
 
 
+@contextmanager
+def explained(full: str):
+    """Says what to do when the GPU's memory is full."""
+    try:
+        yield
+    except Exception as e:
+        if type(e).__name__ == "OutOfMemoryError":
+            raise RuntimeError(full) from e
+        raise
+
+
 class NoFace(ValueError):
     def __init__(self):
         super().__init__("No face was found in this part of the video.")
@@ -231,6 +284,7 @@ class Engine:
         self.offload = offload
         self.variant: Variant | None = None
         self.pipe = None
+        self.clips = None  # the model for image to video, instead of the one above
         self._detector = None
         self._poses: OrderedDict[tuple, list[dict]] = OrderedDict()  # small, and slow to find
 
@@ -238,7 +292,7 @@ class Engine:
 
     @property
     def loaded(self) -> list[str]:
-        return ([self.variant.name] if self.variant else []) + (["pose detector"] if self._detector else [])
+        return ([self.variant.name] if self.variant else []) + ([f"image to video {self.clips.variant.name}"] if self.clips else []) + (["pose detector"] if self._detector else [])
 
     def load(self, name: str | None, hooks: Hooks) -> Variant:
         variant = get_variant(name or self.default_variant)
@@ -250,9 +304,20 @@ class Engine:
             hooks.status(f"Loaded {variant.label} in {time.time() - started:.0f} s")
         return variant
 
+    def load_clips(self, name: str | None, hooks: Hooks) -> Variant:
+        variant = get_variant(name or self.default_variant)
+        if self.clips is None or self.clips.variant is not variant:
+            self.unload()
+            if variant is MOCK:
+                from .mock import MockClips as Make
+            else:
+                Make = clips.Clips
+            self.clips = Make(variant, hooks.status)
+        return variant
+
     def unload(self) -> dict:
         names = self.loaded
-        self.pipe = self.variant = self._detector = None
+        self.pipe = self.variant = self.clips = self._detector = None
         return {"unloaded": names, "vram": free_memory()}
 
     # ------------------------------------------------------------------ poses
@@ -397,6 +462,49 @@ class Engine:
                 before.replace(target)
         return Result(target, seed, chosen.name, info, extras)
 
+    def clip(self, image: Image.Image, last: Image.Image | None, prompt: str, negative_prompt: str, opts: ClipOptions, hooks: Hooks, variant: str | None = None) -> Result:
+        """A video that starts with ``image``, and ends with ``last`` if there is one."""
+        if last and opts.loop:
+            raise ValueError("A video that repeats ends as it starts, so it can't have another last picture")
+        size = output_size(opts, image.size)
+        transparent = opts.transparent == "on" or (opts.transparent == "auto" and clips.is_transparent(image))
+
+        pictures = [image, *([last] if last else [])]
+        pictures = clips.cut_out(pictures, size, opts.margin) if transparent else [place(p, size, crop=True, pixel_art=True) for p in pictures]
+        first, end = pictures[0], pictures[-1] if last or opts.loop else None
+        steps = opts.steps or CLIP_STEPS[opts.fast]
+        guidance = opts.guidance if opts.guidance is not None else 1.0 if opts.fast else 3.5
+        seed = opts.seed if opts.seed is not None else random.randrange(2**31)
+        words = prompt.strip() or clips.DEFAULT_PROMPT
+        if transparent:
+            words = clips.ALPHA_PROMPT + words
+        count = clips.frame_count(opts.seconds)
+
+        def on_step(step: int, preview: Callable[[], bytes]) -> None:
+            hooks.check()
+            hooks.status("Making the video")
+            hooks.progress(step, steps)
+            if opts.preview and step < steps:
+                hooks.preview(preview())
+
+        chosen = self.load_clips(variant, hooks)
+        hooks.check()
+        with explained("The GPU ran out of memory. Choose 480p, a shorter video, or a smaller model."):
+            frames = self.clips.make(first, end, words, negative_prompt.strip() or DEFAULT_NEGATIVE, count, steps, guidance, opts.shift, opts.sampler, seed,
+                                     lambda stage: opts.adapters(stage, transparent), hooks.status, on_step)
+        hooks.status("Saving")
+        if opts.loop:
+            frames = frames[:-1]  # it is the first one again
+        # A transparent video is kept without any loss, to make the other formats from. Browsers play the WebM.
+        target, kept = hooks.folder / ("video.webm" if transparent else "video.mp4"), hooks.folder / ".frames.mkv"
+        with VideoWriter(kept if transparent else target, clips.FPS, alpha=transparent) as writer:
+            for frame in frames:
+                writer.write(Image.fromarray(frame))
+        if transparent:
+            export(kept, target, "webm", alpha=True)
+        info = {"size": list(size), "fps": clips.FPS, "frames": len(frames), "seconds": round(len(frames) / clips.FPS, 2), "steps": steps, "transparent": transparent}
+        return Result(target, seed, chosen.name, info, {"frames": kept} if transparent else {})
+
     def face(self, video: Path, face: Image.Image, prompt: str, negative_prompt: str, opts: Options, hooks: Hooks, variant: str | None = None, expressions: Iterator[Image.Image] | None = None) -> Result:
         """The same video, with the face of someone in it made anew after a picture.
 
@@ -505,14 +613,11 @@ class Engine:
     def _sampling(self, mock: bool, opts: Options, adapters: dict[str, float], hooks: Hooks):
         """The model as the options want it, and what its errors mean."""
         try:
-            if not mock:
-                loras.apply(self.pipe, adapters, hooks.status)
-                set_scheduler(self.pipe, opts.sampler, opts.shift)
-            yield
-        except Exception as e:
-            if type(e).__name__ == "OutOfMemoryError":
-                raise RuntimeError("The GPU ran out of memory. Choose 480p, fewer frames per segment, or a smaller model.") from e
-            raise
+            with explained("The GPU ran out of memory. Choose 480p, fewer frames per segment, or a smaller model."):
+                if not mock:
+                    loras.apply(self.pipe, adapters, hooks.status)
+                    set_scheduler(self.pipe, opts.sampler, opts.shift)
+                yield
         finally:
             if hasattr(self.pipe, "maybe_free_model_hooks"):
                 self.pipe.maybe_free_model_hooks()
@@ -588,4 +693,4 @@ class Engine:
             yield pose.draw(person, size, opts.hands), expression, background, mask
 
 
-__all__ = ["DEFAULT_NEGATIVE", "DEFAULT_PROMPT", "Engine", "Hooks", "Options", "Result", "Stopped", "output_size"]
+__all__ = ["ClipOptions", "DEFAULT_NEGATIVE", "DEFAULT_PROMPT", "Engine", "Hooks", "Options", "Result", "Stopped", "output_size"]

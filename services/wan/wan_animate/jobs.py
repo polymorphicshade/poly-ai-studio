@@ -23,6 +23,8 @@ log = logging.getLogger(__name__)
 OVER = ("done", "error", "cancelled")
 # Where clients reach this API: the links in the answers start with it. AI Studio's gateway serves it at /api/wan.
 API_BASE_URL = os.environ.get("API_BASE_URL", "/api").rstrip("/")
+# What else can be in a video's folder: its skeleton, what it was before its face was made again, and its frames without any loss.
+EXTRAS = {"pose": "mp4", "before": "mp4", "frames": "mkv"}
 # These end up in job.json, which describes a video also after a restart.
 KEPT = ("id", "kind", "created", "started", "finished", "seed", "prompt", "variant", "info", "params")
 
@@ -91,11 +93,11 @@ class JobManager:
         for file in files:
             try:
                 data = json.loads(file.read_text(encoding="utf-8"))
-                video = file.parent / "video.mp4"
-                if data["id"] != file.parent.name or not video.is_file():
+                video = next((v for name in ("video.mp4", "video.webm") if (v := file.parent / name).is_file()), None)
+                if data["id"] != file.parent.name or video is None:
                     continue
                 job = Job(folder=file.parent, status="done", message="Done", video=video, **{k: data[k] for k in KEPT})
-                job.extras = {name: extra for name in ("pose", "before") if (extra := file.parent / f".{name}.mp4").is_file()}
+                job.extras = {name: extra for name, end in EXTRAS.items() if (extra := file.parent / f".{name}.{end}").is_file()}
                 job.over.set()
                 self.jobs[job.id] = job
             except (ValueError, KeyError, TypeError, OSError) as e:

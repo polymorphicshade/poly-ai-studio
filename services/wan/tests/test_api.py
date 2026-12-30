@@ -1,7 +1,9 @@
 """The service from end to end, with the mock instead of the models."""
 
+import io
 import json
 import time
+import zipfile
 from pathlib import Path
 
 import pytest
@@ -9,15 +11,16 @@ from conftest import png
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from wan_animate import loras, video
+from wan_animate import clips, loras, video
 from wan_animate.api import create_app
-from wan_animate.engine import Engine, Options, output_fps, output_size
-from wan_animate.mock import MockSampler
+from wan_animate.engine import ClipOptions, Engine, Options, output_fps, output_size
+from wan_animate.mock import MockClips, MockSampler
 
 
 @pytest.fixture
 def client(tmp_path):
     MockSampler.calls.clear()
+    MockClips.calls.clear()
     return TestClient(create_app(Engine("mock"), tmp_path / "outputs", tmp_path / "motions"))
 
 
@@ -128,6 +131,89 @@ def test_wrong_files(client, clip, character, tmp_path):
     assert answer.status_code == 400 and "not a picture" in answer.json()["detail"]
 
 
+# ---------------------------------------------------------------- from a picture
+
+
+def sprite(size=(32, 48)) -> Image.Image:
+    """Something red in the middle of nothing."""
+    img = Image.new("RGBA", size)
+    img.paste((255, 0, 0, 255), (8, 8, 24, 40))
+    return img
+
+
+def test_a_video_from_a_picture(client, character, tmp_path):
+    job = send(client, "/api/image-to-video", image=character, prompt="she waves", seconds=1, seed=3)
+    assert job["status"] == "done" and job["kind"] == "clip" and job["seed"] == 3 and job["info"]["transparent"] is False
+    assert job["info"]["frames"] == 17 and job["info"]["size"][0] < job["info"]["size"][1]
+    call = MockClips.calls[-1]
+    assert call["steps"] == 4 and call["guidance"] == 1 and call["last"] is False and call["adapters"] == [{"fast_clip:high": 1.0}, {"fast_clip:low": 1.0}]
+    path = saved(client, tmp_path, job)
+    assert len(list(video.read_frames(path))) == 17
+    # It can move somebody else afterwards, and is still there after a restart.
+    again = TestClient(create_app(Engine("mock"), tmp_path / "outputs", tmp_path / "motions")).get("/api/jobs").json()
+    assert [j["id"] for j in again] == [job["id"]] and again[0]["kind"] == "clip"
+    send(client, "/api/image-to-video", image=character, fast="false", seconds=0.25)
+    assert MockClips.calls[-1]["steps"] == 20 and MockClips.calls[-1]["guidance"] == 3.5 and MockClips.calls[-1]["adapters"] == [{}, {}]
+
+
+def test_the_two_models_take_turns(client, clip, character):
+    send(client, "/api/image-to-video", image=character, seconds=0.25)
+    assert client.get("/api/health").json()["loaded"] == ["image to video mock"]
+    send(client, "/api/animate", clip, character, seconds=0.2)
+    assert client.get("/api/health").json()["loaded"] == ["mock"]
+
+
+def test_sprites_stay_transparent(client, tmp_path):
+    job = send(client, "/api/image-to-video", image=sprite(), prompt="it jumps", seconds=0.5, loop="true")
+    assert job["info"]["transparent"] is True and job["info"]["frames"] == 8  # the ninth is the first one again
+    call = MockClips.calls[-1]
+    assert call["last"] is True and call["prompt"].endswith("it jumps") and "transparent background" in call["prompt"] and call["adapters"][1] == {"transparent:low": 1.0, "fast_clip:low": 1.0}
+    url = job["videos"][0]["url"]
+    assert client.get(url).headers["content-type"] == "video/webm"
+    sheet = Image.open(io.BytesIO(client.get(url, params={"format": "sheet"}).content))
+    w, h = job["info"]["size"]
+    assert sheet.mode == "RGBA" and sheet.size == (3 * w, 3 * h)
+    assert sheet.getpixel((w // 2, h // 2))[3] == 255 and sheet.getpixel((w // 2, 2))[3] == 0
+    with zipfile.ZipFile(io.BytesIO(client.get(url, params={"format": "zip", "width": 64}).content)) as archive:
+        assert len(archive.namelist()) == 8 and Image.open(archive.open("0000.png")).width == 64
+    for fmt, start in {"png": b"\x89PNG", "gif": b"GIF8", "webm": b"\x1a\x45\xdf\xa3"}.items():
+        assert client.get(url, params={"format": fmt, "fps": 8}).content.startswith(start)
+    corner = next(video.read_frames(saved(client, tmp_path, job, f"{url}?format=mp4"))).getpixel((3, 3))
+    assert all(c > 250 for c in corner)  # on white
+    assert send(client, "/api/image-to-video", image=sprite(), transparent="off", seconds=0.25)["videos"][0]["url"]
+    assert MockClips.calls[-1]["adapters"][0] == {"fast_clip:high": 1.0}
+
+
+def test_cut_out_pictures_have_room_to_move():
+    small, wide = sprite(), sprite((32, 48)).rotate(90)
+    first, last = clips.cut_out([small, wide], (480, 480), 0.1)
+    left, top, right, bottom = first.getchannel("A").getbbox()
+    assert (right - left) % 16 == 0 and (bottom - top) == 2 * (right - left)  # whole pixels
+    assert min(left, top, 480 - right, 480 - bottom) >= 48
+    assert last.getchannel("A").getbbox()[2] > right  # in the same scale, so that it doesn't grow or jump
+    assert not clips.is_transparent(sprite().convert("RGB")) and clips.is_transparent(sprite())
+    assert [clips.frame_count(s) for s in (0.25, 1, 5, 8)] == [5, 17, 81, 129]
+
+
+def test_loras_of_the_two_denoisers(tmp_path, monkeypatch):
+    names = ["jump_high_noise", "jump_low_noise", "Style-HighNoise", "slow motion", "high_and_low"]
+    assert [loras.stage(n) for n in names] == ["high", "low", "high", None, None]
+    for name in names:
+        (tmp_path / f"{name}.safetensors").touch()
+    monkeypatch.setattr(loras, "FOLDER", tmp_path)
+    opts = ClipOptions(loras={"jump_high_noise": 0.5, "jump_low_noise": 0.7, "slow motion": 1}, fast=False).validate()
+    assert opts.adapters("high", False) == {"own/jump_high_noise": 0.5, "own/slow motion": 1.0}
+    assert opts.adapters("low", True) == {"transparent:low": 1.0, "own/jump_low_noise": 0.7, "own/slow motion": 1.0}
+    assert loras.ADDONS["fast_clip"].files[0].endswith("high_noise_model.safetensors") and len(loras.ADDONS["fast"].files) == 1
+
+
+def test_wrong_settings_from_a_picture(client, character):
+    assert "seconds must be between" in send(client, "/api/image-to-video", image=character, expect=400, seconds=60)["detail"]
+    files = {"image": ("a.png", png(character)), "last_image": ("b.png", png(character))}
+    assert client.post("/api/image-to-video", files=files, data={"loop": "true"}).status_code == 400
+    assert client.post("/api/image-to-video", files=files, data={"wait": "true", "seconds": 0.25}).json()["status"] == "done" and MockClips.calls[-1]["last"]
+
+
 # ---------------------------------------------------------------- jobs
 
 
@@ -190,7 +276,8 @@ def test_the_motion_library(client, clip, character, tmp_path):
 
 def test_models_and_options(client, monkeypatch, tmp_path):
     models = client.get("/api/models").json()
-    assert models["default"] == "mock" and {"q4_k_m", "q8_0"} <= {v["name"] for v in models["variants"]} and [a["name"] for a in models["addons"]] == ["pose", "fast", "relight"]
+    assert models["default"] == "mock" and {"q4_k_m", "q8_0"} <= {v["name"] for v in models["variants"]} and [a["name"] for a in models["addons"]] == ["pose", "fast", "relight", "fast_clip", "transparent", "transparent_vae"]
+    assert next(v for v in models["variants"] if v["name"] == "q4_k_m")["image_to_video"] == {"approx_download_gb": 31.3, "downloaded": False, "loaded": False}
     assert send(client, "/api/models/load", variant="mock")["status"] == "done" and client.get("/api/models").json()["loaded"] == "mock"
     assert send(client, "/api/models/download", name="mock")["status"] == "done"
     options = client.get("/api/options").json()

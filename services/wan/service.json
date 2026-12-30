@@ -3,7 +3,7 @@
   "name": "Wan",
   "group": "Video",
   "order": 70,
-  "description": "Moves a character picture like the person in a video, or puts it into the video",
+  "description": "Makes videos from pictures, also transparent ones for sprites, and moves a character like the person in a video",
   "url": "http://wan:7860",
   "status": {
     "path": "/api/health",

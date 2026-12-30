@@ -22,8 +22,8 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from PIL import Image, ImageOps, UnidentifiedImageError
 from starlette.background import BackgroundTask
 
-from . import __version__, dwpose, engine, face as faces, loras, models, pose, retarget, sampler, video
-from .engine import DEFAULT_NEGATIVE, DEFAULT_PROMPT, Engine, Options
+from . import __version__, clips, dwpose, engine, face as faces, loras, models, pose, retarget, sampler, video
+from .engine import DEFAULT_NEGATIVE, DEFAULT_PROMPT, ClipOptions, Engine, Options
 from .jobs import OVER, Job, JobManager
 from .motions import Motions
 from .variants import DEFAULT_VARIANT, get_variant, list_variants
@@ -32,29 +32,32 @@ DESCRIPTION = """Wan2.2-Animate: a picture of a character moves like the person 
 
 The video can be a file, a motion from the library (`/api/motions`) or an earlier result.
 
+`/api/image-to-video` makes a video from a picture and a sentence. Cut-out pictures stay transparent, which is good for sprites.
+
 `/api/face` gives someone in a video the face of a picture, and keeps everything else."""
 
 
-def _defaults() -> dict:
-    return {f.name: f.default if f.default is not MISSING else None for f in fields(Options)}
+def _limits(kind: type) -> dict:
+    """The options of ``engine.Options`` or ``engine.ClipOptions``, with defaults and limits."""
+    return {f.name: {k: v for k, v in f.metadata.items()} | {"default": f.default if f.default is not MISSING else None} for f in fields(kind) if f.name != "loras"}
 
 
-def options_form(only: set[str] | None = None, without: frozenset[str] = frozenset()):
+def options_form(only: set[str] | None = None, without: frozenset[str] = frozenset(), of: type = Options):
     """Options as form fields, for FastAPI: the same names, defaults and limits as in ``engine.Options``."""
-    hints = get_type_hints(Options)
+    hints = get_type_hints(of)
 
-    def read(**values) -> Options:
+    def read(**values):
         try:
             own = json.loads(values.pop("loras", None) or "{}")
         except ValueError as e:
             raise HTTPException(400, f"loras is not valid JSON: {e}") from e
         try:
-            return Options(**values, loras=own).validate()
+            return of(**values, loras=own).validate()
         except ValueError as e:
             raise HTTPException(400, str(e)) from e
 
     parameters = []
-    for f in fields(Options):
+    for f in fields(of):
         if (only and f.name not in only) or f.name in without:
             continue
         kind, default, meta = hints[f.name], f.default, f.metadata
@@ -155,9 +158,8 @@ def create_app(engine_: Engine | None = None, outputs: str | Path = "outputs", m
 
     @app.get("/api/options", tags=["service"], summary="Everything that can be set, with defaults and limits")
     def options():
-        limits = {f.name: {k: v for k, v in f.metadata.items()} | {"default": _defaults()[f.name]} for f in fields(Options) if f.name != "loras"}
         return {
-            "options": limits,
+            "options": _limits(Options),
             "modes": engine.MODES,
             "retarget": retarget.MODES,
             "people": pose.PEOPLE,
@@ -167,6 +169,12 @@ def create_app(engine_: Engine | None = None, outputs: str | Path = "outputs", m
             "steps": {"fast": engine.STEPS[True], "normal": engine.STEPS[False]},
             "prompt": DEFAULT_PROMPT,
             "negative_prompt": DEFAULT_NEGATIVE,
+            "image_to_video": {
+                "options": _limits(ClipOptions),
+                "transparent": engine.TRANSPARENT,
+                "steps": {"fast": engine.CLIP_STEPS[True], "normal": engine.CLIP_STEPS[False]},
+                "prompt": clips.DEFAULT_PROMPT,
+            },
             "export": {"formats": list(video.FORMATS), "qualities": list(video.QUALITIES)},
         }
 
@@ -191,16 +199,24 @@ def create_app(engine_: Engine | None = None, outputs: str | Path = "outputs", m
 
     @app.get("/api/models", tags=["models"], summary="The models, and which are downloaded and loaded")
     def list_models():
-        now = runner.variant
+        now, clip = runner.variant, runner.clips and runner.clips.variant
+
+        def image_to_video(v) -> dict:
+            return {"approx_download_gb": clips.download_gb(v), "downloaded": clips.is_downloaded(v), "loaded": v is clip}
+
         return {
             "default": runner.default_variant or DEFAULT_VARIANT,
             "loaded": now.name if now else None,
-            "variants": [v.to_dict() | {"downloaded": models.is_downloaded(v), "loaded": v is now} for v in list_variants()],
+            "variants": [v.to_dict() | {"downloaded": models.is_downloaded(v), "loaded": v is now, "image_to_video": image_to_video(v)} for v in list_variants()],
             "addons": _addons(),
         }
 
     @app.post("/api/models/download", tags=["models"], status_code=202, summary="Download a model, or an add-on")
-    async def download(name: str = Form(..., description="Of a model or an add-on, from /api/models"), wait: bool = Form(False)):
+    async def download(
+        name: str = Form(..., description="Of a model or an add-on, from /api/models"),
+        image_to_video: bool = Form(False, description="The model for image to video in that size, instead of the one that animates characters"),
+        wait: bool = Form(False),
+    ):
         """Everything downloads by itself when it is first used. This does it beforehand."""
         if name == "pose":
             work = dwpose.download
@@ -212,7 +228,7 @@ def create_app(engine_: Engine | None = None, outputs: str | Path = "outputs", m
 
             def work(report):
                 if chosen.gguf_file:
-                    models.download(chosen, report)
+                    (clips if image_to_video else models).download(chosen, report)
         return await respond(jobs.submit("download", lambda hooks: work(hooks.status) and None, {"name": name}), wait)
 
     @app.post("/api/models/load", tags=["models"], status_code=202, summary="Load a model, and use it unless another one is asked for")
@@ -255,6 +271,26 @@ def create_app(engine_: Engine | None = None, outputs: str | Path = "outputs", m
         file, folder, about = await asyncio.to_thread(source, video, motion, source_job)
         params = asdict(opts) | {"prompt": prompt, "negative_prompt": negative_prompt, "variant": name, "image": image.filename, "face": face.filename if close else None} | about
         job = jobs.submit("animate", lambda hooks: runner.animate(file, picture, prompt, negative_prompt, opts, hooks, name, close), params, prompt.strip() or None, folder, keep=True)
+        return await respond(job, wait)
+
+    @app.post("/api/image-to-video", tags=["video"], status_code=202, summary="Make a video from a picture")
+    async def image_to_video(
+        image: UploadFile = File(..., description="The first frame. A transparent one (PNG, WebP) stays transparent"),
+        last_image: UploadFile | None = File(None, description="The last frame, if it is to end with a certain picture"),
+        prompt: str = Form("", description="What happens: who or what moves, how, and what the camera does. Empty: anything"),
+        negative_prompt: str = NEGATIVE, variant: str | None = VARIANT,
+        opts: ClipOptions = Depends(options_form(of=ClipOptions)),
+        wait: bool = Form(False, description="Answer when the video is done"),
+    ):
+        """Up to 8 seconds, without sound. The result of a transparent picture is a WebM; get its frames or a sprite sheet with `format=zip` or
+        `format=sheet` from `/api/jobs/{id}/videos/0`."""
+        name = check(variant)
+        first = await asyncio.to_thread(_picture, image)
+        last = await asyncio.to_thread(_picture, last_image, "last_image") if last_image and last_image.filename else None
+        if last and opts.loop:
+            raise HTTPException(400, "Use either loop or last_image")
+        params = asdict(opts) | {"prompt": prompt, "negative_prompt": negative_prompt, "variant": name, "image": image.filename, "last_image": last_image.filename if last else None}
+        job = jobs.submit("clip", lambda hooks: runner.clip(first, last, prompt, negative_prompt, opts, hooks, name), params, prompt.strip() or None, keep=True)
         return await respond(job, wait)
 
     @app.post("/api/motion", tags=["video"], status_code=202, summary="Look at the motion before making the video")
@@ -347,7 +383,7 @@ def create_app(engine_: Engine | None = None, outputs: str | Path = "outputs", m
     async def result(
         job_id: str,
         index: int,
-        format: str = Query("mp4", description="mp4, webm or gif"),
+        format: str | None = Query(None, description="mp4, webm, gif, png (animated), sheet (a PNG with all frames in rows) or zip (a PNG for every frame). Empty: as it was made, which is mp4, or webm if it is transparent. mp4 is the only one that can't be transparent"),
         fps: float | None = Query(None, ge=1, le=60, description="Another frame rate, e.g. 12 for a small GIF"),
         width: int | None = Query(None, ge=64, le=1920, description="Another size; the height follows"),
         quality: str = Query("high", description="high, medium or small"),
@@ -356,21 +392,27 @@ def create_app(engine_: Engine | None = None, outputs: str | Path = "outputs", m
         file = video_of(job_id)
         if index != 0:
             raise HTTPException(404, "This job has no such video")
-        name = f"wan-{job_id}.{format}" if download else None
-        if format == "mp4" and not (fps or width) and quality == "high":
-            return FileResponse(file, media_type="video/mp4", filename=name)
+        made = file.suffix[1:]
+        format = format or made
+        ending = "png" if format == "sheet" else format
+        name = f"wan-{job_id}.{ending}" if download else None
+        if format == made and not (fps or width) and quality == "high":
+            return FileResponse(file, media_type=video.FORMATS[made], filename=name)
+        original = job_of(job_id).extras.get("frames")  # what a transparent video was made from
+        transparent = original is not None and original.is_file()
         folder = Path(tempfile.mkdtemp(dir=jobs.scratch.name))
-        target = folder / f"video.{'mp4' if format not in video.FORMATS else format}"
+        target = folder / f"video.{ending if format in video.FORMATS else made}"
         try:
-            await asyncio.to_thread(video.export, file, target, format, fps, width, quality)
+            await asyncio.to_thread(video.export, original if transparent else file, target, format, fps, width, quality, transparent)
         except ValueError as e:
             shutil.rmtree(folder, ignore_errors=True)
             raise HTTPException(400, str(e)) from e
         return FileResponse(target, media_type=video.FORMATS[format], filename=name, background=BackgroundTask(shutil.rmtree, folder, True))
 
-    @app.get("/api/jobs/{job_id}/extras/{name}", tags=["jobs"], summary="The skeleton a video was made with (name: pose), or the video before its face was made again (before)", response_class=FileResponse, responses={200: {"content": {"video/mp4": {}}}})
+    @app.get("/api/jobs/{job_id}/extras/{name}", tags=["jobs"], summary="The skeleton a video was made with (name: pose), the video before its face was made again (before), or a transparent one without any loss (frames, an .mkv)", response_class=FileResponse, responses={200: {"content": {"video/mp4": {}, "video/x-matroska": {}}}})
     def extra(job_id: str, name: str):
-        return FileResponse(video_of(job_id, name), media_type="video/mp4")
+        file = video_of(job_id, name)
+        return FileResponse(file, media_type="video/x-matroska" if file.suffix == ".mkv" else "video/mp4")
 
     # ------------------------------------------------------------------ motions
 

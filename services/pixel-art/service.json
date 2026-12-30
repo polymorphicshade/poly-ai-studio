@@ -1,0 +1,27 @@
+{
+  "id": "pixel-art",
+  "name": "Pixel Art",
+  "group": "Image",
+  "order": 52,
+  "description": "Pixel sprites, animations and tiles with SpriteKiln, by you and by a model that uses it with you",
+  "url": "http://pixel-art:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/pixel-art": "/api"
+  },
+  "gpu": "no path: it asks for its turn by itself",
+  "embed": {"setting": "PIXEL_ART_WEB", "port": 7862, "https_port": 8448},
+  "own_models": [
+    {"name": "LoRAs", "folder": "pixel-art/loras", "types": [".safetensors"]}
+  ],
+  "jobs": [
+    {"path": "/api/projects/([^/]+)/run", "follow": "/api/projects/{1}", "at": "run", "cancel": "POST /api/projects/{1}/stop", "adopt": true},
+    {"path": "/api/tools/([^/]+)/run", "follow": "/api/runs/{id}", "cancel": "POST /api/runs/{id}/cancel", "adopt": true}
+  ]
+}

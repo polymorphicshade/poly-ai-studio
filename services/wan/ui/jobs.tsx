@@ -1,3 +1,4 @@
+import { cn } from "cn"
 import { ChevronDown, Clapperboard, Download, Loader2, X } from "lucide-react"
 import { useCallback, useState } from "react"
 import { Elapsed } from "@/components/audio-input"
@@ -14,7 +15,22 @@ import { usePolling, useVisible } from "@/lib/hooks"
 import { isActive, type ServerJob, waitingJobs } from "@/lib/jobs"
 import { API, isOver, type Job } from "./api"
 
-const KINDS: Record<string, string> = { animate: "Video", motion: "Motion preview", face: "Face", face_check: "Face check", faces: "Looking for faces", download: "Download", load: "Loading a model" }
+const KINDS: Record<string, string> = { animate: "Video", clip: "Video from a picture", motion: "Motion preview", face: "Face", face_check: "Face check", faces: "Looking for faces", download: "Download", load: "Loading a model" }
+
+const FORMATS = [
+  ["MP4", "format=mp4"],
+  ["WebM", "format=webm"],
+  ["GIF, small (15 frames per second)", "format=gif&fps=15&width=400"],
+  ["GIF, full size", "format=gif"],
+]
+const TRANSPARENT_FORMATS = [
+  ["Sprite sheet (PNG)", "format=sheet&fps=8"],
+  ["Every frame as a PNG (ZIP)", "format=zip"],
+  ["Animated PNG", "format=png"],
+  ["WebM, transparent", "format=webm"],
+  ["GIF, transparent", "format=gif"],
+  ["MP4, on white", "format=mp4"],
+]
 
 /** All jobs of the server, newest first: they go on, and stay in the list, when the page is closed. */
 export function useJobs() {
@@ -34,7 +50,7 @@ export type Use = Record<"settings" | "source" | "motion", (job: Job) => void> &
 
 export function JobList({ jobs, waiting, refresh, use }: { jobs: Job[] | null; waiting: ServerJob[]; refresh: () => Promise<void>; use: Use }) {
   // Another tool that waits for the GPU has "unload" put into this queue. It isn't work of anybody here.
-  const shown = (jobs ?? []).filter((j) => j.kind === "animate" || j.kind === "motion" || (!isOver(j) && j.kind !== "unload"))
+  const shown = (jobs ?? []).filter((j) => j.kind === "animate" || j.kind === "clip" || j.kind === "motion" || (!isOver(j) && j.kind !== "unload"))
   const finished = shown.filter(isOver)
   const queued = shown.filter((j) => j.status === "queued")
   const all = (list: Job[], query = "") => attempt(async () => {
@@ -72,7 +88,8 @@ function JobCard({ job, refresh, use }: { job: Job; refresh: () => Promise<void>
   const wait = useGpuWait()
   const over = isOver(job)
   const video = job.videos[0]?.url
-  const from = params.motion_name ?? params.video
+  const made = job.kind === "animate" || job.kind === "clip"
+  const from = params.motion_name ?? params.video ?? (job.kind === "clip" ? params.image : undefined)
   const remove = () => attempt(async () => {
     await request(`${API}/jobs/${job.id}${over ? "?remove=true" : ""}`, { method: "DELETE" })
     await refresh()
@@ -120,9 +137,9 @@ function JobCard({ job, refresh, use }: { job: Job; refresh: () => Promise<void>
 
       {video ? (
         <>
-          <video key={shown} src={shown === "video" ? video : job.extras[shown]} controls loop muted autoPlay={job.kind === "motion" || shown !== "video"} preload="metadata" className="mx-auto max-h-[60vh] rounded-md" />
+          <video key={shown} src={shown === "video" ? video : job.extras[shown]} controls loop muted autoPlay={job.kind === "motion" || shown !== "video"} preload="metadata" className={cn("mx-auto max-h-[60vh] rounded-md", info.transparent && "checkerboard")} />
           <div className="flex flex-wrap items-center gap-1.5">
-            {job.kind === "animate" && (
+            {made && (
               <>
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>
@@ -131,12 +148,7 @@ function JobCard({ job, refresh, use }: { job: Job; refresh: () => Promise<void>
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent>
-                    {[
-                      ["MP4", "format=mp4"],
-                      ["WebM", "format=webm"],
-                      ["GIF, small (15 frames per second)", "format=gif&fps=15&width=400"],
-                      ["GIF, full size", "format=gif"],
-                    ].map(([label, query]) => (
+                    {(info.transparent ? TRANSPARENT_FORMATS : FORMATS).map(([label, query]) => (
                       <DropdownMenuItem key={query} asChild>
                         <a href={`${video}?${query}&download=true`} download>
                           {label}
@@ -179,7 +191,7 @@ function JobCard({ job, refresh, use }: { job: Job; refresh: () => Promise<void>
           </div>
         </>
       ) : (
-        status === "done" && (job.kind === "animate" || job.kind === "motion") && <p className="text-muted-foreground text-xs">The video was deleted.</p>
+        status === "done" && (made || job.kind === "motion") && <p className="text-muted-foreground text-xs">The video was deleted.</p>
       )}
     </li>
   )

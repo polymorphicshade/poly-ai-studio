@@ -1,0 +1,15 @@
+{
+ "2": {"class_type": "LoadImage", "inputs": {"image": "spritekiln_example_sprite.png"}, "_meta": {"title": "Sprite"}},
+ "3": {"class_type": "JoinImageWithAlpha", "inputs": {"image": ["2", 0], "alpha": ["2", 1]}, "_meta": {"title": "Sprite (RGBA)"}},
+ "4": {"class_type": "PrimitiveStringMultiline", "inputs": {"value": "The character swings its sword from right to left, with the feet staying in place."}, "_meta": {"title": "What it does"}},
+ "5": {"class_type": "Studio_WanAlpha", "inputs": {"image": ["2", 0], "prompt": ["4", 0], "seconds": 3.0, "room": 0.15, "loop": true, "fast": true, "noise_seed": 1234}, "_meta": {"title": "Movement"}},
+ "6": {"class_type": "PrimitiveInt", "inputs": {"value": 8}, "_meta": {"title": "Frames"}},
+ "7": {"class_type": "SK_FrameSelect", "inputs": {"frames": ["5", 0], "count": ["6", 0], "mode": "auto", "skip_start": 1, "min_loop_fraction": 0.4, "loop": ["5", 3]}, "_meta": {"title": "SK_FrameSelect"}},
+ "8": {"class_type": "PreviewAny", "inputs": {"source": ["7", 1]}, "_meta": {"title": "Loop info"}},
+ "9": {"class_type": "SK_PixelPerfect", "inputs": {"image": ["7", 0], "mode": "fixed_size", "width": ["5", 1], "height": ["5", 2], "scale": 8, "method": "dominant", "pre_colors": 48}, "_meta": {"title": "SK_PixelPerfect"}},
+ "10": {"class_type": "SK_Palette", "inputs": {"image": ["9", 0], "source": "palette_image", "colors": 256, "preset": "PICO-8", "dither": "none", "dither_strength": 0.5, "shared_palette": true, "palette_image": ["3", 0]}, "_meta": {"title": "Lock to the sprite's palette"}},
+ "11": {"class_type": "SK_Stabilize", "inputs": {"frames": ["10", 0], "anchor": "bottom_center"}, "_meta": {"title": "SK_Stabilize"}},
+ "12": {"class_type": "SK_Cleanup", "inputs": {"image": ["11", 0], "speck_size": 2, "max_contrast": 0.12, "outline": "none", "outline_color": "#140c1c", "outline_diagonal": false, "darken": 0.45}, "_meta": {"title": "SK_Cleanup"}},
+ "13": {"class_type": "SK_CropToContent", "inputs": {"frames": ["12", 0], "margin": 2, "multiple": 2, "square": false}, "_meta": {"title": "SK_CropToContent"}},
+ "14": {"class_type": "SK_SavePixelArt", "inputs": {"images": ["13", 0], "filename_prefix": "spritekiln/alpha", "upscale": 8, "as_animation": true, "fps": 8.0, "sheet_columns": 0}, "_meta": {"title": "Animation"}}
+}

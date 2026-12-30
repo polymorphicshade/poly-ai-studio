@@ -57,6 +57,31 @@ class MockSampler:
         return np.stack(frames)
 
 
+class MockClips:
+    """Image to video: the picture moves to the right, and back when it has to end somewhere."""
+
+    calls: list[dict] = []
+
+    def __init__(self, variant, report):
+        self.variant = variant
+
+    def make(self, first, last, prompt, negative, count, steps, guidance, shift, sampler, seed, adapters, report, on_step):
+        from .preview import animated
+
+        MockClips.calls.append({"prompt": prompt, "size": first.size, "count": count, "steps": steps, "guidance": guidance, "seed": seed, "last": last is not None, "adapters": [adapters("high"), adapters("low")]})
+        delay = float(os.environ.get("WAN_MOCK_DELAY") or 0)
+        for step in range(steps):
+            time.sleep(delay)
+            on_step(step + 1, lambda: animated([first.resize((first.width // 2, first.height // 2))], 4))
+        frames = []
+        for i in range(count):
+            at = i / max(1, count - 1)
+            frame = Image.new(first.mode, first.size)
+            frame.paste(last if last and i == count - 1 else first, (0 if last and i == count - 1 else round(at * first.width / 8), 0))
+            frames.append(np.asarray(frame))
+        return np.stack(frames)
+
+
 class MockPreviewer:
     def __init__(self, pipe):
         pass
