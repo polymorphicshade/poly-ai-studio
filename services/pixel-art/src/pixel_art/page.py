@@ -121,7 +121,7 @@ def add_page(app: FastAPI, config: Settings, tools: Tools, queue: Queue, desk: D
 
     @page("/system_stats")
     async def system_stats():
-        return {"system": {"comfyui_version": "" if queue.comfy.is_running else "(asleep)"}}
+        return {"system": {"comfyui_version": "is running" if queue.comfy.is_running else "is asleep"}}
 
     @app.api_route("/view", methods=["GET", "HEAD"], include_in_schema=False)
     async def view(filename: str, subfolder: str = "", type: str = "output"):

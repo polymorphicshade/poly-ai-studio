@@ -20,7 +20,7 @@ from .comfy import Comfy, ComfyError
 from .config import Settings
 from .models import ModelError
 from .sprites import Sprite, find_file, sprites_of
-from .tools import Tool, ToolProblem, Tools
+from .tools import LOADERS, Tool, ToolProblem, Tools
 
 log = logging.getLogger("uvicorn.error")
 MOST = 80           # runs that are kept, as on the page. The files stay
@@ -203,6 +203,7 @@ class Queue:
         try:
             await self.tools.models.fetch(self.tools.needs(graph), say)
             run["started"] = _now()
+            self._name_loras(graph)
             began = is_needed(graph)
             if began:
                 graph, sheet = await self.alpha.animate(graph, say)
@@ -225,6 +226,13 @@ class Queue:
         finally:
             if sheet:
                 sheet.unlink(missing_ok=True)
+
+    def _name_loras(self, graph: dict[str, Any]) -> None:
+        """The loaders want the folder of a file, too. SpriteKiln's own node for styles looks for itself."""
+        for node in graph.values():
+            for (kind, name), folders in LOADERS.items():
+                if folders == ("loras",) and node["class_type"] == kind and (there := self.tools.models.elsewhere(str(node["inputs"].get(name)))):
+                    node["inputs"][name] = there
 
     def _finish(self, run: dict[str, Any], status: str, error: str | None = None) -> None:
         run.update(status=status, error=error, finished=_now(), message="", progress={"step": 0, "total": 0})

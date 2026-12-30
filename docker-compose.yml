@@ -43,6 +43,8 @@ services:
       - "${WEBUI_HTTPS_PORT:-8446}:8446"
       - "${DRAW_WEB_PORT:-7861}:7861"
       - "${DRAW_WEB_HTTPS_PORT:-8447}:8447"
+      - "${PIXEL_ART_WEB_PORT:-7862}:7862"
+      - "${PIXEL_ART_WEB_HTTPS_PORT:-8448}:8448"
     environment:
       AUTH: ${AUTH:-}
       HTTPS: ${HTTPS:-1}
@@ -56,6 +58,10 @@ services:
       DRAW_WEB_PORT: ${DRAW_WEB_PORT:-7861}
       DRAW_WEB_HTTPS_PORT: ${DRAW_WEB_HTTPS_PORT:-8447}
       DRAW_WEB_URL: ${DRAW_WEB_URL:-}
+      # And SpriteKiln, for the Pixel Art tab
+      PIXEL_ART_WEB_PORT: ${PIXEL_ART_WEB_PORT:-7862}
+      PIXEL_ART_WEB_HTTPS_PORT: ${PIXEL_ART_WEB_HTTPS_PORT:-8448}
+      PIXEL_ART_WEB_URL: ${PIXEL_ART_WEB_URL:-}
       KEEP_AUDIO: ${KEEP_AUDIO:-1}
     volumes:
       # For the file manager. The folders for your own models are where they are by default, wherever they really are.
@@ -201,6 +207,27 @@ services:
       - ${MODELS_DIR:-./data/models}/stable-diffusion:/data/models
       - ${OUTPUTS_DIR:-./data/outputs}/stable-diffusion:/data/outputs
       - stable-diffusion-packages:/opt/venv
+
+  # SpriteKiln with a ComfyUI of its own, which only runs while something is made. Browsers reach its page through the gateway.
+  pixel-art:
+    <<: *service
+    build:
+      context: ./services/pixel-art
+      additional_contexts:
+        common: ./services/common   # code that several services share
+    image: ai-studio-pixel-art
+    environment:
+      GATEWAY_URL: http://gateway:8090   # its turn on the GPU, the models that chat, and wan
+      API_BASE_URL: /api/pixel-art   # the links in its answers
+      PIXEL_ART_KEEP_IN_RAM: ${PIXEL_ART_KEEP_IN_RAM:-0}
+      PIXEL_ART_IDLE_MINUTES: ${PIXEL_ART_IDLE_MINUTES:-10}
+      PIXEL_ART_COMFYUI_ARGS: ${PIXEL_ART_COMFYUI_ARGS:-}
+      HF_TOKEN: ${HF_TOKEN:-}
+      HF_HUB_OFFLINE: ${OFFLINE:-0}
+    volumes:
+      - ${MODELS_DIR:-./data/models}/pixel-art:/data/models
+      - ${OUTPUTS_DIR:-./data/outputs}/pixel-art:/data/outputs
+      - ${CONFIG_DIR:-./data/config}/pixel-art:/data/studio
 
   # Lets a model draw in ExcaliDash. Has no models: they are asked through the gateway.
   draw:
@@ -519,15 +546,15 @@ services:
       - |
         for dir in \
             models/qwen-chat models/chatterbox models/qwen-tts models/stable-audio models/ace-step \
-            models/qwen-image models/stable-diffusion models/framepack models/wan models/talk models/edit \
+            models/qwen-image models/stable-diffusion models/pixel-art models/framepack models/wan models/talk models/edit \
             models/framepack-loras models/wan-loras models/my-chat-models \
             outputs/character outputs/assistant outputs/chatterbox outputs/qwen-tts outputs/stable-audio outputs/ace-step \
-            outputs/qwen-image outputs/stable-diffusion outputs/framepack outputs/wan outputs/animation outputs/face outputs/talk outputs/edit \
+            outputs/qwen-image outputs/stable-diffusion outputs/pixel-art outputs/framepack outputs/wan outputs/animation outputs/face outputs/talk outputs/edit \
             config/gateway/tls config/qwen-chat config/character config/assistant config/chatterbox/library config/chatterbox/prompts config/qwen-tts \
             config/stable-diffusion/models config/stable-diffusion/outputs config/stable-diffusion \
             config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack \
             config/wan config/animation config/face config/talk config/edit config/blender config/blender-desktop config/code \
-            config/draw/chats config/draw/excalidash config/notebook \
+            config/pixel-art config/draw/chats config/draw/excalidash config/notebook \
             code/homes code/work code/games
         do
             mkdir -p "$$dir"

@@ -37,11 +37,12 @@ class Sprite:
     @property
     def frames(self) -> list[dict[str, int]]:
         """Where each frame is in the sheet."""
-        return [f["frame"] for f in self.sheet["frames"].values()] if self.sheet else []
+        frames = self.sheet["frames"] if self.sheet else []
+        return [f["frame"] for f in (frames.values() if isinstance(frames, dict) else frames)]
 
     @property
     def rows(self) -> list[str]:
-        tags = self.sheet["meta"].get("frameTags", []) if self.sheet else []
+        tags = self.sheet.get("meta", {}).get("frameTags", []) if self.sheet else []
         return [t["name"] for t in tags] if len(tags) > 1 else []
 
     def open(self) -> Image.Image:

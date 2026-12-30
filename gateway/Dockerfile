@@ -56,9 +56,9 @@ ENV PATH=/opt/venv/bin:$PATH \
 
 USER app
 WORKDIR /app
-# 8080 and 8443: the web UI and the API. 7860 and 8446: the Stable Diffusion WebUI. 7861 and 8447: ExcaliDash.
+# 8080 and 8443: the web UI and the API. 7860 and 8446: the Stable Diffusion WebUI. 7861 and 8447: ExcaliDash. 7862 and 8448: SpriteKiln.
 # 8090: only for the other containers.
-EXPOSE 8080 8443 7860 8446 7861 8447
+EXPOSE 8080 8443 7860 8446 7861 8447 7862 8448
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
     CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/api/health', timeout=4)"

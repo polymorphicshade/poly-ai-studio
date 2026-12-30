@@ -1,0 +1,4 @@
+/* Added to SpriteKiln's page. */
+.strip .cap b { font-weight: 600; }
+.strip .cap .by-model { color: var(--accent, #e8622a); }
+.banner > p:only-child { margin: 0; }

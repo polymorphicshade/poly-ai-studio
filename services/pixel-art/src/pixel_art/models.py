@@ -82,10 +82,14 @@ class Models:
         return self.folder / model.directory / model.name
 
     def is_there(self, model: Model) -> bool:
-        if self.path(model).is_file():
-            return True
-        # A LoRA may have been sorted into a folder: ComfyUI finds it there, too.
-        return model.directory == "loras" and any(True for _ in (self.folder / "loras").rglob(model.name))
+        return self.path(model).is_file() or self.elsewhere(model.name) is not None
+
+    def elsewhere(self, name: str) -> str | None:
+        """How ComfyUI calls a LoRA that is in a folder below the others, such as one that people have added."""
+        root = self.folder / "loras"
+        if (root / name).is_file():
+            return None
+        return next((f.relative_to(root).as_posix() for f in root.rglob(Path(name).name) if f.is_file()), None) if root.is_dir() else None
 
     def missing(self, names: Iterable[str]) -> list[Model]:
         """Those of ``names`` that are known and not on the disk."""

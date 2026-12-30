@@ -53,7 +53,7 @@ def test_links_go_through_the_gateway():
         if base := service.get("environment", {}).get("API_BASE_URL"):
             assert MANIFESTS[name].to_internal(base + "/x") == "/api/x"
     assert COMPOSE["stable-diffusion"]["environment"]["GPU_LEASE_URL"] == "http://gateway:8090/lease/stable-diffusion"
-    for name in ("character", "assistant", "animation", "face", "talk", "edit", "blender", "code", "godot", "draw", "notebook"):
+    for name in ("character", "assistant", "animation", "face", "talk", "edit", "blender", "code", "godot", "draw", "pixel-art", "notebook"):
         assert COMPOSE[name]["environment"]["GATEWAY_URL"] == "http://gateway:8090"
 
 
@@ -114,7 +114,7 @@ def test_what_models_write_is_locked_in():
 def test_embedded_uis_have_their_ports():
     embeds = [s.embed for s in MANIFESTS.values() if s.embed]
     published = {p.rsplit(":", 1)[1] for p in COMPOSE["gateway"]["ports"]}
-    assert len(embeds) == 2 and published == {"8080", "8443", *(str(port) for e in embeds for port in (e.port, e.https_port))}
+    assert len(embeds) == 3 and published == {"8080", "8443", *(str(port) for e in embeds for port in (e.port, e.https_port))}
 
 
 def test_excalidash():

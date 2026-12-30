@@ -18,7 +18,7 @@
   "gpu": "no path: it asks for its turn by itself",
   "embed": {"setting": "PIXEL_ART_WEB", "port": 7862, "https_port": 8448},
   "own_models": [
-    {"name": "LoRAs", "folder": "pixel-art/loras", "types": [".safetensors"]}
+    {"name": "LoRAs", "folder": "pixel-art/loras/own", "types": [".safetensors"]}
   ],
   "jobs": [
     {"path": "/api/projects/([^/]+)/run", "follow": "/api/projects/{1}", "at": "run", "cancel": "POST /api/projects/{1}/stop", "adopt": true},

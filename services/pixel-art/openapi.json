@@ -1,0 +1,1065 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Pixel Art",
+  "description": "Makes pixel art for games: sprites, animations, tiles, and what they need, such as other directions, equipment, palettes and normal maps.\n\nThe tools are SpriteKiln's, which run models in ComfyUI and snap the result to a true pixel grid. People use them on its page, and a language model uses\nthe same ones: Qwen Chat, or one of Anthropic's or OpenRouter's with a key in the settings of AI Studio. `/api/tools` is for programs that know what they want,\nand `/api/projects` for asking in your own words.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Health",
+    "description": "``loaded`` is there while ComfyUI runs, which holds memory then.",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Give the GPU's memory back",
+    "description": "Ends ComfyUI. ``wait``: when its work is done. Otherwise the answer is 409 while it works.",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Wait"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tools": {
+   "get": {
+    "tags": [
+     "tools"
+    ],
+    "summary": "What there is",
+    "description": "``download_gb``: models that would be downloaded first. ``by_hand``: those that only people with an account can download.",
+    "operationId": "list_tools_api_tools_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tools/{tool}": {
+   "get": {
+    "tags": [
+     "tools"
+    ],
+    "summary": "A tool with its settings",
+    "description": "``tool`` is its id or its number, such as 01.",
+    "operationId": "get_tool_api_tools__tool__get",
+    "parameters": [
+     {
+      "name": "tool",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Tool"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tools/{tool}/run": {
+   "post": {
+    "tags": [
+     "tools"
+    ],
+    "summary": "Run a tool",
+    "description": "The work goes on by itself. `GET /api/runs/{id}` says how far it is, and has the results. Without a picture, a tool that needs one uses SpriteKiln's example.",
+    "operationId": "run_tool_api_tools__tool__run_post",
+    "parameters": [
+     {
+      "name": "tool",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Tool"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_run_tool_api_tools__tool__run_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/runs": {
+   "get": {
+    "tags": [
+     "runs"
+    ],
+    "summary": "What is being made and what was made, the newest first",
+    "description": "By people on SpriteKiln's page, by models, and through this API. Without `files`, which each run has.",
+    "operationId": "list_runs_api_runs_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/runs/{run}": {
+   "get": {
+    "tags": [
+     "runs"
+    ],
+    "summary": "A run",
+    "description": "`images` are the results, with one pixel for each pixel of the sprite, and `sprites` says more about them. Their `files` have everything that was saved: sheets, GIFs,\nanimated PNGs, and descriptions of the frames as Aseprite writes them.",
+    "operationId": "get_run_api_runs__run__get",
+    "parameters": [
+     {
+      "name": "run",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "runs"
+    ],
+    "summary": "Take a run out of the history",
+    "description": "The files stay in the outputs.",
+    "operationId": "delete_run_api_runs__run__delete",
+    "parameters": [
+     {
+      "name": "run",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/runs/{run}/cancel": {
+   "post": {
+    "tags": [
+     "runs"
+    ],
+    "summary": "Stop a run",
+    "operationId": "cancel_run_api_runs__run__cancel_post",
+    "parameters": [
+     {
+      "name": "run",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/runs/{run}/sprites/{number}": {
+   "get": {
+    "tags": [
+     "runs"
+    ],
+    "summary": "A result as a picture",
+    "description": "An animation is its whole sheet. ``preview``: enlarged, as models see it.",
+    "operationId": "get_sprite_api_runs__run__sprites__number__get",
+    "parameters": [
+     {
+      "name": "run",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run"
+      }
+     },
+     {
+      "name": "number",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Number"
+      }
+     },
+     {
+      "name": "preview",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Preview"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/runs/{run}/files/{name}": {
+   "get": {
+    "tags": [
+     "runs"
+    ],
+    "summary": "One of the files of a run",
+    "operationId": "get_file_api_runs__run__files__name__get",
+    "parameters": [
+     {
+      "name": "run",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/show": {
+   "post": {
+    "tags": [
+     "runs"
+    ],
+    "summary": "Show a result on SpriteKiln's page",
+    "description": "Wherever it is open.",
+    "operationId": "show_api_show_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Show"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "All conversations with a model, the one last used first",
+    "operationId": "list_projects_api_projects_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Begin a conversation",
+    "operationId": "create_project_api_projects_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewProject"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "A conversation",
+    "description": "``run`` says what is being done, and ``chat`` is what was asked for and what was done. What was made is in `/api/runs`, whoever made it.",
+    "operationId": "get_project_api_projects__project_id__get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Change the name or some of the settings",
+    "operationId": "patch_project_api_projects__project_id__patch",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeProject"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Delete a conversation",
+    "description": "What was made in it stays.",
+    "operationId": "delete_project_api_projects__project_id__delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/run": {
+   "post": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Ask a model for something",
+    "description": "The work goes on by itself: ask for the project to follow it. The model knows what is open on SpriteKiln's page, and what it makes appears there.",
+    "operationId": "ask_api_projects__project_id__run_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_ask_api_projects__project_id__run_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/stop": {
+   "post": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Stop the work. What was made so far stays",
+    "operationId": "stop_api_projects__project_id__stop_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/chat": {
+   "delete": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "Forget what was said",
+    "operationId": "clear_api_projects__project_id__chat_delete",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/projects/{project_id}/images/{name}": {
+   "get": {
+    "tags": [
+     "projects"
+    ],
+    "summary": "A picture in the chat",
+    "operationId": "picture_api_projects__project_id__images__name__get",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/jpeg": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_ask_api_projects__project_id__run_post": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Prompt",
+      "description": "What to make or change"
+     },
+     "files": {
+      "items": {
+       "type": "string",
+       "format": "binary",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Files",
+      "description": "Up to 8 files: pictures to work with, PDFs and text files of any kind",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "prompt"
+    ],
+    "title": "Body_ask_api_projects__project_id__run_post"
+   },
+   "Body_run_tool_api_tools__tool__run_post": {
+    "properties": {
+     "settings": {
+      "type": "string",
+      "title": "Settings",
+      "description": "Settings that differ from their defaults, as JSON, with the keys from `GET /api/tools/{tool}`: `{\"3.subject\": \"a red potion\"}`. For a picture, the name of an earlier result, such as `12.1`, can be given here instead of a file",
+      "default": "{}"
+     },
+     "pictures": {
+      "items": {
+       "type": "string",
+       "format": "binary",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Pictures",
+      "description": "Pictures for the tool, in the order of its picture fields",
+      "default": []
+     },
+     "seed": {
+      "anyOf": [
+       {
+        "type": "integer",
+        "maximum": 2147483647.0,
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Seed",
+      "description": "Empty: a random one"
+     },
+     "fps": {
+      "anyOf": [
+       {
+        "type": "number",
+        "maximum": 60.0,
+        "minimum": 0.5
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Fps",
+      "description": "How fast an animation plays"
+     }
+    },
+    "type": "object",
+    "title": "Body_run_tool_api_tools__tool__run_post"
+   },
+   "ChangeProject": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 100,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "settings": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Settings",
+      "description": "Only the settings that change"
+     }
+    },
+    "type": "object",
+    "title": "ChangeProject",
+    "description": "What is left out stays."
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "NewProject": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "settings": {
+      "$ref": "#/components/schemas/Settings"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "NewProject"
+   },
+   "Settings": {
+    "properties": {
+     "provider": {
+      "type": "string",
+      "enum": [
+       "local",
+       "anthropic",
+       "openrouter"
+      ],
+      "title": "Provider",
+      "description": "local: Qwen Chat. anthropic and openrouter: with the key in AI Studio's settings",
+      "default": "local"
+     },
+     "model": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Model",
+      "description": "The provider's name of the model. Needed for openrouter; empty: the usual one. For local: anything that `CHAT_MODEL` can be, or a `model` from `GET /api/qwen-chat/models`",
+      "default": ""
+     },
+     "effort": {
+      "type": "string",
+      "enum": [
+       "low",
+       "medium",
+       "high",
+       "xhigh",
+       "max"
+      ],
+      "title": "Effort",
+      "description": "How much the model thinks. Not passed on to openrouter",
+      "default": "medium"
+     },
+     "sees": {
+      "type": "boolean",
+      "title": "Sees",
+      "description": "Whether the model can see pictures",
+      "default": true
+     },
+     "steps": {
+      "type": "integer",
+      "maximum": 200.0,
+      "minimum": 1.0,
+      "title": "Steps",
+      "description": "After how many answers of the model a request ends, finished or not",
+      "default": 40
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "Settings",
+    "description": "Who does the work."
+   },
+   "Show": {
+    "properties": {
+     "picture": {
+      "type": "string",
+      "title": "Picture",
+      "description": "Its name, such as 12.1 for the first result of run 12"
+     }
+    },
+    "type": "object",
+    "required": [
+     "picture"
+    ],
+    "title": "Show"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

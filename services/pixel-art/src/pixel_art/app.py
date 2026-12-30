@@ -88,7 +88,7 @@ def create_app(config: Config, http_client: Any = None, client: httpx.AsyncClien
     runs = Runs(agent)
     root = config.data_dir / "projects"
     projects = {folder.name: Project(folder) for folder in root.iterdir() if folder.is_dir()} if root.is_dir() else {}
-    for folder in (config.input_dir, config.previews_dir, config.outputs_dir, config.models_dir / "loras"):
+    for folder in (config.input_dir, config.previews_dir, config.outputs_dir, config.models_dir / "loras" / "own"):
         folder.mkdir(parents=True, exist_ok=True)
     for example in (config.kiln_dir / "example_inputs").glob("*.png"):  # what the tools begin with
         if not (config.input_dir / example.name).is_file():

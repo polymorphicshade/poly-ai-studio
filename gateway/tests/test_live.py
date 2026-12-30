@@ -138,7 +138,8 @@ def free_ports(n):
 
 
 def test_the_whole_process(tmp_path):
-    names = ("GATEWAY_PORT", "GATEWAY_WEBUI_PORT", "GATEWAY_HTTPS_PORT", "GATEWAY_WEBUI_HTTPS_PORT", "GATEWAY_LEASE_PORT", "GATEWAY_DRAW_WEB_PORT", "GATEWAY_DRAW_WEB_HTTPS_PORT")
+    names = ("GATEWAY_PORT", "GATEWAY_WEBUI_PORT", "GATEWAY_HTTPS_PORT", "GATEWAY_WEBUI_HTTPS_PORT", "GATEWAY_LEASE_PORT", "GATEWAY_DRAW_WEB_PORT", "GATEWAY_DRAW_WEB_HTTPS_PORT",
+             "GATEWAY_PIXEL_ART_WEB_PORT", "GATEWAY_PIXEL_ART_WEB_HTTPS_PORT")
     ports = free_ports(len(names))
     (tmp_path / "index.html").write_text("hello")
     env = {**os.environ, **dict(zip(names, map(str, ports))), "HTTPS": "1", "TLS_DIR": str(tmp_path / "tls"), "TLS_SAN": "studio.lan,192.168.1.5",
@@ -156,8 +157,9 @@ def test_the_whole_process(tmp_path):
                     time.sleep(0.1)
             assert client.get(f"http://127.0.0.1:{ports[0]}/").text == "hello"
             embeds = {s["id"]: s["embed"] for s in client.get(f"http://127.0.0.1:{ports[0]}/api/services").json()["services"] if s["embed"]}
-            assert embeds == {"stable-diffusion": {"port": 1234, "https_port": ports[3], "url": None}, "draw": {"port": ports[5], "https_port": ports[6], "url": "https://draw.lan"}}
-            for port in (ports[1], ports[5]):
+            assert embeds == {"stable-diffusion": {"port": 1234, "https_port": ports[3], "url": None}, "draw": {"port": ports[5], "https_port": ports[6], "url": "https://draw.lan"},
+                              "pixel-art": {"port": ports[7], "https_port": ports[8], "url": None}}
+            for port in (ports[1], ports[5], ports[7]):
                 assert client.get(f"http://127.0.0.1:{port}/").status_code == 503  # the web UIs of their own: they aren't running
         context = ssl.create_default_context(cafile=str(tmp_path / "tls" / "server.crt"))
         with httpx.Client(trust_env=False, auth=("me", "pw"), verify=context, timeout=10) as client:

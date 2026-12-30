@@ -213,10 +213,8 @@ class PixelJob(Job):
         sprite, number = self.pictures.find(name)
         if number is None or not sprite.frames:
             return sprite
-        frames = list(sprite.sheet["frames"].items()) if isinstance(sprite.sheet["frames"], dict) else [(str(i), f) for i, f in enumerate(sprite.sheet["frames"])]
-        if not 1 <= number <= len(frames):
-            raise NoPicture(f"{sprite.ref} has frames 1 to {len(frames)}")
-        return Sprite(f"{sprite.ref}#{number}", sprite.label, "animation", sprite.file, sheet={"frames": dict([frames[number - 1]]), "meta": {}})
+        sprite.frame(number)  # says so if there is no such frame
+        return Sprite(f"{sprite.ref}#{number}", sprite.label, "still", sprite.file, sheet={"frames": [{"frame": sprite.frames[number - 1]}]})
 
     def _prepared(self, given: dict[str, Any]) -> tuple[Tool, dict[str, Any], dict[str, str]]:
         """A tool with settings and pictures for it, all of them checked."""

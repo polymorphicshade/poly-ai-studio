@@ -12,6 +12,7 @@ import face from "@services/face/service.json"
 import framepack from "@services/framepack-studio/service.json"
 import godot from "@services/godot/service.json"
 import notebook from "@services/notebook/service.json"
+import pixelArt from "@services/pixel-art/service.json"
 import qwenChat from "@services/qwen-chat/service.json"
 import qwenImage from "@services/qwen-image/service.json"
 import qwenTts from "@services/qwen-tts/service.json"
@@ -34,6 +35,7 @@ export const tools: Tool[] = [
   { ...qwenImage, Component: lazy(() => import("@services/qwen-image/ui")) },
   { ...stableDiffusion, Component: lazy(() => import("@services/stable-diffusion-webui/ui")) },
   { ...draw, Component: lazy(() => import("@services/draw/ui")) },
+  { ...pixelArt, Component: lazy(() => import("@services/pixel-art/ui")) },
   { ...framepack, Component: lazy(() => import("@services/framepack-studio/ui")) },
   { ...wan, Component: lazy(() => import("@services/wan/ui")) },
   { ...animation, Component: lazy(() => import("@services/animation/ui")) },

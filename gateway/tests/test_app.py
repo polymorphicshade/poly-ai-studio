@@ -3,6 +3,8 @@ import pytest
 from fastapi.testclient import TestClient
 from live import eventually, serve
 
+from gateway.app import create_embed_app
+
 
 def rows(response):
     return {row["id"]: row for row in response.json()["services"]}

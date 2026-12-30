@@ -9,7 +9,7 @@ Not a service: Python code that several of them share. It is for tools in which 
 | `studio_common.chats` | What was asked for and done, with its pictures, in a folder |
 | `studio_common.runs` | Doing the work, one thing after the other, also after the page is closed |
 
-Draw and Notebook use all of it, Blender the attachments. Their `pyproject.toml` finds it in `../common`, and their images get it as an
+Draw, Pixel Art and Notebook use all of it, Blender the attachments. Their `pyproject.toml` finds it in `../common`, and their images get it as an
 additional build context in `docker-compose.yml`.
 
 ```sh
