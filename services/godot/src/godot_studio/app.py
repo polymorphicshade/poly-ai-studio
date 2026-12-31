@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import tempfile
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
 from fastapi import FastAPI, Request
-from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from starlette.background import BackgroundTask
 
 from . import __version__
@@ -39,6 +40,9 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript", ".wasm":
 PLAYED = {"Content-Security-Policy": "sandbox allow-scripts allow-pointer-lock allow-orientation-lock allow-forms allow-modals allow-popups allow-downloads",
           "Access-Control-Allow-Origin": "*", "Cross-Origin-Resource-Policy": "cross-origin", "X-Content-Type-Options": "nosniff",
           "Referrer-Policy": "no-referrer", "X-Robots-Tag": "noindex"}
+# For the same reason, AI Studio can't reach into a game to mute it. This listens for it in there.
+MUTE = b"<script>\n" + Path(__file__).with_name("mute.js").read_bytes() + b"</script>"
+HEAD = re.compile(rb"<head(\s[^>]*)?>", re.IGNORECASE)
 
 
 def create_app(config: Settings, transport: Any = None) -> FastAPI:
@@ -252,6 +256,8 @@ def create_app(config: Settings, transport: Any = None) -> FastAPI:
         if isinstance(found, str):
             return RedirectResponse(f"../{found}/{name}", 302, PLAYED | {"Cache-Control": "no-store"})
         headers = PLAYED | {"Cache-Control": "private, max-age=86400", "Vary": "Accept-Encoding"}
+        if found.suffix == ".html":
+            return HTMLResponse(HEAD.sub(lambda head: head[0] + MUTE, await asyncio.to_thread(found.read_bytes), count=1), headers=headers)
         small = found.with_name(f"{found.name}.gz")
         if small.is_file() and "gzip" in request.headers.get("accept-encoding", "") and "range" not in request.headers:
             found, headers = small, headers | {"Content-Encoding": "gzip"}

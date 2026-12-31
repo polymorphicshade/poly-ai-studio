@@ -65,6 +65,8 @@ An addon with a Git repository of its own can't be in a version. Delete the `.gi
 
 A game runs in the browser without anything to install. It is drawn by your computer, not by this one, with Godot's Compatibility renderer (WebGL 2).
 
+The speaker above the game mutes it while you play, and stays as you left it for all games. The game itself goes on and keeps its own volume settings. It is for you only: a shared game starts with sound.
+
 **Share it** gives what you are playing an address. Everyone who has it and can reach this server can play, without a password. The address stays the same when you put a newer build there, and **Take it back** ends it. To let people in from the internet, the server has to be reachable from there: then set a password before, or upload the export instead, for example to [itch.io](https://itch.io) (as an HTML game).
 
 Browsers run these games like a page from another website, because a model wrote them: they can't see or change anything in AI Studio. That has one consequence: what a game saves is gone when its page is closed. In an exported game it stays. Sound works best over https.
@@ -136,6 +138,6 @@ GODOT=~/Godot_v4.8-stable_linux.x86_64 python worker/server.py --listen tcp://12
 GODOT_WORKER_URL=tcp://127.0.0.1:8109 GATEWAY_URL=http://127.0.0.1:8090 uv run godot-studio serve --port 8110
 ```
 
-Layout: `src/godot_studio/` contains `studio.py` (what happens to a game, and saving by itself), `store.py` (the games and their folders), `history.py` (Git), `builds.py` (exports, playing, pictures), `assets.py` (what other services make, and 3D models), `sprites.py` (pixel art), `gateway.py` and `worker.py` (the ways to the other services and to Godot), and `app.py` (FastAPI). `template/` is what a new game begins with; `guide.md` in it becomes `AGENTS.md`. `worker/` is the container with Godot: `server.py` takes the jobs, and `job.py` does one. `agent/studio` is the agents' command; the rest of their image is in [services/code/agent](../code/agent/Dockerfile).
+Layout: `src/godot_studio/` contains `studio.py` (what happens to a game, and saving by itself), `store.py` (the games and their folders), `history.py` (Git), `builds.py` (exports, playing, pictures), `assets.py` (what other services make, and 3D models), `sprites.py` (pixel art), `mute.js` (goes into the page of a game), `gateway.py` and `worker.py` (the ways to the other services and to Godot), and `app.py` (FastAPI). `template/` is what a new game begins with; `guide.md` in it becomes `AGENTS.md`. `worker/` is the container with Godot: `server.py` takes the jobs, and `job.py` does one. `agent/studio` is the agents' command; the rest of their image is in [services/code/agent](../code/agent/Dockerfile).
 
 For a new version of Godot, change `GODOT_VERSION` and the checksums in both Dockerfiles, and the version in `template/`; the gateway's tests compare them.

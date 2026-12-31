@@ -1,4 +1,4 @@
-import { Download, ExternalLink, Gamepad2, Globe, Loader2, Maximize, Play as PlayIcon, RotateCw, Wrench } from "lucide-react"
+import { Download, ExternalLink, Gamepad2, Globe, Loader2, Maximize, Play as PlayIcon, RotateCw, Volume2, VolumeX, Wrench } from "lucide-react"
 import { useEffect, useRef, useState } from "react"
 import { CopyButton } from "@/components/common"
 import { Hint, Notice, Picker, Section } from "@/components/fields"
@@ -6,6 +6,7 @@ import { Empty } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { attempt, send } from "@/lib/api"
 import { bytes } from "@/lib/format"
+import { useStored } from "@/lib/hooks"
 import { API, type Build, complaint, type Game, gameUrl, isBusy, newest, type Options, type Platform, shareUrl } from "./api"
 
 const NOW = "now"
@@ -22,9 +23,11 @@ const SANDBOX = "allow-scripts allow-pointer-lock allow-orientation-lock allow-f
 export function Play({ game, options, version, onVersion, refresh, onTell }: { game: Game; options: Options; version: string | null; onVersion: (version: string | null) => void; refresh: () => Promise<void>; onTell: ((text: string) => Promise<void>) | null }) {
   const [wanted, setWanted] = useState<string | null>(null) // the build to play
   const [round, setRound] = useState(0)
+  const [muted, setMuted] = useStored("godot.muted", false)
   const frame = useRef<HTMLIFrameElement>(null)
   const build = game.builds.find((b) => b.id === wanted)
   const src = build?.url && `${API}/${build.url}`
+  const page = src && `${src}?${round}` // a new address each time, so that the browser doesn't show an old page that can't be muted yet
 
   const make = async (platform: Platform) => {
     const made = await send<Build>("POST", `${gameUrl(game.id)}/builds`, { platform, version: version ?? "" })
@@ -34,6 +37,9 @@ export function Play({ game, options, version, onVersion, refresh, onTell }: { g
   useEffect(() => {
     if (src) frame.current?.focus() // so that the keys go to the game
   }, [src])
+  // mute.js in the game listens for this. The game has no origin that could be named here, and this is no secret.
+  const tell = () => frame.current?.contentWindow?.postMessage({ muted }, "*")
+  useEffect(() => tell(), [muted])
 
   return (
     <div className="grid h-full min-h-0 grid-cols-1 overflow-y-auto lg:grid-cols-[1fr_19rem] lg:overflow-hidden">
@@ -48,6 +54,12 @@ export function Play({ game, options, version, onVersion, refresh, onTell }: { g
           </Button>
           {src && (
             <div className="ml-auto flex gap-0.5">
+              <Button type="button" variant="ghost" size="icon-sm" aria-label={muted ? "Sound on" : "Sound off"} title={muted ? "Sound on" : "Sound off"} aria-pressed={muted} onClick={() => {
+                setMuted(!muted)
+                frame.current?.focus()
+              }}>
+                {muted ? <VolumeX /> : <Volume2 />}
+              </Button>
               <Button type="button" variant="ghost" size="icon-sm" aria-label="Start it again" title="Start it again" onClick={() => setRound((n) => n + 1)}>
                 <RotateCw />
               </Button>
@@ -66,7 +78,7 @@ export function Play({ game, options, version, onVersion, refresh, onTell }: { g
           )}
         </div>
         {src ? (
-          <iframe ref={frame} key={`${src}#${round}`} src={src} title={game.name} sandbox={SANDBOX} allow="autoplay *; fullscreen *; gamepad *" className="min-h-0 w-full flex-1 border-0 bg-black" />
+          <iframe ref={frame} key={page} src={page ?? undefined} onLoad={tell} title={game.name} sandbox={SANDBOX} allow="autoplay *; fullscreen *; gamepad *" className="min-h-0 w-full flex-1 border-0 bg-black" />
         ) : build && isBusy(build) ? (
           <Empty icon={Gamepad2}>
             <p className="flex items-center justify-center gap-2">

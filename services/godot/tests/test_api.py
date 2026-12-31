@@ -175,6 +175,17 @@ def test_playing_in_a_browser(world):
     assert world.client.put("/api/games/my-game/link", json={"build": build(world, platform="linux")["id"]}).status_code == 404
 
 
+def test_a_game_can_be_muted(world):
+    create(world)
+    scene(world, "<!DOCTYPE html><html><head><title>Godot</title></head><body><header>Hi</header></body></html>")
+    page = world.client.get(f"/api/{build(world)['url']}")
+    assert page.headers["content-type"] == "text/html; charset=utf-8" and page.headers["content-security-policy"].startswith("sandbox ")
+    before, _, rest = page.text.partition("<script>")
+    script, _, after = rest.partition("</script>")
+    assert before == "<!DOCTYPE html><html><head>" and "AudioNode.prototype.connect" in script  # before anything of Godot
+    assert after == "<title>Godot</title></head><body><header>Hi</header></body></html>"
+
+
 def model(world, state):
     return world.until(lambda: next((m for m in world.client.get("/api/games/my-game/models").json() if m["state"] == state), None))
 
