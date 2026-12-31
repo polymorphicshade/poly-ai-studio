@@ -2,7 +2,9 @@ import io
 import json
 import subprocess
 import zipfile
+from urllib.parse import parse_qs
 
+from conftest import sheet, sprite
 from fastapi.testclient import TestClient
 
 
@@ -227,6 +229,113 @@ def test_models_are_followed_after_a_restart(world):
     with TestClient(world.make()) as again:
         world.services.finish("p1")
         world.until(lambda: again.get("/api/games/my-game").json()["models"][0]["state"] == "ready")
+
+
+SPRITES = "/api/games/my-game/sprites"
+
+
+def order(world, count=1, project="k1", **options):
+    """Orders pixel art, and returns the request that its model gets."""
+    answer = world.client.post(SPRITES, json=options)
+    assert answer.status_code == 200 and answer.json()["state"] == "building", answer.text
+    asked = lambda: [c for c in world.services.pixel.get(project, {}).get("chat", []) if c["role"] == "user"]  # noqa: E731
+    text = world.until(lambda: asked()[count - 1] if len(asked()) == count else None)["text"]
+    return parse_qs(text)["prompt"][0] if text.startswith("prompt=") else text
+
+
+def made(world, name, state="ready"):
+    return world.until(lambda: next((s for s in world.client.get(SPRITES).json() if s["slug"] == name and s["state"] == state), None))
+
+
+def test_pixel_art(world):
+    create(world, assets={"provider": "anthropic"})
+    asked = order(world, name="Blue Knight", description="With a {short} sword, 48x48")
+    assert "Blue Knight" in asked and "{short}" in asked and "Result: 12.1" in asked and world.services.pixel["k1"]["settings"] == {"provider": "anthropic"}
+    assert world.client.post(SPRITES, json={"name": "blue knight", "description": "Bigger"}).status_code == 409
+    world.services.make(sprite(48, 48, b"first"), sprite(48, 48, b"second"), said="He looks right.\n\n**Result: 2.1**")
+    knight, folder = made(world, "blue-knight"), world.folder / "my-game" / "project" / "pixel_art"
+    assert knight["pictures"] == [{"file": "pixel_art/blue-knight.png", "width": 48, "height": 48, "frames": None, "animations": {}}] and knight["note"] == "He looks right."
+    assert (folder / "blue-knight.png").read_bytes().endswith(b"second") and get(world)["changed"]
+    (folder / "blue-knight.png").write_bytes(b"what an agent did")
+    assert world.client.get(f"{SPRITES}/blue-knight/pictures/1").content.endswith(b"second") and world.client.get(f"{SPRITES}/blue-knight/pictures/2").status_code == 404
+
+    asked = order(world, 2, name="Blue Knight", description="With a red cape")
+    assert asked.startswith("With a red cape") and "changed: 2.1\n" in asked and "stay as they are" in asked
+    world.services.make(sprite(48, 48, b"red"), said="I forgot to name it")
+    made(world, "blue-knight")
+    assert (folder / "blue-knight.png").read_bytes().endswith(b"red") and len(world.services.pixel) == 1  # what was made last counts then
+
+    order(world, 3, name="Blue Knight", description="Better")
+    world.services.make(said="I don't know how")
+    assert made(world, "blue-knight", "failed")["error"] == "I don't know how" and (folder / "blue-knight.png").is_file()
+    assert world.client.delete(f"{SPRITES}/blue-knight").status_code == 204 and list(folder.iterdir()) == [] and list((world.folder / "my-game" / "sprites").iterdir()) == []
+    for bad in ({"name": "x"}, {"name": "x", "description": "a", "picture": "1.1"}, {"name": "x", "picture": "../1"}):
+        assert world.client.post(SPRITES, json=bad).status_code == 422, bad
+
+
+def test_several_in_one_order(world):
+    create(world)
+    order(world, name="Potions", description="Red, green and blue")
+    world.services.make(*(sprite(24, 24, c) for c in (b"r", b"g", b"b")), said="Results: {}.")
+    assert [p["file"] for p in made(world, "potions")["pictures"]] == [f"pixel_art/potions_{i}.png" for i in (1, 2, 3)]
+    order(world, 2, name="Potions", description="Only the blue one")
+    world.services.make(said="Result: 3.1")
+    made(world, "potions")
+    folder = world.folder / "my-game" / "project" / "pixel_art"
+    assert [f.name for f in folder.iterdir()] == ["potions.png"] and (folder / "potions.png").read_bytes().endswith(b"b")
+
+
+def test_animations(world):
+    create(world)
+    order(world, name="Knight", description="Blue")
+    world.services.make(sprite(16, 16), said="Result: {}")
+    made(world, "knight")
+    assert world.client.post(SPRITES, json={"name": "Knight walking", "description": "x", "like": "Nobody"}).status_code == 404
+    asked = order(world, project="k2", name="Knight walking", description="6 frames", like="Knight")
+    assert "Start from this picture" in asked and "thing: 1.1\n" in asked
+    world.services.make(sprite(32, 32), layout=sheet(["anim"], 4), project="k2", said="Result: {}")
+    walking = made(world, "knight-walking")["pictures"][0]
+    assert walking["frames"] == "pixel_art/knight-walking.tres" and walking["animations"] == {"default": 4} and (walking["width"], walking["height"]) == (16, 16)
+    text = (world.folder / "my-game" / "project" / walking["frames"]).read_text()
+    assert text.startswith('[gd_resource type="SpriteFrames" format=3]') and 'path="res://pixel_art/knight-walking.png"' in text and "region = Rect2(48, 0, 16, 16)" in text
+    assert '"name": &"default"' in text and '"speed": 8.0' in text and text.count("SubResource(") == 4
+
+    world.services.runs.clear()  # its history is only so long
+    asked = order(world, project="k3", name="Knight jumping", description="Up", like="knight-walking")
+    assert 'filename="knight-walking.png"' in asked and "a sheet of 4 frames" in asked
+    world.services.make(sprite(32, 32), layout=sheet(["down", "up"], 2), project="k3", said="Result: {}")
+    assert made(world, "knight-jumping")["pictures"][0]["animations"] == {"down": 2, "up": 2}
+
+
+def test_pixel_art_that_is_there(world):
+    create(world)
+    order(world, name="Knight", description="Blue")
+    world.services.make(sprite(16, 16, b"a"), sprite(16, 16, b"b"), said="Result: 1.1")
+    made(world, "knight")
+    world.services.pixel["k1"]["chat"].append({"role": "assistant", "text": "Now this one. Result: 2.1", "error": None})
+    assert world.client.post(f"{SPRITES}/knight/update").json()["state"] == "ready"
+    file = world.folder / "my-game" / "project" / "pixel_art" / "knight.png"
+    assert file.read_bytes().endswith(b"b")
+    taken = world.client.post(SPRITES, json={"name": "Mine", "picture": "1.1"}).json()
+    assert taken["state"] == "ready" and taken["project"] is None and file.with_name("mine.png").read_bytes().endswith(b"a")
+    assert world.client.post(f"{SPRITES}/mine/update").status_code == 404 and world.client.post(SPRITES, json={"name": "Mine", "picture": "9.1"}).status_code == 404
+    assert "changed: 1.1\n" in order(world, project="k2", name="Mine", description="Bigger")
+
+
+def test_pixel_art_after_a_restart(world):
+    create(world)
+    order(world, name="Knight", description="Blue")
+    world.until(lambda: json.loads((world.folder / "my-game" / "game.json").read_text())["sprites"][0]["project"])
+    with TestClient(world.make()) as again:
+        world.services.pixel["k1"]["run"]["state"] = "idle"  # that service was restarted, too, and has forgotten about it
+        assert world.until(lambda: next((s for s in again.get(SPRITES).json() if s["state"] == "failed"), None))["error"] == "Nothing was made"
+
+
+def test_what_a_model_says_at_the_end():
+    from godot_studio.sprites import results
+
+    assert results("Two of them.\nResult: 12.1, 13.2") == results("**Result:** `12.1` and 13.2.") == ["12.1", "13.2"]
+    assert results("Result: 1.1\nI changed it.\nResult: 2.1#3") == ["2.1"] and results("The result is good") == results("") == []
 
 
 def test_without_godot(world):

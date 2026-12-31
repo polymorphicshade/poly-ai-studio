@@ -12,10 +12,11 @@ import { usePolling, useVisible, Visible } from "@/lib/hooks"
 import { API as CODE, type Options as CodeOptions, type Instance, instanceUrl, loadAll, stateDot } from "@services/code/ui/api"
 import { SetupDialog } from "@services/code/ui/form"
 import { InstanceView } from "@services/code/ui/instance"
-import { API, type Game, gameUrl, isWorking, load, type Options, type Row } from "./api"
+import { API, type Game, gameUrl, isMaking, isWorking, load, type Options, type Row } from "./api"
 import { Models } from "./models"
 import { AgentDialog, NewGameDialog } from "./new-game"
 import { Play } from "./play"
+import { Sprites } from "./sprites"
 import { Versions } from "./versions"
 
 const HASH = "#godot"
@@ -115,7 +116,7 @@ function GamesPage({ first, options }: { first: Row[]; options: Options }) {
         />
       ) : (
         <Empty icon={Gamepad2}>
-          <p className="mb-4">Describe a game, and an agent writes it for you in Godot, with 3D models from Blender. You play it right here, say what should be different, share it with a link, and export it for Windows, Linux and macOS.</p>
+          <p className="mb-4">Describe a game, and an agent writes it for you in Godot, with 3D models from Blender and pixel art from SpriteKiln. You play it right here, say what should be different, share it with a link, and export it for Windows, Linux and macOS.</p>
           <Button onClick={create}>
             <Plus /> New game
           </Button>
@@ -134,7 +135,9 @@ function GamesPage({ first, options }: { first: Row[]; options: Options }) {
   )
 }
 
-type Tab = "agent" | "play" | "versions" | "models"
+type Tab = "agent" | "play" | "versions" | "models" | "sprites"
+
+const Label = ({ text, busy }: { text: string; busy: boolean }) => (busy ? <><Loader2 className="size-3 animate-spin" /> {text}</> : text)
 
 function GameView({ id, options, agents, refreshAgents, refreshList, onDeleted }: { id: string; options: Options; agents: Instance[] | null; refreshAgents: () => Promise<void>; refreshList: () => Promise<void>; onDeleted: () => Promise<void> }) {
   const [game, setGame] = useState<Game | null>(null)
@@ -185,7 +188,7 @@ function GameView({ id, options, agents, refreshAgents, refreshList, onDeleted }
     })
   }
   const remove = async () => {
-    const description = `The game, ${plural(game.versions.length, "version")}, everything that was exported and its link are deleted, and its agent is stopped. This can't be undone. Its 3D models stay in the 3D tab.`
+    const description = `The game, ${plural(game.versions.length, "version")}, everything that was exported and its link are deleted, and its agent is stopped. This can't be undone. Its 3D models stay in the 3D tab, and its pixel art in the Pixel Art tab.`
     if (!(await confirm({ title: `Delete ${game.name}?`, description, action: "Delete", destructive: true }))) return
     setBusy(true)
     if (await attempt(() => request(url, { method: "DELETE" }))) await onDeleted().catch(() => {})
@@ -201,7 +204,7 @@ function GameView({ id, options, agents, refreshAgents, refreshList, onDeleted }
           className="w-fit"
           value={tab}
           onChange={show}
-          options={[{ value: "agent", label: "Agent" }, { value: "play", label: "Play & export" }, { value: "versions", label: "Versions" }, { value: "models", label: working && game.models.some((m) => m.state === "building") ? <><Loader2 className="size-3 animate-spin" /> 3D models</> : "3D models" }]}
+          options={[{ value: "agent", label: "Agent" }, { value: "play", label: "Play & export" }, { value: "versions", label: "Versions" }, { value: "models", label: <Label text="3D models" busy={game.models.some(isMaking)} /> }, { value: "sprites", label: <Label text="Pixel art" busy={game.sprites.some(isMaking)} /> }]}
         />
         <div className="ml-auto flex items-center gap-0.5">
           {game.changed && (
@@ -249,6 +252,11 @@ function GameView({ id, options, agents, refreshAgents, refreshList, onDeleted }
       {tab === "models" && (
         <div className="min-h-0 flex-1 overflow-y-auto">
           <Models game={game} refresh={refresh} />
+        </div>
+      )}
+      {tab === "sprites" && (
+        <div className="min-h-0 flex-1 overflow-y-auto">
+          <Sprites game={game} refresh={refresh} />
         </div>
       )}
       {dialog &&

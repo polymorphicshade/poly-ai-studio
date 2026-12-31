@@ -23,7 +23,7 @@ One web UI and one REST API for text, audio, image and video models on your own 
 | Video | [Edit](services/edit/README.md) | A simple video editor, in which any clip can be changed with words: "Make it snow", "Replace the car with a horse" |
 | 3D | [Blender](services/blender/README.md) | 3D scenes and models, built by a model and by you in the same Blender, in the browser, with every version in Git, for Blender, Unity, Godot and others |
 | Code | [Code](services/code/README.md) | Claude Code and OpenCode in containers of their own, used in the browser |
-| Games | [Godot](services/godot/README.md) | Games that a coding agent writes, with 3D models from Blender and every version in Git. Play and share them in the browser, or export them for Windows, Linux and macOS |
+| Games | [Godot](services/godot/README.md) | Games that a coding agent writes, with 3D models from Blender, pixel art, and every version in Git. Play and share them in the browser, or export them for Windows, Linux and macOS |
 | Notebook | [Notebook](services/notebook/README.md) | Pages in Markdown that link to each other, which a model writes, sorts and formats when you ask, with every version in Git |
 
 The tools share the GPU by themselves. When a request needs another tool's model, it waits until the running work is done, the other tools' models are unloaded, and then it starts. **Unload models** at the top right frees the GPU for other programs.
@@ -55,7 +55,7 @@ To run only some of the tools, name them. The others show how to start them on t
 docker compose up -d --build gateway qwen-chat qwen-image
 ```
 
-Character and Assistant need `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`. Face needs `wan`, and `qwen-image` only to make or change pictures of faces. Talk needs `qwen-tts` or `chatterbox`, and `qwen-image` only to change faces with words. Edit needs `qwen-chat` only to word changes better. Pixel Art needs `wan` only for its tool that animates transparent sprites. Pixel Art, Draw, Blender, Code and Notebook need `qwen-chat` unless they use another provider. Naming `draw` also starts the two containers of ExcaliDash, and `blender` the two in which Blender runs. Godot needs `code`, and `blender` for 3D models.
+Character and Assistant need `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`. Face needs `wan`, and `qwen-image` only to make or change pictures of faces. Talk needs `qwen-tts` or `chatterbox`, and `qwen-image` only to change faces with words. Edit needs `qwen-chat` only to word changes better. Pixel Art needs `wan` only for its tool that animates transparent sprites. Pixel Art, Draw, Blender, Code and Notebook need `qwen-chat` unless they use another provider. Naming `draw` also starts the two containers of ExcaliDash, and `blender` the two in which Blender runs. Godot needs `code`, `blender` for 3D models, and `pixel-art` for sprites.
 
 The names are `gateway` (always needed), `qwen-chat`, `character`, `assistant`, `chatterbox`, `qwen-tts`, `stable-audio`, `ace-step`, `qwen-image`, `stable-diffusion`, `pixel-art`, `draw`, `framepack`, `wan`, `animation`, `face`, `talk`, `edit`, `blender`, `code`, `godot` and `notebook`.
 

@@ -4,6 +4,7 @@
     history.git/    its versions: history.py
     builds/         what was made of it for browsers and computers: builds.py
     previews/       pictures of versions
+    sprites/        its pixel art, as it was made: sprites.py
     game.json       what else there is to know about it"""
 
 from __future__ import annotations
@@ -87,7 +88,7 @@ class Store:
                 game = json.loads(file.read_text("utf-8"))
                 if game["id"] != file.parent.name:
                     raise ValueError("it is about another folder")
-                self._add({"agent": None, "assets": {}, "models": [], "link": None} | game)
+                self._add({"agent": None, "assets": {}, "models": [], "sprites": [], "link": None} | game)
             except (OSError, ValueError, KeyError, TypeError) as e:
                 log.warning("%s can't be read and is left out: %s", file, e)
 
@@ -117,7 +118,7 @@ class Store:
         base, now = slug(name), time.time()
         taken = {*self._games, *(self._used.read_text("utf-8").split() if self._used.exists() else ())}
         game_id = next(i for i in (base, *(f"{base}-{n}" for n in range(2, 10_000))) if i not in taken and not (self.folder / i).exists())
-        game = {"id": game_id, "name": name, "created": now, "updated": now, "agent": None, "assets": assets, "models": [], "link": None}
+        game = {"id": game_id, "name": name, "created": now, "updated": now, "agent": None, "assets": assets, "models": [], "sprites": [], "link": None}
         self._add(game)
         try:
             _fill(self.place(game) / "project", game)

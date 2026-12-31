@@ -1,4 +1,4 @@
-"""Stand-ins for Godot, on a real port, and for the Code and the Blender service. Git is the real one."""
+"""Stand-ins for Godot, on a real port, and for the Code, the Blender and the Pixel Art service. Git is the real one."""
 
 import asyncio
 import io
@@ -21,6 +21,17 @@ from godot_studio.config import Settings
 
 LENGTHS = struct.Struct(">IQ")
 PNG = b"\x89PNG\r\n\x1a\nxyz"
+
+
+def sprite(width, height, mark=b""):
+    """As much of a PNG as anybody here looks at."""
+    return b"\x89PNG\r\n\x1a\n" + struct.pack(">I4sII", 13, b"IHDR", width, height) + mark
+
+
+def sheet(rows, columns, side=16):
+    """The description of a sheet, as SpriteKiln saves it."""
+    frames = {f"hero {i}.png": {"frame": {"x": i % columns * side, "y": i // columns * side, "w": side, "h": side}, "duration": 125} for i in range(len(rows) * columns)}
+    return {"frames": frames, "meta": {"frameTags": [{"name": name, "from": r * columns, "to": (r + 1) * columns - 1, "direction": "forward"} for r, name in enumerate(rows)]}}
 
 
 class FakeGodot:
@@ -65,6 +76,7 @@ class FakeServices:
         self.instances, self.projects, self.calls = {}, {}, []
         self.refuse = None
         self.fail = False  # Blender builds nothing
+        self.pixel, self.runs, self.files = {}, {}, {}
 
     def finish(self, project):
         """The model is done building."""
@@ -74,9 +86,39 @@ class FakeServices:
         run["chat"].append({"role": "assistant", "text": "I couldn't do it" if self.fail else "Done"})
         run["run"]["state"] = "idle"
 
+    def make(self, *pictures, layout=None, project="k1", said="Here it is."):
+        """Pixel Art's model makes a run for each picture, and ends. ``said``: with {} for the names of all of them."""
+        made = []
+        for data in pictures:
+            number = len(self.runs) + 1
+            run = f"r{number}"
+            files = [f"/api/pixel-art/runs/{run}/files/spritekiln/hero {number}{end}" for end in ("_sheet.png", "_sheet.json")] if layout else []
+            self.runs[run] = {"id": run, "number": number, "status": "done", "sprites": [{"name": f"{number}.1", "label": "", "step": False, "files": files}, {"name": f"{number}.2", "label": "", "step": True, "files": []}]}
+            self.files |= {f"{run}/sprites/1": data} | ({f"{run}/files/spritekiln/hero {number}_sheet.json": json.dumps(layout).encode()} if layout else {})
+            made.append({"id": run, "name": f"{number} Text to sprite"})
+        self.pixel[project]["chat"].append({"role": "assistant", "text": said.replace("{}", ", ".join(f"{m['name'].split()[0]}.1" for m in made)), "error": None, "runs": made})
+        self.pixel[project]["run"]["state"] = "idle"
+
+    def pixel_art(self, method, path, body):
+        if found := re.fullmatch(r"runs/(\w+)(/.+)?", path):
+            run = self.runs.get(found[1]) or next((r for r in self.runs.values() if str(r["number"]) == found[1]), None)
+            if run is None:
+                return httpx.Response(404, json={"detail": "There is no such run"})
+            return httpx.Response(200, content=self.files[run["id"] + found[2]]) if found[2] else httpx.Response(200, json=run)
+        if method == "POST" and path == "projects":
+            project = self.pixel[f"k{len(self.pixel) + 1}"] = {"id": f"k{len(self.pixel) + 1}", "chat": [], "run": {"state": "idle", "error": None}, **body}
+            return httpx.Response(201, json=project)
+        _, name, *run = path.split("/")
+        if (project := self.pixel.get(name)) is None:
+            return httpx.Response(404, json={"detail": "There is no such project"})
+        if run:
+            project["chat"].append({"role": "user", "text": body})
+            project["run"]["state"] = "running"
+        return httpx.Response(200, json=project)
+
     def __call__(self, request):
         method, path = request.method, request.url.path
-        body = json.loads(request.content) if request.headers.get("content-type") == "application/json" else request.content.decode()
+        body = json.loads(request.content) if request.headers.get("content-type") == "application/json" else request.content.decode("utf-8", "replace")
         self.calls.append((method, path, body))
         if path.startswith("/api/code/instances"):
             if method == "DELETE":
@@ -86,6 +128,8 @@ class FakeServices:
             made = {"id": f"i{len(self.instances) + 1}", **body}
             self.instances[made["id"]] = made
             return httpx.Response(201, json=made | {"error": None})
+        if path.startswith("/api/pixel-art/"):
+            return self.pixel_art(method, path.removeprefix("/api/pixel-art/"), body)
         found = re.fullmatch(r"/api/blender/projects(?:/([\w-]+)(/run|/versions/latest/files/glb)?)?", path)
         assert found, path
         if method == "POST" and not found[1]:

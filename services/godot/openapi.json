@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Godot",
-  "description": "Makes games with Godot.\n\nA coding agent writes a game: Claude Code or OpenCode, in a container of the Code service that has Godot in it. The Blender service builds\nits 3D models. Every version is a commit in a Git repository. A version, or the game as it is now, can be exported for browsers, Windows, Linux and\nmacOS, and a build for browsers can get an address that everyone can play it at.\n\nTo write to the agent, use the Code service with the ID in ``agent``: `POST /api/code/instances/{id}/input`.",
+  "description": "Makes games with Godot.\n\nA coding agent writes a game: Claude Code or OpenCode, in a container of the Code service that has Godot in it. The Blender service builds\nits 3D models, and the Pixel Art service makes its sprites. Every version is a commit in a Git repository. A version, or the game as it is now, can be exported for browsers, Windows, Linux and\nmacOS, and a build for browsers can get an address that everyone can play it at.\n\nTo write to the agent, use the Code service with the ID in ``agent``: `POST /api/code/instances/{id}/input`.",
   "version": "0.1.0"
  },
  "paths": {
@@ -188,7 +188,7 @@
     "tags": [
      "games"
     ],
-    "summary": "Change the name, or who builds the 3D models",
+    "summary": "Change the name, or who builds the 3D models and makes the pixel art",
     "operationId": "change_api_games__game_id__patch",
     "parameters": [
      {
@@ -237,7 +237,7 @@
      "games"
     ],
     "summary": "Delete a game with all its versions, its builds and its agent",
-    "description": "Its 3D models stay as projects in the Blender service.",
+    "description": "Its 3D models stay as projects in the Blender service, and its pixel art in the Pixel Art service.",
     "operationId": "delete_api_games__game_id__delete",
     "parameters": [
      {
@@ -737,6 +737,248 @@
     }
    }
   },
+  "/api/games/{game_id}/sprites": {
+   "get": {
+    "tags": [
+     "pixel art"
+    ],
+    "summary": "The pixel art that was made for a game",
+    "description": "``pictures`` has the files in the game. An animation is a sheet, with a SpriteFrames resource for an AnimatedSprite2D in ``frames``.",
+    "operationId": "sprites_api_games__game_id__sprites_get",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "pixel art"
+    ],
+    "summary": "Have pixel art made or changed, or take a picture over from the Pixel Art service",
+    "description": "With a ``description``, it is made in the background, and it then is in the game's folder ``pixel_art``: ask for the sprites to follow that. The files are called\n``<name>.png``, or ``<name>_1.png`` and so on if it is several things. For one that is there, say what should be different.",
+    "operationId": "order_sprite_api_games__game_id__sprites_post",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewSprite"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/sprites/{slug}/update": {
+   "post": {
+    "tags": [
+     "pixel art"
+    ],
+    "summary": "Take over what was changed in the Pixel Art service",
+    "description": "The pictures that the last answer in its project is about.",
+    "operationId": "update_sprite_api_games__game_id__sprites__slug__update_post",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     },
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Slug"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/sprites/{slug}/pictures/{number}": {
+   "get": {
+    "tags": [
+     "pixel art"
+    ],
+    "summary": "One of the pictures, counted from 1",
+    "description": "As it was made, whatever the game did with it.",
+    "operationId": "sprite_picture_api_games__game_id__sprites__slug__pictures__number__get",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     },
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Slug"
+      }
+     },
+     {
+      "name": "number",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "integer",
+       "title": "Number"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/png": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/games/{game_id}/sprites/{slug}": {
+   "delete": {
+    "tags": [
+     "pixel art"
+    ],
+    "summary": "Remove pixel art from a game",
+    "description": "Scenes that use it don't work any more then. In the Pixel Art service, it stays.",
+    "operationId": "drop_sprite_api_games__game_id__sprites__slug__delete",
+    "parameters": [
+     {
+      "name": "game_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Game Id"
+      }
+     },
+     {
+      "name": "slug",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Slug"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/games/{game_id}/builds": {
    "post": {
     "tags": [
@@ -1003,7 +1245,7 @@
        }
       ],
       "title": "Assets",
-      "description": "Who builds its 3D models from now on"
+      "description": "Who builds its 3D models and makes its pixel art from now on"
      }
     },
     "type": "object",
@@ -1093,7 +1335,7 @@
        }
       ],
       "title": "Assets",
-      "description": "Who builds its 3D models: the settings of a project in the Blender service. Empty: the agent's provider, if Blender has it"
+      "description": "Who builds its 3D models and makes its pixel art: the settings of a project in the Blender or the Pixel Art service, which are the same. Empty: the agent's provider, if they have it"
      }
     },
     "type": "object",
@@ -1153,6 +1395,50 @@
      "name"
     ],
     "title": "NewModel"
+   },
+   "NewSprite": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 60,
+      "minLength": 1,
+      "pattern": "^[^\\x00-\\x1f\\x7f]*$",
+      "title": "Name",
+      "description": "What it is. With the name of one that is there, that one is changed"
+     },
+     "description": {
+      "type": "string",
+      "maxLength": 20000,
+      "title": "Description",
+      "description": "What it should look like and how large it is, or what should be different. Can be several things that belong together",
+      "default": ""
+     },
+     "like": {
+      "type": "string",
+      "maxLength": 60,
+      "title": "Like",
+      "description": "The name of another one of this game to start from, for the same character in another picture or animation",
+      "default": ""
+     },
+     "picture": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^\\d{1,9}\\.\\d{1,4}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Picture",
+      "description": "Instead of a description: something that was made in the Pixel Art service, by its name there, such as 12.1"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "NewSprite"
    },
    "NewVersion": {
     "properties": {

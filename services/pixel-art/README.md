@@ -8,6 +8,8 @@ Sprites, animations and tiles for games, with [SpriteKiln](https://github.com/br
 2. **Or use the tools yourself** on the right. Each has a form that says what it needs. The results collect under History, with the sheet, the GIF, an animated PNG and a description of the frames that Aseprite can read.
 3. **Do both.** The history is one for everybody: what the model makes appears there (marked ✦), and what you make, it can use. It knows which tool you have open and which sprite is selected, so "this one" is enough. It can also fill in a tool's form for you to finish.
 
+The coding agents of the [Godot tab](../godot/README.md#pixel-art) can order sprites here for their games. Each order is a project, which you can open and go on with.
+
 Every run has a number, and every result a name such as 12.1. Both of you can use these names. Work goes on when you close the page.
 
 ## Which tool

@@ -1,7 +1,7 @@
 [project]
 name = "ai-studio-godot"
 version = "0.1.0"
-description = "Makes games with Godot: a coding agent writes them, Blender builds their 3D models, and every version is in Git."
+description = "Makes games with Godot: a coding agent writes them, Blender builds their 3D models, Pixel Art makes their sprites, and every version is in Git."
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115",

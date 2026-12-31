@@ -123,9 +123,11 @@ def test_what_an_agent_can_ask_about_its_game(world):
         world.relay.post("/studio/models", json={"name": "Tree"}, headers={"authorization": f"Bearer {token}"})
         request, body = world.asked[-1]
         assert str(request.url) == "http://gateway:8090/api/godot/games/my-game/models" and json.loads(body) == {"name": "Tree"} and token not in str(request.headers)
+    assert world.relay.get("/studio/sprites", headers={"authorization": f"Bearer {tokens['own']}"}).status_code == 200
+    assert str(world.asked[-1][0].url) == "http://gateway:8090/api/godot/games/my-game/sprites"
     count = len(world.asked)
     own, other = {"x-api-key": tokens["local"]}, {"x-api-key": world.instances.get(create(world)["id"])["token"]}
-    for method, path in (("POST", "/studio/link"), ("GET", "/studio/models/../../other/models"), ("DELETE", "/studio/models"), ("GET", "/api/godot/games")):
+    for method, path in (("POST", "/studio/link"), ("GET", "/studio/models/../../other/models"), ("DELETE", "/studio/models"), ("GET", "/studio/sprites/knight/pictures/1"), ("GET", "/api/godot/games")):
         assert world.relay.request(method, path, headers=own).status_code in (404, 405), path
     assert world.relay.get("/studio/models", headers=other).status_code == 404  # it has no game
     assert world.relay.post("/v1/messages", json={}, headers={"x-api-key": tokens["own"]}).status_code == 401

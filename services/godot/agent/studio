@@ -1,7 +1,7 @@
 #!/usr/bin/python3
 """What the agents in the Godot tab can do beside writing files: AGENTS.md in each game explains it.
 
-check and look run Godot in here. save and model ask the Godot service, through the only door that agents have."""
+check and look run Godot in here. save, model and sprite ask the Godot service, through the only door that agents have."""
 
 import argparse
 import json
@@ -32,6 +32,15 @@ func _process(_delta: float) -> void:
 			Input.parse_input_event(event)
 '''
 PRESSING = b'\n[autoload]\n\nStudioPress="*res://.godot/look/press.gd"\n'
+
+SPRITES = """examples:
+  studio sprite "Knight" "A knight in blue armour with a short sword, seen from the side, looking right, 48x48"
+  studio sprite "Knight walking" "Walks in place, 6 frames" --like "Knight"
+  studio sprite "Potions" "Three potions of the same shape: red, green and blue. 24x24 each"
+  studio sprite "Knight" "Give him a red cape"
+
+The files are in res://pixel_art: knight.png, or potions_1.png and so on if it is several things. An animation also has knight-walking.tres,
+a SpriteFrames resource for an AnimatedSprite2D. Pixels stay sharp with texture_filter = 1 on the node."""
 
 
 def project() -> Path:
@@ -176,24 +185,52 @@ def told(model: dict) -> str:
     return f"{model['name']} {state}"
 
 
+def shown(sprite: dict) -> str:
+    if sprite["state"] != "ready":
+        return f"{sprite['name']} " + ("is being made" if sprite["state"] == "building" else f"didn't work: {sprite['error']}")
+    lines = [f"{sprite['name']} is ready:"]
+    for picture in sprite["pictures"]:
+        size = f"{picture['width']}x{picture['height']}"
+        if picture["frames"]:
+            moves = ", ".join(f"{name} ({count} frames)" for name, count in picture["animations"].items())
+            lines.append(f"  res://{picture['frames']}: SpriteFrames, each frame {size}, with {moves}. The whole sheet: res://{picture['file']}")
+        else:
+            lines.append(f"  res://{picture['file']}: {size}")
+    return "\n".join([*lines, *([f"  {sprite['note']}"] if sprite.get("note") else [])])
+
+
 def model(options) -> int:
     print(told(ask("POST", "models", {"name": options.name, "description": options.description})))
     print("This takes a few minutes. Go on with something else; studio models says how it is going.")
     return 0
 
 
-def models(options) -> int:
+def listed(kind: str, wait: bool) -> list[dict]:
     while True:
-        there = ask("GET", "models")
-        if not options.wait or all(m["state"] != "building" for m in there):
-            break
+        there = ask("GET", kind)
+        if not wait or all(one["state"] != "building" for one in there):
+            return there
         time.sleep(5)
-    print("\n".join(map(told, there)) or 'There are none. Order one: studio model "Name" "description"')
+
+
+def models(options) -> int:
+    print("\n".join(map(told, listed("models", options.wait))) or 'There are none. Order one: studio model "Name" "description"')
+    return 0
+
+
+def sprite(options) -> int:
+    print(shown(ask("POST", "sprites", {"name": options.name, "description": options.description, "like": options.like})))
+    print("This takes a few minutes, and the first time much longer. Go on with something else; studio sprites says how it is going.")
+    return 0
+
+
+def sprites(options) -> int:
+    print("\n".join(map(shown, listed("sprites", options.wait))) or 'There are none. Order one: studio sprite "Name" "description"')
     return 0
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="studio", description="Checks, shows and saves the game in this folder, and has 3D models built for it.")
+    parser = argparse.ArgumentParser(prog="studio", description="Checks, shows and saves the game in this folder, and has 3D models and pixel art made for it.")
     commands = parser.add_subparsers(dest="command", required=True)
     new = commands.add_parser("check", help="import the assets, run the game without a window, and show its errors")
     new.add_argument("--seconds", type=float, default=5, help="how long it runs, in the game's time (default: 5)")
@@ -214,6 +251,14 @@ def main() -> int:
     new = commands.add_parser("models", help="the 3D models of this game")
     new.add_argument("--wait", action="store_true", help="until all of them are done")
     new.set_defaults(do=models)
+    new = commands.add_parser("sprite", help="have pixel art made or changed: sprites, animations, tiles", formatter_class=argparse.RawDescriptionHelpFormatter, epilog=SPRITES)
+    new.add_argument("name")
+    new.add_argument("description", help="what it should look like and its size in pixels, or what should be different")
+    new.add_argument("--like", default="", metavar="NAME", help="another sprite of this game to start from, for the same character in another picture or animation")
+    new.set_defaults(do=sprite)
+    new = commands.add_parser("sprites", help="the pixel art of this game, and its files")
+    new.add_argument("--wait", action="store_true", help="until all of it is done")
+    new.set_defaults(do=sprites)
     options = parser.parse_args()
     return options.do(options)
 

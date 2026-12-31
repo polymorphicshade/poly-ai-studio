@@ -20,6 +20,8 @@ Get something playable first, then improve it. Finish what you start: no placeho
 | `studio save "title"` | Saves a version. `git log`, `git diff` and `git show` work, but `git commit` doesn't: versions are only made with this |
 | `studio model "Name" "description"` | Has a 3D model built in Blender, as `models/name.glb`. The same name again changes it: `studio model "Name" "make it taller"` |
 | `studio models` | The 3D models and how they are going. `studio models --wait` waits until all are done |
+| `studio sprite "Name" "description"` | Has pixel art made, as `pixel_art/name.png`: sprites, animations, tiles. The same name again changes it. `--like "Other"` starts from another one |
+| `studio sprites` | The pixel art, how it is going, and its files. `studio sprites --wait` waits until all of it is done |
 | `godot` | Godot itself, always with `--headless` |
 
 ## 3D models
@@ -29,6 +31,17 @@ Get something playable first, then improve it. Finish what you start: no placeho
 - They stand on the origin and look towards +Z. One metre is one unit.
 - Use one in a scene: `[ext_resource type="PackedScene" path="res://models/name.glb" id="1"]`, then `[node name="Name" parent="." instance=ExtResource("1")]`.
 - They have no collision shapes: add a `CollisionShape3D` with a simple shape.
+
+## Pixel art
+
+- Order it with `studio sprite` when a game in 2D has pixel art, instead of drawing with rectangles or `_draw()`. It takes minutes, and the first time much longer, because models are downloaded: go on with a simple stand-in, and put it in when it is there.
+- Say what it is, two or three main colours, from which side it is seen, which way it looks, and its size in pixels: 16 to 32 for things and small characters, 48 to 64 for heroes, up to 128 for large enemies. Use the same sizes and the same words for the style in the whole game.
+- Put things that belong together into one order, up to eight: `studio sprite "Potions" "Three potions of the same shape: red, green and blue. 24x24 each"`. That is much faster than three orders, and they match. The files are `potions_1.png`, `potions_2.png` and so on, in the order you said.
+- For a character that moves, order the character first and look at it. Then order each movement with `--like`, so that it stays the same character: `studio sprite "Knight walking" "Walks in place, 6 frames" --like "Knight"`. One movement for each order. For the other side, use `flip_h` instead of another order.
+- Look at the pictures in `pixel_art/` before you use them, and say what should be different if something is wrong.
+- An animation is a sheet with a resource next to it: `[ext_resource type="SpriteFrames" path="res://pixel_art/knight-walking.tres" id="1"]`, then `[node name="Knight" type="AnimatedSprite2D" parent="."]` with `sprite_frames = ExtResource("1")`, and `play()` in a script. `studio sprites` says how its animations are called: `default` if there is only one.
+- All of them repeat. For one that plays once, such as an attack: `sprite_frames.set_animation_loop_mode("default", SpriteFrames.LOOP_NONE)`. Don't change the files in `pixel_art/`: the next change overwrites them.
+- Sharp pixels need `textures/canvas_textures/default_texture_filter=0` under `[rendering]` in `project.godot`. For a game that is all pixel art, also set a small viewport such as 320x180, and under `[display]` `window/size/window_width_override=1280`, `window/size/window_height_override=720`, `window/stretch/mode="viewport"` and `window/stretch/scale_mode="integer"`.
 
 ## This version of Godot
 

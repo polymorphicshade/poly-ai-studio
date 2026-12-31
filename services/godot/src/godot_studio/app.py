@@ -16,7 +16,7 @@ from . import __version__
 from .config import Settings
 from .gateway import GatewayError
 from .history import HistoryError, Nested
-from .models import PLATFORMS, ChangeGame, NewBuild, NewGame, NewLink, NewModel, NewVersion
+from .models import PLATFORMS, ChangeGame, NewBuild, NewGame, NewLink, NewModel, NewSprite, NewVersion
 from .store import Busy, NotFound, remove
 from .studio import Studio
 from .worker import WorkerError
@@ -24,7 +24,7 @@ from .worker import WorkerError
 DESCRIPTION = """Makes games with Godot.
 
 A coding agent writes a game: Claude Code or OpenCode, in a container of the Code service that has Godot in it. The Blender service builds
-its 3D models. Every version is a commit in a Git repository. A version, or the game as it is now, can be exported for browsers, Windows, Linux and
+its 3D models, and the Pixel Art service makes its sprites. Every version is a commit in a Git repository. A version, or the game as it is now, can be exported for browsers, Windows, Linux and
 macOS, and a build for browsers can get an address that everyone can play it at.
 
 To write to the agent, use the Code service with the ID in ``agent``: `POST /api/code/instances/{id}/input`."""
@@ -98,7 +98,7 @@ def create_app(config: Settings, transport: Any = None) -> FastAPI:
         instance in the Code service."""
         return await studio.shown(store.get(game_id))
 
-    @app.patch("/api/games/{game_id}", tags=["games"], summary="Change the name, or who builds the 3D models")
+    @app.patch("/api/games/{game_id}", tags=["games"], summary="Change the name, or who builds the 3D models and makes the pixel art")
     async def change(game_id: str, new: ChangeGame):
         game = store.get(game_id)
         game["name"] = new.name or game["name"]
@@ -109,7 +109,7 @@ def create_app(config: Settings, transport: Any = None) -> FastAPI:
 
     @app.delete("/api/games/{game_id}", tags=["games"], status_code=204, summary="Delete a game with all its versions, its builds and its agent")
     async def delete(game_id: str):
-        """Its 3D models stay as projects in the Blender service."""
+        """Its 3D models stay as projects in the Blender service, and its pixel art in the Pixel Art service."""
         await studio.delete(game_id)
 
     @app.post("/api/games/{game_id}/agent", tags=["games"], summary="Give a game another agent")
@@ -164,26 +164,58 @@ def create_app(config: Settings, transport: Any = None) -> FastAPI:
 
     @app.get("/api/games/{game_id}/models", tags=["3D models"], summary="The 3D models that were made for a game")
     async def models(game_id: str):
-        return studio.assets.shown(store.get(game_id))
+        return studio.models.shown(store.get(game_id))
 
     @app.post("/api/games/{game_id}/models", tags=["3D models"], summary="Have a 3D model built or changed, or take one over from the Blender service")
     async def order(game_id: str, new: NewModel):
         """With a ``description``, Blender builds it in the background, and it then is in the game as ``models/<name>.glb``: ask for the models to follow that.
         For one that is there, say what should be different."""
         game = store.get(game_id)
-        model = await studio.assets.take(game, new.name, new.project) if new.project else studio.assets.order(game, new.name, new.description)
-        return next(m for m in studio.assets.shown(game) if m["slug"] == model["slug"])
+        model = await studio.models.take(game, new.name, new.project) if new.project else studio.models.order(game, new.name, new.description)
+        return next(m for m in studio.models.shown(game) if m["slug"] == model["slug"])
 
     @app.post("/api/games/{game_id}/models/{slug}/update", tags=["3D models"], summary="Take over what was changed in the Blender service")
     async def update(game_id: str, slug: str):
         game = store.get(game_id)
-        await studio.assets.update(game, slug)
-        return next(m for m in studio.assets.shown(game) if m["slug"] == slug)
+        await studio.models.update(game, slug)
+        return next(m for m in studio.models.shown(game) if m["slug"] == slug)
 
     @app.delete("/api/games/{game_id}/models/{slug}", tags=["3D models"], status_code=204, summary="Remove a 3D model from a game")
     async def drop(game_id: str, slug: str):
         """Scenes that use it don't work any more then. Its project in the Blender service stays."""
-        await studio.assets.remove(store.get(game_id), slug)
+        await studio.models.remove(store.get(game_id), slug)
+
+    # ------------------------------------------------------------------ pixel art
+
+    @app.get("/api/games/{game_id}/sprites", tags=["pixel art"], summary="The pixel art that was made for a game")
+    async def sprites(game_id: str):
+        """``pictures`` has the files in the game. An animation is a sheet, with a SpriteFrames resource for an AnimatedSprite2D in ``frames``."""
+        return studio.sprites.shown(store.get(game_id))
+
+    @app.post("/api/games/{game_id}/sprites", tags=["pixel art"], summary="Have pixel art made or changed, or take a picture over from the Pixel Art service")
+    async def order_sprite(game_id: str, new: NewSprite):
+        """With a ``description``, it is made in the background, and it then is in the game's folder ``pixel_art``: ask for the sprites to follow that. The files are called
+        ``<name>.png``, or ``<name>_1.png`` and so on if it is several things. For one that is there, say what should be different."""
+        game = store.get(game_id)
+        made = await studio.sprites.take(game, new.name, new.picture) if new.picture else studio.sprites.order(game, new.name, new.description, new.like)
+        return next(s for s in studio.sprites.shown(game) if s["slug"] == made["slug"])
+
+    @app.post("/api/games/{game_id}/sprites/{slug}/update", tags=["pixel art"], summary="Take over what was changed in the Pixel Art service")
+    async def update_sprite(game_id: str, slug: str):
+        """The pictures that the last answer in its project is about."""
+        game = store.get(game_id)
+        await studio.sprites.update(game, slug)
+        return next(s for s in studio.sprites.shown(game) if s["slug"] == slug)
+
+    @app.get("/api/games/{game_id}/sprites/{slug}/pictures/{number}", tags=["pixel art"], response_class=FileResponse, responses=PNG, summary="One of the pictures, counted from 1")
+    async def sprite_picture(game_id: str, slug: str, number: int):
+        """As it was made, whatever the game did with it."""
+        return FileResponse(studio.sprites.file(store.get(game_id), slug, number), media_type="image/png", headers={"Cache-Control": "no-cache"})
+
+    @app.delete("/api/games/{game_id}/sprites/{slug}", tags=["pixel art"], status_code=204, summary="Remove pixel art from a game")
+    async def drop_sprite(game_id: str, slug: str):
+        """Scenes that use it don't work any more then. In the Pixel Art service, it stays."""
+        await studio.sprites.remove(store.get(game_id), slug)
 
     # ------------------------------------------------------------------ builds
 

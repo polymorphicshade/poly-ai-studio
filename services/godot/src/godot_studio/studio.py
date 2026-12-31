@@ -8,12 +8,13 @@ import logging
 import time
 from typing import Any
 
-from .assets import Assets, agent_settings
+from .assets import Models, agent_settings
 from .builds import Builds
 from .config import Settings
 from .gateway import Gateway, GatewayError
 from .history import HistoryError
 from .models import NewGame
+from .sprites import Sprites
 from .store import NotFound, Store
 from .worker import Godot
 
@@ -33,13 +34,15 @@ class Studio:
         self.config = config
         self.store = Store(config.data_dir)
         self.gateway, self.godot = Gateway(config.gateway_url, transport), Godot(config.worker_url)
-        self.builds, self.assets = Builds(self.store, self.godot, config.timeout), Assets(self.store, self.gateway)
+        self.builds = Builds(self.store, self.godot, config.timeout)
+        self.models, self.sprites = Models(self.store, self.gateway), Sprites(self.store, self.gateway)
         self._changed: dict[str, tuple[float, bool]] = {}
         self._quiet: dict[str, tuple[str, float]] = {}  # the files of a game as they were when it was looked at, and since when they are like that
         self._watch: asyncio.Task | None = None
 
     def start(self) -> None:
-        self.assets.start()
+        self.models.start()
+        self.sprites.start()
         if self.config.autosave > 0:
             self._watch = asyncio.create_task(self._look_after())
 
@@ -47,7 +50,8 @@ class Studio:
         if self._watch:
             self._watch.cancel()
             await asyncio.gather(self._watch, return_exceptions=True)
-        await self.assets.close()
+        await self.models.close()
+        await self.sprites.close()
         await self.builds.close()
         await self.gateway.close()
 
@@ -87,7 +91,8 @@ class Studio:
     async def delete(self, game_id: str) -> None:
         game = self.store.get(game_id)
         await self._dismiss(game["agent"])  # first: it would go on writing into the folder
-        await self.assets.leave(game_id)
+        await self.models.leave(game_id)
+        await self.sprites.leave(game_id)
         await self.builds.leave(game_id)
         self._changed.pop(game_id, None)
         self._quiet.pop(game_id, None)
@@ -158,5 +163,5 @@ class Studio:
                     for v in await self.store.history(game).versions()]
         link = game["link"]
         return {**{k: game[k] for k in ("id", "name", "created", "updated", "agent", "assets")}, "changed": await self.changed(game), "versions": versions,
-                "models": self.assets.shown(game), "builds": self.builds.shown(game),
+                "models": self.models.shown(game), "sprites": self.sprites.shown(game), "builds": self.builds.shown(game),
                 "link": {"url": f"play/{link['token']}/index.html", "build": link["build"], "time": link["time"]} if link else None}

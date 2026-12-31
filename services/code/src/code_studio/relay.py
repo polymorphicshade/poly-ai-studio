@@ -1,7 +1,7 @@
 """The way to the models, and the only thing here that the agents can reach.
 
 Each has a token, which stands for the provider chosen for it. The gateway adds the real key. An agent that works on a game can
-also ask the Godot service for 3D models and versions of that game: for nothing else, and for no other game."""
+also ask the Godot service for 3D models, pixel art and versions of that game: for nothing else, and for no other game."""
 
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ from .config import Settings
 from .instances import Instances
 
 ALLOWED = re.compile(r"GET v1/models(/[\w.:/-]+)?|POST v1/(messages|messages/count_tokens|chat/completions|responses)")
-FOR_GAMES = re.compile(r"(GET|POST) studio/(models|versions)")
+FOR_GAMES = re.compile(r"(GET|POST) studio/(models|sprites|versions)")
 FORWARDED = ("content-type", "accept", "anthropic-version", "anthropic-beta")
 RETURNED = ("content-type", "content-encoding", "retry-after", "request-id", "x-should-retry")
 

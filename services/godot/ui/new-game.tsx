@@ -46,7 +46,7 @@ export function NewGameDialog({ options, onDone, onClose }: { options: CodeOptio
     await onDone(made)
   }
   return (
-    <Frame title="New game" description="An agent writes it in Godot, has 3D models built in Blender, and tries it out. You play it here and say what should be different." action="Create it" onSubmit={create} onClose={onClose}>
+    <Frame title="New game" description="An agent writes it in Godot, has 3D models and pixel art made for it, and tries it out. You play it here and say what should be different." action="Create it" onSubmit={create} onClose={onClose}>
       <TextField label="Name" placeholder="My game" maxLength={60} value={name} onChange={setName} />
       <TextArea
         label="What kind of game is it?"

@@ -1,4 +1,4 @@
-"""The other services: Code runs the agents, and Blender builds the models. Both are asked through AI Studio's gateway."""
+"""The other services: Code runs the agents, Blender builds the 3D models, and Pixel Art makes the sprites. All are asked through AI Studio's gateway."""
 
 from __future__ import annotations
 

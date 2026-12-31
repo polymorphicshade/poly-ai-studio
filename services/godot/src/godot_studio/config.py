@@ -8,7 +8,7 @@ from pathlib import Path
 
 @dataclass
 class Settings:
-    gateway_url: str = "http://127.0.0.1:8090"              # its inner port: the Code and the Blender service are behind it
+    gateway_url: str = "http://127.0.0.1:8090"              # its inner port: the Code, Blender and Pixel Art services are behind it
     worker_url: str = "unix:///run/godot/godot.sock"        # where Godot runs: worker/server.py
     data_dir: Path = Path("data/code/games")                # the games. The Code service has the folder above: its agents work in here
     timeout: float = 900                                    # the longest that an export may take, in seconds
