@@ -1883,7 +1883,7 @@
       "type": "string",
       "maxLength": 30000,
       "title": "System Message",
-      "description": "What the chat model is told before the conversation, instead of the usual system message. `{name}`, `{personality}`, `{memories}` and so on are filled in; what has no place in it isn't sent. GET /api/system-message has the usual one and all the places. Empty: the usual one",
+      "description": "What the chat model is told before the conversation, instead of the one for all characters. `{name}`, `{personality}`, `{memories}` and so on are filled in; what has no place in it isn't sent. GET /api/system-message has the shared one and all the places. Empty: the shared one",
       "default": ""
      },
      "agent": {

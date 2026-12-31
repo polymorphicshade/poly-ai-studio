@@ -3,16 +3,20 @@ import { ArrowUp, AudioLines, Brain, Clapperboard, Download, Loader2, MapPin, Me
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { CopyButton } from "@/components/common"
 import { confirm } from "@/components/dialogs"
+import { AttachButton } from "@/components/attachments"
 import { DictationButton, useDictation } from "@/components/dictation"
 import { Notice, Picker } from "@/components/fields"
+import { useDrop } from "@/components/images"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Textarea } from "@/components/ui/textarea"
 import { attempt, getJson, request, send } from "@/lib/api"
 import { usePolling, useStored, useVisible } from "@/lib/hooks"
 import { type ServiceStatus, useStatus } from "@/lib/status"
+import { type Attachments, PendingFiles, uploaded, useAttachments } from "@services/qwen-chat/ui/composer"
+import { Media } from "@services/qwen-chat/ui/messages"
 import { ToolList } from "./agent"
-import { type Actions, API, audioUrl, avatarUrl, castOf, type Character, type Chat, chatName, directions, EMPTY_PROFILE, type Me, type Message, mood, NARRATOR, names, newActions, toolText, YOU } from "./api"
+import { type Actions, API, audioUrl, avatarUrl, castOf, type Character, type Chat, chatName, directions, EMPTY_PROFILE, type Me, type Message, mood, NARRATOR, names, narration, newActions, toolText, YOU } from "./api"
 import { Avatar, Avatars } from "./avatar"
 import { usePlayer } from "./player"
 import { useConversation } from "./rooms"
@@ -59,9 +63,12 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
   const base = `${API}/chats/${room.id}`
   const [tuning, setTuning] = useState<number | null>(null) // the message whose voice settings are open
 
-  const say = (text: string, answer: Answer) => {
+  const files = useAttachments(API) // of the message being written
+  const drop = useDrop(files.add, () => true)
+
+  const say = (text: string, attachments: string[], answer: Answer) => {
     player.unlock()
-    return attempt(() => refresh(() => send("POST", `${base}/messages`, { text, ...answer, ...how })))
+    return attempt(() => refresh(() => send("POST", `${base}/messages`, { text, attachments, ...answer, ...how })))
   }
   /** Lets a character speak next, without a message from you. */
   const turn = (id: string) => {
@@ -139,7 +146,7 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
   const recorder = recorded && (recorded.role === "user" ? me.voice : speakerOf(recorded).voice)?.engine
   const speechWait = recorder && delay(status?.services.find((s) => s.id === recorder), "speech")
   return (
-    <div className="flex h-full min-w-0 flex-col">
+    <div className={cn("flex h-full min-w-0 flex-col", drop.over && "ring-primary ring-2 ring-inset")} {...drop.props}>
       <header className="flex items-center gap-3 border-b px-3 py-2">
         <Button variant="ghost" size="icon" className="md:hidden" aria-label="Show the chats" onClick={onMenu}>
           <PanelLeft />
@@ -309,7 +316,7 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
         if (tuning) heardIt(tuning)
         return refresh()
       }} />
-      <Composer cast={cast} chat={room.id} actions={chat?.actions ?? room.actions} context={chat?.context ?? room.context} busy={chat !== null && chat.state !== "idle"} thinking={chat?.state === "thinking"} onSend={say} onAct={act} onHappen={happen} onTurn={turn} onStop={stop} onRecording={(on) => {
+      <Composer cast={cast} chat={room.id} files={files} actions={chat?.actions ?? room.actions} context={chat?.context ?? room.context} busy={chat !== null && chat.state !== "idle"} thinking={chat?.state === "thinking"} onSend={say} onAct={act} onHappen={happen} onTurn={turn} onStop={stop} onRecording={(on) => {
         if (on) player.stop()
         setRecording(on)
       }} />
@@ -369,6 +376,18 @@ function Rewrite({ text, onSave, onClose }: { text: string; onSave: (text: strin
   )
 }
 
+/** What came with a message. */
+function Files({ message, className }: { message: Message; className?: string }) {
+  if (!message.attachments.length) return null
+  return (
+    <div className={cn("flex flex-wrap gap-2", className)}>
+      {message.attachments.map((a) => (
+        <Media key={a.id} url={`${API}/files/${a.id}`} attachment={a} />
+      ))}
+    </div>
+  )
+}
+
 /** What happens, told by nobody. */
 function Narration({ message, onReword, onRemove }: { message: Message; onReword: (text: string) => Promise<boolean>; onRemove: () => void }) {
   const [editing, setEditing] = useState(false)
@@ -376,10 +395,13 @@ function Narration({ message, onReword, onRemove }: { message: Message; onReword
   if (editing) return <Rewrite text={message.text} onSave={onReword} onClose={() => setEditing(false)} />
   return (
     <div className="group flex items-start justify-center gap-1 pl-14">
-      <p className="text-muted-foreground max-w-[85%] border-y px-3 py-2 text-center leading-relaxed break-words whitespace-pre-wrap italic">
-        <span className="sr-only">Narrator: </span>
-        {message.text}
-      </p>
+      <div className="max-w-[85%] min-w-0 space-y-2">
+        <Files message={message} className="justify-center" />
+        <p className="text-muted-foreground border-y px-3 py-2 text-center leading-relaxed break-words whitespace-pre-wrap italic">
+          <span className="sr-only">Narrator: </span>
+          {message.text}
+        </p>
+      </div>
       <span className="flex pt-1.5">
         <Button variant="ghost" size="icon" className={tools} aria-label="Edit this message" title="Edit this message" onClick={() => setEditing(true)}>
           <Pencil />
@@ -421,9 +443,10 @@ function Bubble({ message, character, named, action, doing, voiced, first, playi
             {action && <em>{action}</em>}
           </p>
         )}
+        <Files message={message} className={mine ? "justify-end" : undefined} />
         {editing ? (
           <Rewrite text={message.text} onSave={onReword} onClose={() => setEditing(false)} />
-        ) : (
+        ) : message.text && (
           <div className={cn("rounded-2xl px-4 py-2.5 leading-relaxed break-words whitespace-pre-wrap", mine ? "bg-accent rounded-tr-md" : "bg-card rounded-tl-md border", playing && "border-primary")}>{emphasized(message.text)}</div>
         )}
         <div className="text-muted-foreground flex min-h-7 flex-wrap items-center gap-x-2 text-xs">
@@ -438,12 +461,12 @@ function Bubble({ message, character, named, action, doing, voiced, first, playi
             <span title={[message.yours && !mine && "You wrote this", message.thought && `Thinks: ${message.thought}`, directions(message.parts)].filter(Boolean).join("\n\n")}>{feeling}</span>
           )}
           <span className={cn("flex items-center", mine && "order-first")}>
-            {(mine || voiced) && !message.audio && !busy && (
+            {message.text && (mine || voiced) && !message.audio && !busy && (
               <Button variant="ghost" size="icon" className={tools} aria-label="Speak this message" title={voiced ? "Speak this message" : "Choose a voice for your messages"} onClick={speak}>
                 <Volume2 />
               </Button>
             )}
-            {(voiced || (mine && message.voice)) && !busy && (
+            {message.text && (voiced || (mine && message.voice)) && !busy && (
               <Button variant="ghost" size="icon" className={tools} aria-label="How this message sounds" title="See and change how this message sounds" onClick={onTune}>
                 <AudioLines />
               </Button>
@@ -463,7 +486,7 @@ function Bubble({ message, character, named, action, doing, voiced, first, playi
                 <Pencil />
               </Button>
             )}
-            <CopyButton text={message.text} label="" variant="ghost" size="icon" className={tools} aria-label="Copy" title="Copy" />
+            {message.text && <CopyButton text={message.text} label="" variant="ghost" size="icon" className={tools} aria-label="Copy" title="Copy" />}
             <Button variant="ghost" size="icon" className={tools} aria-label="Delete this message" title="Delete this message" onClick={onRemove}>
               <Trash2 />
             </Button>
@@ -522,10 +545,10 @@ function useLine(stored: string, onStore: (text: string) => Promise<boolean>) {
   return { value: draft ?? stored, onChange: setDraft, store, clear }
 }
 
-type ComposerProps = { cast: Character[]; chat: string; actions: Actions; context: string; busy: boolean; thinking: boolean; onSend: (text: string, answer: Answer) => Promise<boolean>; onAct: (who: string, action: string) => Promise<boolean>; onHappen: (context: string) => Promise<boolean>; onTurn: (character: string) => Promise<unknown>; onStop: () => Promise<unknown>; onRecording: (on: boolean) => void }
+type ComposerProps = { cast: Character[]; chat: string; files: Attachments; actions: Actions; context: string; busy: boolean; thinking: boolean; onSend: (text: string, attachments: string[], answer: Answer) => Promise<boolean>; onAct: (who: string, action: string) => Promise<boolean>; onHappen: (context: string) => Promise<boolean>; onTurn: (character: string) => Promise<unknown>; onStop: () => Promise<unknown>; onRecording: (on: boolean) => void }
 
 /** What you say, what is happening, what everyone is doing, and who speaks next. */
-function Composer({ cast, chat, actions, context, busy, thinking, onSend, onAct, onHappen, onTurn, onStop, onRecording }: ComposerProps) {
+function Composer({ cast, chat, files, actions, context, busy, thinking, onSend, onAct, onHappen, onTurn, onStop, onRecording }: ComposerProps) {
   const group = cast.length > 1
   const [text, setText] = useStored(`character.draft.${chat}`, "")
   const [chosen, setChosen] = useStored(`character.answers.${chat}`, AUTO)
@@ -543,15 +566,20 @@ function Composer({ cast, chat, actions, context, busy, thinking, onSend, onAct,
     if (visible && matchMedia("(hover: hover)").matches) box.current?.focus({ preventScroll: true })
   }, [visible])
 
+  const told = sender === NARRATOR ? [] : narration(text)
+  const ready = !!text.trim() || (sender === YOU && files.items.length > 0) // only your own files can do without words
+
   /** Stores what you changed about the moment. */
   const settle = async () => (await happening.store()) && (await doing.store())
   const submit = async () => {
     const said = text.trim()
-    if (!said || sending) return
+    const sent = files.items
+    if (!ready || sending || !uploaded(files)) return
     setSending(true)
     if (await settle()) {
       setText("")
-      if (!(await onSend(said, { sender, ...(!group || answers === AUTO || answers === sender ? {} : answers === ALL ? { everyone: true } : answers === NOBODY ? { reply: false } : { character_id: answers }) }))) setText((now) => now || said)
+      if (await onSend(said, sent.map((a) => a.id!), { sender, ...(!group || answers === AUTO || answers === sender ? {} : answers === ALL ? { everyone: true } : answers === NOBODY ? { reply: false } : { character_id: answers }) })) files.remove(sent.map((a) => a.key))
+      else setText((now) => now || said)
     }
     setSending(false)
   }
@@ -638,8 +666,15 @@ function Composer({ cast, chat, actions, context, busy, thinking, onSend, onAct,
           </button>
         ))}
       </div>
+      <PendingFiles files={files} />
+      {told.length > 0 && (
+        <p className="text-muted-foreground px-1 text-xs break-words">
+          The narrator says first: <em>{told.join(" ")}</em>
+        </p>
+      )}
       <div className="bg-card focus-within:border-ring flex items-end gap-1 rounded-3xl border p-1.5 shadow-sm transition-colors">
         <DictationButton dictation={dictation} />
+        <AttachButton className="size-9 rounded-full" title="Show them pictures, videos or documents. You can also paste or drop them." onFiles={files.add} />
         <Picker
           size="sm"
           className={cn("h-9 w-auto max-w-32 shrink-0 border-0 bg-transparent px-2 text-xs shadow-none dark:bg-transparent", sender === YOU ? "text-muted-foreground" : "text-primary font-medium")}
@@ -651,6 +686,7 @@ function Composer({ cast, chat, actions, context, busy, thinking, onSend, onAct,
         <Textarea
           ref={box}
           aria-label="Message"
+          title={sender === NARRATOR ? undefined : "What you put in [square brackets] is told by the narrator, before the rest"}
           placeholder={dictation.state ? dictation.state : sender === NARRATOR ? "Tell what happens, or what someone does" : sender !== YOU ? `What ${nameOf(sender)} says` : group ? "Message everyone" : `Message ${names(cast)}`}
           rows={1}
           maxLength={8000}
@@ -662,13 +698,18 @@ function Composer({ cast, chat, actions, context, busy, thinking, onSend, onAct,
             e.preventDefault()
             submit()
           }}
+          onPaste={(e) => {
+            if (!e.clipboardData.files.length) return
+            e.preventDefault()
+            files.add([...e.clipboardData.files])
+          }}
         />
         {busy && (
           <Button type="button" variant="ghost" size="icon" className="size-9 rounded-full" aria-label="Stop the reply" title="Stop the reply" onClick={onStop}>
             <Square className="size-3.5 fill-current" />
           </Button>
         )}
-        <Button type="submit" size="icon" className="size-9 rounded-full" aria-label="Send" title="Send (Enter)" disabled={!text.trim() || sending}>
+        <Button type="submit" size="icon" className="size-9 rounded-full" aria-label="Send" title="Send (Enter)" disabled={!ready || sending}>
           <ArrowUp />
         </Button>
       </div>

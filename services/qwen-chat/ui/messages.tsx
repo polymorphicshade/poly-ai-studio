@@ -271,7 +271,7 @@ function Versions({ message, running, show }: { message: Message; running: boole
   )
 }
 
-function Media({ url, attachment }: { url: string; attachment: Attached }) {
+export function Media({ url, attachment }: { url: string; attachment: Attached }) {
   if (attachment.kind === "video") return <video src={url} controls preload="metadata" title={attachment.name} className="max-h-72 rounded-lg" />
   return (
     <a href={url} target="_blank" rel="noopener" title={attachment.name}>

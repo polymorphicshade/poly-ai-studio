@@ -7,10 +7,10 @@ import asyncio
 import logging
 from contextlib import suppress
 from dataclasses import dataclass, field
-from typing import Any, Optional, Sequence
+from typing import Any, NamedTuple, Optional, Sequence
 
-from .mind import (KEPT_RESULT, MAX_ROUNDS, Answer, Unreadable, action_request, addressee_request, finished, read_action,
-                   read_addressees, read_answer, reply_request, reworded, room_for_chat, summary_request, to_summarize, tool_request)
+from .mind import (KEPT_RESULT, MAX_ROUNDS, Answer, Unreadable, action_request, addressee_request, finished, narration, read_action, read_addressees,
+                   read_answer, reply_request, reworded, room_for_chat, summary_request, to_summarize, tool_request, weight, with_files)
 from .models import NARRATOR, YOU, Manner, Part, ToolUse, Voice
 from .speech import speakable
 from .store import NotFound, Store
@@ -44,6 +44,16 @@ class Room:
     tried_after: Optional[int] = None
 
 
+class Asked(NamedTuple):
+    """What it takes to ask a character for something."""
+
+    request: dict[str, Any]
+    character: dict[str, Any]
+    context: int                # tokens that the chat model reads at most, next to the attachments
+    speech: Optional[str]       # the speech service to share the GPU with
+    files: dict[str, list[dict[str, Any]]]  # what the model gets for each attachment. They come into the request when it is sent
+
+
 class Rooms:
     def __init__(self, store: Store, studio: Studio):
         self.store, self.studio = store, studio
@@ -64,8 +74,10 @@ class Rooms:
     # ------------------------------------------------------------------ what people do
 
     async def say(self, chat_id: str, text: str, speak: bool, utc_offset: int, action: Optional[str] = None, speaker: Optional[str] = None,
-                  reply: bool = True, context: Optional[str] = None, sender: str = YOU, everyone: bool = False) -> int:
-        """Adds your message, or one that you write for the ``sender``: a character, or NARRATOR. A reply that is still being thought about starts over, to answer both. ``action``: what the sender is doing from now
+                  reply: bool = True, context: Optional[str] = None, sender: str = YOU, everyone: bool = False,
+                  attachments: Sequence[dict[str, Any]] = ()) -> int:
+        """Adds your message, or one that you write for the ``sender``: a character, or NARRATOR. What is in brackets becomes a message of the narrator before
+        it. Returns the first that was added. A reply that is still being thought about starts over, to answer both. ``action``: what the sender is doing from now
         on, and ``context``: what is happening; None: the same as before. ``speaker``: who answers. None: whoever you mean, one or several. With ``everyone``,
         the others do so after that, in their order. Without ``reply``, nobody does."""
         room = self._room(chat_id)
@@ -73,6 +85,11 @@ class Rooms:
             characters = self.store.chat(chat_id)["characters"]
             if sender not in (YOU, NARRATOR, *characters):
                 raise NotFound("This character isn't in the chat")
+            who, told = sender, ""  # whose action it is
+            if sender != NARRATOR:
+                told, text = narration(text)
+                if not text and (sender != YOU or not attachments):  # nothing else is said
+                    sender, told, text = NARRATOR, "", told
             if speaker and reply:
                 self._speaker(chat_id, room, speaker)
             if not speaker and characters == [sender]:
@@ -81,14 +98,15 @@ class Rooms:
             if everyone and reply:
                 speaker, *waiting = dict.fromkeys([*([speaker] if speaker else []), *(i for i in characters if i != sender)])
             if action is not None:
-                self.store.set_action(chat_id, sender, action)
+                self.store.set_action(chat_id, who, action)
             if context is not None:
                 self.store.set_context(chat_id, context)
+            first = self.store.add_message(chat_id, NARRATOR, told) if told else None
             if sender in characters:
                 parts = [tint(Part(text=text), self.store.get(sender)["temperament"])]
-                message_id = self.store.add_message(chat_id, sender, text, parts, yours=True)
+                message_id = self.store.add_message(chat_id, sender, text, parts, yours=True, attachments=attachments)
             else:
-                message_id = self.store.add_message(chat_id, None if sender == YOU else sender, text)
+                message_id = self.store.add_message(chat_id, None if sender == YOU else sender, text, attachments=attachments)
             if room.state == "thinking":
                 if not reply:  # who was about to say something has heard this too, unless you have just said it for them
                     pending = [i for i in (room.speaker, *room.next) if i != sender]
@@ -105,7 +123,7 @@ class Rooms:
                     room.next = []
                 if room.task is None and speak and self._unspoken(chat_id):
                     self._start(chat_id, room, speak, utc_offset, due=False)
-        return message_id
+        return first or message_id
 
     async def answer(self, chat_id: str, speak: bool, utc_offset: int, speaker: Optional[str] = None) -> None:
         """Answers your last message, or writes a character's last one again, which stays until the new one can take its place. ``speaker`` None:
@@ -160,11 +178,11 @@ class Rooms:
             last = self.store.last(chat_id)
             if room.tried_after != (last and last["id"]):
                 room.tried, room.tried_after = {}, last and last["id"]
-            request, character, _, speech = await self._asked(chat_id, character_id, room.speak, room.utc_offset)
+            request, character, _, speech, files = await self._asked(chat_id, character_id, room.speak, room.utc_offset)
             now = self.store.chat(chat_id)["actions"].get(character_id)
             tried = room.tried.setdefault(character_id, [])
             before = [*(t for t in tried if t != now), *([now] if now else [])][-MOST_TRIED:]
-            action = read_action(await self.studio.chat(action_request(request, character, before), speech), character["name"])
+            action = read_action(await self.studio.chat(with_files(action_request(request, character, before), files), speech), character["name"])
             tried.append(action)
             self.store.set_action(chat_id, character_id, action)
         except Unreadable as e:
@@ -208,7 +226,7 @@ class Rooms:
         if message_id in self._recording:
             raise Nothing("This message is being recorded already")
         parts = _parts(message)
-        if manners is not None:
+        if manners is not None and parts:
             parts = [Part(text=part.text, **manner.model_dump()) for part, manner in zip(parts, manners, strict=True)]
         said = speakable(parts)
         if not said:
@@ -327,9 +345,9 @@ class Rooms:
         engines = [c["voice"]["engine"] for c in characters if c["voice"]] + ([me.voice.engine] if me.voice and me.speak else [])
         return engines[0] if speak and engines else None
 
-    async def _asked(self, chat_id: str, speaker: str, speak: bool, utc_offset: int, replaces: Sequence[int] = ()) -> tuple[dict[str, Any], dict[str, Any], int, Optional[str]]:
-        """The request for a reply, with everything the ``speaker`` knows, after what no longer fits was summarized. Also the character, how much the chat
-        model reads at most, and the speech service to share the GPU with. The character doesn't know about the messages that this one ``replaces``."""
+    async def _asked(self, chat_id: str, speaker: str, speak: bool, utc_offset: int, replaces: Sequence[int] = ()) -> Asked:
+        """The request for a reply, with everything the ``speaker`` knows, after what no longer fits was summarized. The character doesn't know
+        about the messages that this one ``replaces``."""
         chat, character = self.store.chat(chat_id), self.store.get(speaker)
         character["system_message"] = character["system_message"] or self.store.system_message()
         others = [self.store.get(i) for i in chat["characters"] if i != character["id"]]
@@ -338,22 +356,26 @@ class Rooms:
         messages = [m for m in self.store.messages(chat_id, after=upto) if m["id"] not in replaces]
         memories = self.store.memories(character["id"], chat_id, without=replaces)
         context = await self.studio.context()
-        full = room_for_chat(context, character, chat, memories, summary, others)
-        while old := to_summarize(messages, character, full):
+        attached = {a["id"]: a for m in messages for a in m["attachments"]}
+        files = dict(zip(attached, await asyncio.gather(*map(self.studio.parts, attached.values()))))
+        full = room_for_chat(context, character, chat, memories, summary, others, sum(map(weight, files.values())))
+        while old := to_summarize(messages, character, full, files):
             summary = read_text(await self.studio.chat(summary_request(character, summary, old, others), speech)) or summary
             self.store.set_summary(chat_id, summary, old[-1]["id"])
             messages = messages[len(old):]
-        return reply_request(character, chat, memories, summary, messages, utc_offset, others), character, context, speech
+        taken = sum(weight(files[a["id"]]) for m in messages for a in m["attachments"])
+        return Asked(reply_request(character, chat, memories, summary, messages, utc_offset, others), character, context - taken, speech, files)
 
     async def _reply(self, chat_id: str, room: Room) -> int:
         """Lets the room's speaker write a message."""
         replaces = (room.replacing,) if room.replacing else ()
-        request, character, context, speech = await self._asked(chat_id, room.speaker, room.speak, room.utc_offset, replaces)
+        asked = await self._asked(chat_id, room.speaker, room.speak, room.utc_offset, replaces)
+        character = asked.character
         chat, memories = self.store.chat(chat_id), self.store.memories(character["id"], chat_id, without=replaces)
         if character["agent"]:
-            answer, used = await self._look_up_and_answer(room, request, context, speech)
+            answer, used = await self._look_up_and_answer(room, asked)
         else:
-            answer, used = read_answer(await self.studio.chat(request, speech)), []
+            answer, used = read_answer(await self.studio.chat(with_files(asked.request, asked.files), asked.speech)), []
         message_id = self.store.add_message(chat_id, character["id"], answer.text, [tint(p, character["temperament"]) for p in answer.parts], answer.thought, used)
         for replaced in replaces:
             with suppress(NotFound):  # you may have deleted it in the meantime
@@ -372,15 +394,16 @@ class Rooms:
             self.store.learn(character["id"], item.text, kept_by, chat_id, message_id)
         return message_id
 
-    async def _look_up_and_answer(self, room: Room, request: dict[str, Any], context: int, speech: Optional[str]) -> tuple[Answer, list[ToolUse]]:
+    async def _look_up_and_answer(self, room: Room, asked: Asked) -> tuple[Answer, list[ToolUse]]:
         """Lets the model use tools until it knows enough. Also returns those it used, with the start of what they found."""
+        request, _, context, speech, files = asked
         tools = await self.studio.tools()
         if not tools:
-            return read_answer(await self.studio.chat(request, speech)), []
+            return read_answer(await self.studio.chat(with_files(request, files), speech)), []
         rounds: list[list[ToolUse]] = []
         answer = None
         while answer is None and len(rounds) < MAX_ROUNDS:
-            said = await self.studio.ask(tool_request(request, tools, rounds, context), speech)
+            said = await self.studio.ask(with_files(tool_request(request, tools, rounds, context), files), speech)
             if not said.calls:
                 answer = finished(said.text)
                 break
@@ -390,14 +413,15 @@ class Rooms:
             finally:
                 room.using = None
         if answer is None:
-            answer = read_answer(await self.studio.chat(tool_request(request, tools, rounds, context, last=True), speech))
+            answer = read_answer(await self.studio.chat(with_files(tool_request(request, tools, rounds, context, last=True), files), speech))
         return answer, [call.model_copy(update={"result": call.result[:KEPT_RESULT] + ("…" if len(call.result) > KEPT_RESULT else "")})
                         for calls in rounds for call in calls]
 
 
 def _parts(message: dict[str, Any]) -> list[Part]:
-    """The parts of a message. One of yours has none before you change how it sounds, nor has a greeting from before they were stored."""
-    return [Part(**p) for p in message["parts"]] or [Part(text=message["text"])]
+    """The parts of a message. One of yours has none before you change how it sounds, nor has a greeting from before they were stored. Files without words
+    have nothing to say."""
+    return [Part(**p) for p in message["parts"]] or ([Part(text=message["text"])] if message["text"] else [])
 
 
 def read_text(text: str) -> str:

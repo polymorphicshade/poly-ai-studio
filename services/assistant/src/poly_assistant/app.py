@@ -2,25 +2,22 @@
 
 from __future__ import annotations
 
-import asyncio
 import base64
 import json
 from contextlib import asynccontextmanager
-from pathlib import PurePath
 from typing import Annotated, Any, AsyncIterator, Literal, Optional, Union
 from urllib.parse import quote
 
 import httpx
 from fastapi import Body, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi import Path as InPath
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, Field, StringConstraints
-from starlette.background import BackgroundTask
 
+from poly_character.attachments import MOST_FILES, Attachments, FileId
 from poly_character.files import as_file, avatar as to_avatar, read_upload
 from poly_character.models import CharacterFile, Manner, Part, SavedMemory, Voice
 from poly_character.speech import speakable
-from poly_character.studio import StudioError
+from poly_character.studio import Studio, StudioError
 
 from . import __version__, export
 from .config import Settings
@@ -28,7 +25,6 @@ from .mind import read_aloud
 from .models import AssistantFile, Effort, Profile, from_character
 from .replies import Nothing, Options, Replies, Reply, say, shown
 from .store import UNTITLED, NotFound, Store, title_from
-from .studio import Studio
 
 DESCRIPTION = """Assistants with a character of their own, for apps to build on. Each helps with anything, as Qwen Chat does: it thinks, uses tools, writes
 code and looks at pictures, videos and documents. Next to that it has a personality, instructions, a memory that lasts from one chat to the next, a picture and,
@@ -38,11 +34,8 @@ An app needs little of this: make an assistant once (`POST /api/assistants`), st
 (`POST /api/chats/{id}/messages`). Replies come as server-sent events while they are written, or whole with `"stream": false`.
 
 Qwen Chat writes the replies; Qwen TTS or Chatterbox speaks them. These need to run too. Their turns on the GPU are taken care of."""
-FILE_ID = r"^[0-9a-f]{32}(\.\w{1,8})?$"
-PASSED_ON = ("content-type", "content-length", "content-range", "accept-ranges", "content-disposition", "cache-control", "x-content-type-options")
 
 Fact = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
-FileId = Annotated[str, StringConstraints(pattern=FILE_ID)]
 
 
 class NewChat(BaseModel):
@@ -74,7 +67,7 @@ class Again(BaseModel):
 
 class NewMessage(Again):
     text: str = Field("", max_length=200_000)
-    attachments: list[FileId] = Field([], max_length=20, description="Ids of files uploaded with POST /api/files")
+    attachments: list[FileId] = Field([], max_length=MOST_FILES, description="Ids of files uploaded with POST /api/files")
 
 
 class NextMessage(NewMessage):
@@ -111,27 +104,14 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
     store = Store(settings.data_dir, settings.outputs_dir)
     studio = Studio(settings.gateway_url, transport, settings.speech_gb)
     replies = Replies(store, studio)
-    tidying: set[asyncio.Task] = set()
-
-    async def empty_trash() -> None:
-        """Attachments that can't be deleted now, because Qwen Chat isn't running, wait for the next time."""
-        for file_id in store.trash():
-            if await studio.delete_file(file_id):
-                store.take_out(file_id)
-
-    def tidy() -> None:
-        task = asyncio.create_task(empty_trash())
-        tidying.add(task)
-        task.add_done_callback(tidying.discard)
+    files = Attachments(store, studio)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
-        tidy()
+        files.tidy()
         yield
         await replies.close()
-        for task in list(tidying):
-            task.cancel()
-            await asyncio.wait({task})
+        await files.close()
         await studio.close()
         store.close()
 
@@ -204,7 +184,7 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
         for chat in store.chats(assistant_id):
             await replies.stop(chat["id"])
         store.delete(assistant_id)
-        tidy()
+        files.tidy()
 
     @app.get("/api/assistants/{assistant_id}/export", tags=["assistants"], summary="Save an assistant as a file", response_model=AssistantFile)
     async def export_assistant(assistant_id: str):
@@ -293,7 +273,7 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
         store.chat(chat_id)
         await replies.stop(chat_id)
         store.delete_chat(chat_id)
-        tidy()
+        files.tidy()
 
     @app.post("/api/chats/{chat_id}/version", tags=["chats"], summary="Go to another version of a message")
     async def show_version(chat_id: str, body: Version):
@@ -326,19 +306,7 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
     async def attached(body: NewMessage) -> list[dict[str, Any]]:
         if not body.text.strip() and not body.attachments:
             raise HTTPException(400, "The message is empty")
-
-        async def keep(file_id: str) -> dict[str, Any]:
-            try:
-                return await studio.keep(file_id)
-            except StudioError as e:
-                if e.status == 404:
-                    raise HTTPException(400, f"No file {file_id}") from e
-                raise
-
-        files = list(await asyncio.gather(*map(keep, body.attachments)))
-        for file in files:
-            store.take_out(file["id"])
-        return files
+        return await files.keep(body.attachments)
 
     async def respond(chat_id: str, body: Again) -> Any:
         assistant = store.get(store.chat(chat_id)["assistant_id"])
@@ -454,25 +422,5 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
 
     # ------------------------------------------------------------------ attachments
 
-    @app.post("/api/files", tags=["attachments"], summary="Upload a file to attach to a message")
-    async def upload(file: UploadFile = File(description="An image (JPEG, PNG, GIF, WebP, BMP), a video (MP4, WebM, MOV, MKV), a PDF or any text file (code, CSV, "
-                                                         "Markdown, ...)")):
-        """Qwen Chat keeps it. A file that isn't sent with a message is deleted after a day."""
-        name = PurePath((file.filename or "file").replace("\\", "/")).name
-        try:
-            return await studio.upload(name, file.file, file.content_type or "application/octet-stream")
-        except StudioError as e:
-            if e.status in (400, 413, 415):
-                raise HTTPException(e.status, str(e).removeprefix("Qwen Chat: ")) from e
-            raise
-
-    @app.get("/api/files/{file_id}", tags=["attachments"], summary="An attachment", response_class=StreamingResponse)
-    async def get_file(request: Request, file_id: str = InPath(pattern=FILE_ID)):
-        response = await studio.open_file(file_id, {k: v for k, v in request.headers.items() if k in ("range", "if-range")} | {"accept-encoding": "identity"})
-        if response.status_code == 404:
-            await response.aclose()
-            raise NotFound("No such file")
-        return StreamingResponse(response.aiter_raw(), response.status_code, {k: v for k, v in response.headers.items() if k in PASSED_ON},
-                                 background=BackgroundTask(response.aclose))
-
+    app.include_router(files.routes())
     return app

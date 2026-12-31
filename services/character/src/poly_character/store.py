@@ -25,12 +25,12 @@ MESSAGES = """(
     id INTEGER PRIMARY KEY AUTOINCREMENT, chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,
     role TEXT NOT NULL, text TEXT NOT NULL, parts TEXT, thought TEXT NOT NULL DEFAULT '', audio TEXT, voice TEXT, speech_error TEXT, created REAL NOT NULL,
     tools TEXT, character_id TEXT, name TEXT, action TEXT NOT NULL DEFAULT '', context TEXT NOT NULL DEFAULT '',
-    yours INTEGER NOT NULL DEFAULT 0
+    yours INTEGER NOT NULL DEFAULT 0, attachments TEXT NOT NULL DEFAULT '[]'
 )"""
 # chats.character_id is the first character in a chat, and guests are the others. actions: what everyone in it is doing, by id, and by YOU.
 # context: what is happening around them.
 # messages.character_id is who said it, name what it was called if it is deleted by now, action what the speaker was doing, and context
-# what was happening then. yours: you wrote it, whoever says it.
+# what was happening then. yours: you wrote it, whoever says it. attachments: the files that came with it, which Qwen Chat keeps.
 # A memory without a chat_id belongs to the character in general. learned_in: the chat it comes from, wherever it is kept.
 SCHEMA = f"""
 CREATE TABLE IF NOT EXISTS characters (
@@ -53,6 +53,8 @@ CREATE TABLE IF NOT EXISTS memories (
 CREATE INDEX IF NOT EXISTS memories_of ON memories(character_id, id);
 CREATE INDEX IF NOT EXISTS memories_in ON memories(chat_id);
 CREATE INDEX IF NOT EXISTS memories_from ON memories(message_id);
+-- Attachments that no message has any more, and that Qwen Chat still has to delete.
+CREATE TABLE IF NOT EXISTS trash (file_id TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT NOT NULL);
 """
 
@@ -77,11 +79,11 @@ class Store:
         self._add_chats(data_dir / "characters-before-chats.db")
         self._db.execute("PRAGMA foreign_keys=ON")
         self._db.executescript(SCHEMA)
-        # From before there were agents, several characters in a chat, something happening around them, and messages that you write for others.
+        # From before there were agents, several characters in a chat, something happening around them, messages that you write for others, and attachments.
         for table, column, kind in (("messages", "tools", "TEXT"), ("messages", "character_id", "TEXT"), ("messages", "name", "TEXT"),
                                     ("messages", "action", "TEXT NOT NULL DEFAULT ''"), ("chats", "actions", "TEXT NOT NULL DEFAULT '{}'"),
                                     ("messages", "context", "TEXT NOT NULL DEFAULT ''"), ("chats", "context", "TEXT NOT NULL DEFAULT ''"),
-                                    ("messages", "yours", "INTEGER NOT NULL DEFAULT 0")):
+                                    ("messages", "yours", "INTEGER NOT NULL DEFAULT 0"), ("messages", "attachments", "TEXT NOT NULL DEFAULT '[]'")):
             if column not in {r["name"] for r in self._db.execute(f"PRAGMA table_info({table})")}:
                 self._db.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
                 if column == "yours":
@@ -223,13 +225,13 @@ class Store:
 
     def chats(self, character_id: Optional[str] = None) -> list[dict[str, Any]]:
         """The chats of one character or of all, each with its latest message, the one last talked in first."""
-        rows = self._all("SELECT c.*, m.role, m.text, m.created AS at, m.character_id AS speaker FROM chats c LEFT JOIN messages m "
+        rows = self._all("SELECT c.*, m.role, m.text, m.attachments, m.created AS at, m.character_id AS speaker FROM chats c LEFT JOIN messages m "
                          "ON m.id = (SELECT max(id) FROM messages WHERE chat_id = c.id) "
                          "WHERE ?1 IS NULL OR c.character_id = ?1 OR c.id IN (SELECT chat_id FROM guests WHERE character_id = ?1)", character_id)
         guests: dict[str, list[str]] = {}
         for g in self._all("SELECT chat_id, character_id FROM guests ORDER BY id"):
             guests.setdefault(g["chat_id"], []).append(g["character_id"])
-        found = [self._chat(r, guests.get(r["id"], [])) | {"last": {"role": r["role"], "text": r["text"], "created": r["at"], "character_id": r["speaker"]}
+        found = [self._chat(r, guests.get(r["id"], [])) | {"last": {"role": r["role"], "text": r["text"] or ", ".join(a["name"] for a in json.loads(r["attachments"])), "created": r["at"], "character_id": r["speaker"]}
                                                            if r["role"] else None} for r in rows]
         return sorted(found, key=_active, reverse=True)
 
@@ -294,7 +296,7 @@ class Store:
     def delete_chat(self, chat_id: str) -> None:
         """With its messages and its own memories. What the character learned there for good stays."""
         self.chat(chat_id)
-        self._delete_audio(self._all("SELECT audio FROM messages WHERE chat_id = ?", chat_id))
+        self._delete_messages("chat_id = ?", chat_id)
         self._run("DELETE FROM chats WHERE id = ?", chat_id)
 
     # ------------------------------------------------------------------ messages
@@ -310,7 +312,7 @@ class Store:
                 "context": row["context"] if row["context"] != row["context_before"] else None, "text": row["text"], "created": row["created"], "audio": audio, "recorded": recorded, "speech_error": row["speech_error"],
                 "parts": [Part(**p).model_dump() for p in json.loads(row["parts"])] if row["parts"] else [],
                 "voice": json.loads(row["voice"]) if row["voice"] else None, "thought": row["thought"], "learned": learned or [],
-                "tools": json.loads(row["tools"]) if row["tools"] else []}
+                "tools": json.loads(row["tools"]) if row["tools"] else [], "attachments": json.loads(row["attachments"])}
 
     def messages(self, chat_id: str, limit: int = -1, after: int = 0, before: Optional[int] = None) -> list[dict[str, Any]]:
         """The newest ``limit`` messages, oldest first."""
@@ -348,14 +350,14 @@ class Store:
         return found[0] if found else None
 
     def add_message(self, chat_id: str, character_id: Optional[str], text: str, parts: Sequence[Part] = (), thought: str = "",
-                    tools: Sequence[ToolUse] = (), yours: bool = False) -> int:
+                    tools: Sequence[ToolUse] = (), yours: bool = False, attachments: Sequence[dict[str, Any]] = ()) -> int:
         """``character_id``: who says it. None: you; NARRATOR: nobody, it is what happens. ``yours``: you wrote it for that character."""
         role = "narrator" if character_id == NARRATOR else "character" if character_id else "user"
         who = character_id if role == "character" else None
         chat = self.chat(chat_id)
-        return self._run("INSERT INTO messages (chat_id, role, character_id, action, context, text, parts, thought, tools, created, yours) "
-                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", chat_id, role, who, chat["actions"].get(character_id or YOU, ""), chat["context"], text, _json(parts) if parts else None, thought,
-                         _json(tools) if tools else None, time.time(), int(yours or not who)).lastrowid
+        return self._run("INSERT INTO messages (chat_id, role, character_id, action, context, text, parts, thought, tools, created, yours, attachments) "
+                         "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", chat_id, role, who, chat["actions"].get(character_id or YOU, ""), chat["context"], text, _json(parts) if parts else None, thought,
+                         _json(tools) if tools else None, time.time(), int(yours or not who), json.dumps(list(attachments), ensure_ascii=False)).lastrowid
 
     def set_text(self, chat_id: str, message_id: int, text: str, parts: Sequence[Part]) -> None:
         """Other words for a message. Its recording, which has the old ones, is gone."""
@@ -371,13 +373,27 @@ class Store:
         self.message(chat_id, message_id)
         if forget:
             self._run("DELETE FROM memories WHERE message_id = ?", message_id)
-        self._delete_audio(self._all("SELECT audio FROM messages WHERE id = ?", message_id))
-        self._run("DELETE FROM messages WHERE id = ?", message_id)
+        self._delete_messages("id = ?", message_id)
+
+    def _delete_messages(self, where: str, value: Any) -> None:
+        """With their recordings. Their attachments go to the trash, unless another message has them too."""
+        rows = self._all(f"SELECT audio, attachments FROM messages WHERE {where}", value)
+        self._delete_audio(rows)
+        self._run(f"DELETE FROM messages WHERE {where}", value)
+        if files := _files(rows):
+            for file_id in files - _files(self._all("SELECT attachments FROM messages WHERE attachments != '[]'")):
+                self._run("INSERT OR IGNORE INTO trash VALUES (?)", file_id)
+
+    def trash(self) -> list[str]:
+        return [r["file_id"] for r in self._all("SELECT file_id FROM trash")]
+
+    def take_out(self, file_id: str) -> None:
+        """Of the trash: it is deleted, or used again."""
+        self._run("DELETE FROM trash WHERE file_id = ?", file_id)
 
     def clear(self, chat_id: str, memories: bool = False) -> None:
         """Start over: no messages but the greeting. ``memories``: also forget what the character learned in this chat."""
-        self._delete_audio(self._all("SELECT audio FROM messages WHERE chat_id = ?", chat_id))
-        self._run("DELETE FROM messages WHERE chat_id = ?", chat_id)
+        self._delete_messages("chat_id = ?", chat_id)
         if memories:
             self._run("DELETE FROM memories WHERE learned_in = ?", chat_id)
         self.set_summary(chat_id, "", 0)
@@ -458,6 +474,11 @@ class Store:
 def _active(chat: dict[str, Any]) -> float:
     """When something last happened in a chat."""
     return max(chat["created"], chat["last"]["created"] if chat["last"] else 0)
+
+
+def _files(rows: Sequence[sqlite3.Row]) -> set[str]:
+    """The ids of the attachments of these messages."""
+    return {a["id"] for r in rows for a in json.loads(r["attachments"])}
 
 
 def _json(items: Sequence[BaseModel]) -> str:

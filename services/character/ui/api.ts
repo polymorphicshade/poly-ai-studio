@@ -1,5 +1,6 @@
 import { getJson } from "@/lib/api"
 import { title } from "@/lib/format"
+import type { Attached } from "@services/qwen-chat/ui/api"
 
 export const API = "/api/character"
 
@@ -67,6 +68,8 @@ export type Message = {
   learned: string[]
   /** What the character used to find out more, before this reply. */
   tools: ToolUse[]
+  /** The files that came with it. Qwen Chat keeps them. */
+  attachments: Attached[]
 }
 /** arguments: JSON, as the model wrote it. */
 export type ToolCall = { name: string; arguments: string }
@@ -121,6 +124,9 @@ export function newActions(messages: Pick<Message, "role" | "character_id" | "ac
     return same ? "" : action
   })
 }
+
+/** What the narrator says before a message: everything in square brackets, but not links like [this](address). The server does the same. */
+export const narration = (text: string) => [...text.matchAll(/\[((?:[^[\]]|\[[^[\]]*\])*)\](?!\()/g)].map((found) => found[1].trim()).filter(Boolean)
 
 export const load = () => getJson<Character[]>(`${API}/characters`)
 export const audioUrl = (chat: string, message: Pick<Message, "id" | "recorded">) => `${API}/chats/${chat}/messages/${message.id}/audio?${message.recorded}`

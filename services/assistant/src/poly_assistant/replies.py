@@ -13,13 +13,12 @@ from contextlib import aclosing, suppress
 from typing import Any, AsyncIterator, Literal, NamedTuple, Optional
 
 from poly_character.models import Manner, Part, ToolUse, Voice
-from poly_character.studio import StudioError, add_calls
+from poly_character.studio import Studio, StudioError, add_calls
 from poly_character.temperament import tint
 
 from .mind import (Notes, conversation, notes_request, read_aloud, read_notes, reply_request, room_for_reply, size, summary_requests, to_summarize,
                    visible, with_tools)
 from .store import NotFound, Store
-from .studio import Studio
 
 log = logging.getLogger("uvicorn.error")
 PING_SECONDS = 15

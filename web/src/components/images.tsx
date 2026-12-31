@@ -41,8 +41,9 @@ export function useDrop(onFiles: (files: File[]) => void, accept: (file: File) =
       },
       onDragLeave: (e: React.DragEvent) => !e.currentTarget.contains(e.relatedTarget as Node) && setOver(false),
       onDrop: (e: React.DragEvent) => {
-        e.preventDefault()
         setOver(false)
+        if (!e.dataTransfer.files.length) return // text that is dragged into a text box
+        e.preventDefault()
         const files = [...e.dataTransfer.files].filter(accept)
         if (files.length) onFiles(files)
       },

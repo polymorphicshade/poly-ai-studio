@@ -17,7 +17,7 @@ Assistants with a character of their own, to talk to on their tab or to build an
 | Personality, memory, voice | No | Yes | Yes |
 | Answers | Text of any length, with code and tables | The same | Short chat messages, in parts with a mood each |
 | Facts | As good as the model | The same: the character only shows in how things are said | Whatever suits the character |
-| Attachments | Yes | Yes | No |
+| Attachments | Yes | Yes | Yes |
 | Scene, actions, narrator, several characters | No | No | Yes |
 
 ## What it is told
@@ -126,4 +126,4 @@ GATEWAY_URL=http://127.0.0.1:8080 uv run assistant serve --port 8105
 
 It shares code with Character, which has to be in the folder next to it: moods, voices, the undertone and the way to the other services. That is why `docker-compose.yml` gives the build a second folder (`additional_contexts`, Docker Compose 2.17 or newer). By hand, it is `docker build --build-context character=../character .`
 
-Layout: `src/poly_assistant/` contains `mind.py` (what the chat model is told and what is made of its notes), `replies.py` (replies in the making), `studio.py` (the other services), `store.py` (SQLite), `export.py` (chats as Markdown), `models.py` (what an assistant is) and `app.py` (FastAPI).
+Layout: `src/poly_assistant/` contains `mind.py` (what the chat model is told and what is made of its notes), `replies.py` (replies in the making), `store.py` (SQLite), `export.py` (chats as Markdown), `models.py` (what an assistant is) and `app.py` (FastAPI). The way to the other services and the attachments come from Character.

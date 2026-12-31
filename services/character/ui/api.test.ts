@@ -1,5 +1,5 @@
 import { expect, test } from "vitest"
-import { type Chat, chatName, EMPTY_SCENE, findRooms, mood, names, newActions, type Part, roomLabels, roomsOf, toolText, unusedPlaces } from "./api"
+import { type Chat, chatName, EMPTY_SCENE, findRooms, mood, names, narration, newActions, type Part, roomLabels, roomsOf, toolText, unusedPlaces } from "./api"
 import { readSaved } from "./saved"
 
 const part = (more: Partial<Part>): Part => ({ text: "Hm.", emotion: "neutral", intensity: "moderate", delivery: "normal", pace: "normal", direction: "", pause: 0, undertone: "neutral", undertone_intensity: "slight", ...more })
@@ -55,6 +55,12 @@ test("the chat rooms", () => {
   expect(roomLabels([bar, sea], people).get("sea")).toBe("Mara")
   const found = (query: string) => findRooms(rooms, people, query).map((r) => r.id)
   expect([found(" "), found("teo"), found("mara ROUND"), found("mara nobody")]).toEqual([["bar", "sea", "old"], ["bar"], ["bar"], []])
+})
+
+test("what the narrator says before a message", () => {
+  expect(narration("[The lights go out.] Who's there? [ It rains. ]")).toEqual(["The lights go out.", "It rains."])
+  expect(narration("[Mara [the bartender] nods.]")).toEqual(["Mara [the bartender] nods."])
+  for (const plain of ["Hi", "See [this page](https://example.com)", "a [] b", "a [b"]) expect(narration(plain)).toEqual([])
 })
 
 test("what is in a file", () => {

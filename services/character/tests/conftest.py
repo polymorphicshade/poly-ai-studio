@@ -3,7 +3,9 @@
 import asyncio
 import io
 import json
+import re
 import time
+import uuid
 import wave
 
 import httpx
@@ -57,6 +59,8 @@ class Gateway(httpx.AsyncBaseTransport):
         self.voices = {"qwen-tts": [("ryan", "native"), ("noir_detective", "designed"), ("me", "cloned")], "chatterbox": [("default", "builtin")]}
         self.hold = set()           # services that don't answer until they are taken out
         self.gpu = []               # who asked for the GPU, and whom it shares it with
+        self.files = {}             # id -> what Qwen Chat knows about it
+        self.kept = set()
         self.full = lambda service, share: False  # whether the GPU's memory isn't enough for a request
 
     async def handle_async_request(self, request):
@@ -71,6 +75,8 @@ class Gateway(httpx.AsyncBaseTransport):
             return httpx.Response(200, json={"services": rows})
         if path == "/api/qwen-chat/health":
             return httpx.Response(200, json={"ok": True, "context": self.context})
+        if path.startswith("/api/qwen-chat/files"):
+            return self._file(request.method, path, body, request.headers)
         if path == "/api/qwen-chat/tools":
             return httpx.Response(200, json=self.tools)
         if path.startswith("/api/qwen-chat/tools/"):
@@ -114,6 +120,34 @@ class Gateway(httpx.AsyncBaseTransport):
         self.speech.append((path, body.decode("utf-8")))
         return httpx.Response(200, content=WAV)
 
+    def _file(self, method, path, body, headers):
+        file_id, what = re.fullmatch(r"/api/qwen-chat/files(?:/([^/]+))?(?:/(keep|parts))?", path).groups()
+        if method == "POST" and not file_id:
+            name = re.search(rb'filename="([^"]+)"', body)[1].decode()
+            if name.endswith(".zip"):
+                return httpx.Response(415, json={"detail": "This file has no text"})
+            picture = name.endswith(".png")
+            file = {"id": uuid.uuid4().hex + (".png" if picture else ""), "name": name, "kind": "image" if picture else "document", "type": "", "size": 4, "note": ""}
+            self.files[file["id"]] = file
+            return httpx.Response(200, json=file)
+        if file_id not in self.files:
+            return httpx.Response(404, json={"detail": f"No file {file_id}"})
+        file = self.files[file_id]
+        if what == "keep":
+            self.kept.add(file_id)
+            return httpx.Response(200, json=file)
+        if what == "parts":
+            return httpx.Response(200, json=[{"type": "image_url", "image_url": {"url": f"file://{file_id}"}}] if file["kind"] == "image" else
+                                  [{"type": "text", "text": f'<document name="{file["name"]}">\nDear Mara\n</document>\n'}])
+        if method == "DELETE":
+            del self.files[file_id]
+            return httpx.Response(200, json={"deleted": True})
+
+        async def content():
+            yield b"1234"
+
+        return httpx.Response(200, content=content(), headers={"content-type": "image/png", "x-secret": "1"})
+
 
 SCENE = ("title", "style", "situation", "user", "greeting", "learns")
 
@@ -134,6 +168,11 @@ class Client(TestClient):
         r = self.post(f"/api/chats/{chat_id}/messages", json={"text": text, "wait": True, **more})
         assert r.status_code == 201, r.text
         return r.json()
+
+    def upload(self, name="cat.png"):
+        r = self.post("/api/files", files={"file": (name, b"1234")})
+        assert r.status_code == 200, r.text
+        return r.json()["id"]
 
     def until(self, chat_id, state):
         end = time.time() + 5

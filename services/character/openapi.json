@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Character",
-  "description": "Characters to chat with. Each has a personality, a temperament, a memory of its own and, if you like, a voice that shows its mood.\nYou can have any number of chats with each, all with their own scene and, next to the character's memory, their own memories. Several characters can be in\none chat, and talk to each other. Characters and the settings of chats can be saved as JSON files and loaded again.\n\nQwen Chat writes what they say; Qwen TTS or Chatterbox speaks it. These need to run too. Their turns on the GPU are taken care of.",
+  "description": "Characters to chat with. Each has a personality, a temperament, a memory of its own and, if you like, a voice that shows its mood.\nYou can have any number of chats with each, all with their own scene and, next to the character's memory, their own memories. Several characters can be in\none chat, and talk to each other. You can attach pictures, videos and documents to a message, which the characters see.\nCharacters and the settings of chats can be saved as JSON files and loaded again.\n\nQwen Chat writes what they say; Qwen TTS or Chatterbox speaks it. These need to run too. Their turns on the GPU are taken care of.",
   "version": "0.1.0"
  },
  "paths": {
@@ -1266,7 +1266,7 @@
      "chat"
     ],
     "summary": "Say something in a chat",
-    "description": "As yourself, for a character, or as the narrator: see ``sender``. If you speak for a character, the others answer it, or nobody if it was said\nto you. Returns your message, and with ``wait`` also the reply. Otherwise ask for the messages again until ``state`` is ``idle``.",
+    "description": "As yourself, for a character, or as the narrator: see ``sender``. If you speak for a character, the others answer it, or nobody if it was said\nto you. Returns your message, after what the narrator tells before it, and with ``wait`` also the reply. Otherwise ask for the messages again until ``state`` is ``idle``.",
     "operationId": "say_api_chats__chat_id__messages_post",
     "parameters": [
      {
@@ -1843,6 +1843,82 @@
      }
     }
    }
+  },
+  "/api/files": {
+   "post": {
+    "tags": [
+     "attachments"
+    ],
+    "summary": "Upload a file to attach to a message",
+    "description": "Qwen Chat keeps it. A file that isn't sent with a message is deleted after a day.",
+    "operationId": "upload_api_files_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_upload_api_files_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/files/{file_id}": {
+   "get": {
+    "tags": [
+     "attachments"
+    ],
+    "summary": "An attachment",
+    "operationId": "get_file_api_files__file_id__get",
+    "parameters": [
+     {
+      "name": "file_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{32}(\\.\\w{1,8})?$",
+       "title": "File Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
   }
  },
  "components": {
@@ -1940,6 +2016,22 @@
      "audio"
     ],
     "title": "Body_transcribe_api_transcribe_post"
+   },
+   "Body_upload_api_files_post": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "format": "binary",
+      "contentMediaType": "application/octet-stream",
+      "title": "File",
+      "description": "An image (JPEG, PNG, GIF, WebP, BMP), a video (MP4, WebM, MOV, MKV), a PDF or any text file (code, CSV, Markdown, ...)"
+     }
+    },
+    "type": "object",
+    "required": [
+     "file"
+    ],
+    "title": "Body_upload_api_files_post"
    },
    "Cast": {
     "properties": {
@@ -2569,8 +2661,20 @@
      "text": {
       "type": "string",
       "maxLength": 8000,
-      "minLength": 1,
-      "title": "Text"
+      "title": "Text",
+      "description": "What is in square brackets becomes a message of the narrator, before this one: '[The lights go out.] Who's there?'. Links like [this](address) don't count. Only files of yours can do without words",
+      "default": ""
+     },
+     "attachments": {
+      "items": {
+       "type": "string",
+       "pattern": "^[0-9a-f]{32}(\\.\\w{1,8})?$"
+      },
+      "type": "array",
+      "maxItems": 20,
+      "title": "Attachments",
+      "description": "Ids of files uploaded with POST /api/files. Everyone in the chat sees them",
+      "default": []
      },
      "sender": {
       "type": "string",
@@ -2618,9 +2722,6 @@
      }
     },
     "type": "object",
-    "required": [
-     "text"
-    ],
     "title": "NewMessage"
    },
    "Part": {

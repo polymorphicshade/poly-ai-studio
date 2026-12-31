@@ -1,3 +1,4 @@
+import { cn } from "cn"
 import { ArrowUp, FileText, Loader2, Paperclip, Square, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
@@ -51,6 +52,34 @@ export function useAttachments(api = API) {
 }
 export type Attachments = ReturnType<typeof useAttachments>
 
+/** Whether all files can be sent. If not, it says so. */
+export function uploaded({ items }: Attachments): boolean {
+  const ready = items.every((a) => a.id)
+  if (!ready) toast.error("Wait for the attachments to upload, or remove the ones that failed.")
+  return ready
+}
+
+/** The files of the message being written, to look at and to take away again. */
+export function PendingFiles({ files, className }: { files: Attachments; className?: string }) {
+  if (!files.items.length) return null
+  return (
+    <ul className={cn("flex flex-wrap gap-2", className)}>
+      {files.items.map((a) => (
+        <li key={a.key} title={a.error ?? a.name} className="flex max-w-64 items-center gap-2 rounded-lg border p-1.5 pr-1">
+          <Preview item={a} />
+          <span className="min-w-0 text-xs">
+            <span className="block truncate">{a.name}</span>
+            <span className={a.error ? "text-destructive line-clamp-2" : "text-muted-foreground block truncate"}>{a.error ?? (a.id ? a.note : "Uploading…")}</span>
+          </span>
+          <Button type="button" variant="ghost" size="icon" className="size-6 shrink-0" aria-label={`Remove ${a.name}`} onClick={() => files.remove([a.key])}>
+            <X />
+          </Button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** controls: what else there is to choose. It can add to the text. */
 export function Composer({ chats, files, placeholder = "Ask anything", controls, onSend }: {
   chats: Chats
@@ -72,7 +101,7 @@ export function Composer({ chats, files, placeholder = "Ask anything", controls,
   const send = async () => {
     const sent = files.items
     if (running || (!text.trim() && !sent.length)) return
-    if (sent.some((a) => !a.id)) return toast.error("Wait for the attachments to upload, or remove the ones that failed.")
+    if (!uploaded(files)) return
     await attempt(() =>
       onSend(text, sent.map((a) => a.id!), () => {
         setText((now) => (now === text ? "" : now)) // it may have waited for the GPU, and you wrote on
@@ -100,22 +129,7 @@ export function Composer({ chats, files, placeholder = "Ask anything", controls,
       }}
     >
       <div className="bg-card focus-within:border-ring rounded-2xl border shadow-sm transition-colors">
-        {files.items.length > 0 && (
-          <ul className="flex flex-wrap gap-2 p-3 pb-0">
-            {files.items.map((a) => (
-              <li key={a.key} title={a.error ?? a.name} className="flex max-w-64 items-center gap-2 rounded-lg border p-1.5 pr-1">
-                <Preview item={a} />
-                <span className="min-w-0 text-xs">
-                  <span className="block truncate">{a.name}</span>
-                  <span className={a.error ? "text-destructive line-clamp-2" : "text-muted-foreground block truncate"}>{a.error ?? (a.id ? a.note : "Uploading…")}</span>
-                </span>
-                <Button type="button" variant="ghost" size="icon" className="size-6 shrink-0" aria-label={`Remove ${a.name}`} onClick={() => files.remove([a.key])}>
-                  <X />
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
+        <PendingFiles files={files} className="p-3 pb-0" />
         <Textarea
           ref={box}
           aria-label="Message"

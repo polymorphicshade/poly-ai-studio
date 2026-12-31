@@ -218,7 +218,7 @@ def test_a_system_message_from_before_there_were_groups(client, gateway):
     chat = client.post(f"/api/characters/{mara}/chats", json={"characters": [mara, teo]}).json()["id"]
     client.say(chat, "Hi")
     assert "\n  - Teo\n" in prompt(gateway) and "Answer with JSON:" in prompt(gateway)
-    assert {p["name"] for p in client.get("/api/system-message").json()["places"] if p["always"]} == {"others", "narrator", "format"}
+    assert {p["name"] for p in client.get("/api/system-message").json()["places"] if p["always"]} == {"others", "narrator", "attachments", "format"}
 
 
 def test_the_summary_has_names_and_actions():

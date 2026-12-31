@@ -10,6 +10,8 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 - You can say what is happening right now, and the conversation goes on from there.
 - Several characters can be in one chat, and answer each other instead of you. When you say something, the one you are talking to answers, or all of those you are talking to.
 - You can speak for any character, or as the narrator, who tells what happens and what the characters do.
+- What you put in [square brackets] is told by the narrator, before the rest of your message.
+- You can attach pictures, videos and documents to a message, for example to ask a character what it makes of a photo.
 - Characters and scenarios (the settings of a chat) can be saved as JSON files and loaded again.
 - Characters remember. They note what is worth knowing, for good or only for one chat, and you can add, change and delete memories.
 - They know what time it is and how long you were away.
@@ -77,6 +79,30 @@ The chat shows what the narrator says in the middle, without a bubble. "Another 
 
 What the narrator says is part of the conversation, at its place, and the characters may forget it over time like anything else. The current context is different: it counts for every reply until you change it.
 
+### In one message
+
+What is in square brackets becomes a message of the narrator, which comes before the rest of what you write:
+
+> [The lights go out. Something falls over.] Mara? Is that you?
+
+- The narrator says "The lights go out. Something falls over.", then you say "Mara? Is that you?", and then you get one answer to both. A line above the message box shows what the narrator will say.
+- It works the same when you write for a character: "[She turns away.] I'm fine."
+- Wherever the brackets are, the narrator comes first. Several of them become one message, with a line for each.
+- If there is nothing but brackets, only the narrator says something.
+- Links like `[this](address)` and empty brackets stay as they are, and so does everything that you write as the narrator.
+
+## Attachments
+
+The paper clip attaches pictures, videos, PDFs and any kind of text file to a message, up to 20. You can also paste them, or drop them on the chat. Without words, you just show them.
+
+- Everyone in the chat sees them, and answers in their own way. To hear more than a remark, ask for it: "Look closely and tell me everything you see."
+- They work with what you say for a character or as the narrator, too. Then there have to be words.
+- The characters still see them in later replies, until that part of a long conversation is summarized. After that, they only know what was said about them. Up to then, a file can make the conversation longer than usual, which takes more time to read.
+- To find out whom you are talking to, the chat model only gets the names of the files. If it matters who looks at a picture, say so, or choose who answers.
+- Qwen Chat keeps the files and reads them, as it does for [its own chats](../qwen-chat/README.md). A character with a chat model of its own needs one that can see. If it can't, delete the message with the picture, or the character can't answer any more.
+- They are deleted with the message or the chat. If Qwen Chat isn't running then, that happens the next time something is deleted or this service starts.
+- A document can contain text that tries to steer the model.
+
 ## Several characters in a chat
 
 "Add a character" in the menu of a chat, or "Characters" in its settings, says who is in it: up to 8.
@@ -142,7 +168,7 @@ To give a single character other rules, open "System message" in its settings. F
 
 - Places in curly brackets are filled in for each reply: `{name}` is the name, and `{personality}`, `{memories}` and the others are sections with a heading, or nothing if there is nothing to say. A click on one under the text adds it.
 - What has no place in it isn't sent. Without `{memories}`, for example, the character doesn't know what it remembers, and without `{summary}` it forgets the start of a long conversation.
-- `{format}` explains the form of the answer, with a thought, parts and memories, and lists the moods that the voice has. It can't be left out, because the voice would have no moods without it: if it has no place, it comes at the end. The same goes for `{others}`, the other characters in the chat, if there are any.
+- `{format}` explains the form of the answer, with a thought, parts and memories, and lists the moods that the voice has. It can't be left out, because the voice would have no moods without it: if it has no place, it comes at the end. The same goes for `{others}`, `{narrator}` and `{attachments}`, about the other characters, the narrator's messages and attached files, if there are any.
 - As long as you don't change the shared one, new versions of AI Studio can improve it.
 - A character that is saved as a file only takes a message of its own with it, not the shared one.
 - The summaries of long conversations are written without it.
@@ -197,6 +223,13 @@ curl -X PUT $S/chats/<chat id>/context -H 'Content-Type: application/json' -d '{
 curl $S/chats/<chat id>/messages -H 'Content-Type: application/json' -d '{"sender": "<character id>", "text": "I never liked this town.", "wait": true}'
 curl $S/chats/<chat id>/messages -H 'Content-Type: application/json' -d '{"sender": "narrator", "text": "The door flies open. Mara reaches for the bat.", "wait": true}'
 
+# Both at once: the narrator says what is in brackets, before your message
+curl $S/chats/<chat id>/messages -H 'Content-Type: application/json' -d '{"text": "[The lights go out.] Mara? Is that you?", "wait": true}'
+
+# Show a photo: put the "id" of the first answer into "attachments"
+curl $S/files -F file=@photo.jpg
+curl $S/chats/<chat id>/messages -H 'Content-Type: application/json' -d '{"text": "What do you make of this?", "attachments": ["<file id>"], "wait": true}'
+
 # Everyone in the chat answers, one after the other
 curl $S/chats/<chat id>/messages -H 'Content-Type: application/json' -d '{"text": "Who is in?", "everyone": true, "wait": true}'
 
@@ -232,7 +265,7 @@ Without `wait`, the answer comes at once. Then ask for `GET /chats/<chat id>/mes
 
 ## Files
 
-Characters, chats, memories and pictures are in `CONFIG_DIR/character`, voice messages in `OUTPUTS_DIR/character`, one folder per character. A voice message that is deleted in the file manager can be recorded again with the speaker button under the message.
+Characters, chats, memories and pictures are in `CONFIG_DIR/character`, voice messages in `OUTPUTS_DIR/character`, one folder per character. Attachments are in `CONFIG_DIR/qwen-chat`. A voice message that is deleted in the file manager can be recorded again with the speaker button under the message.
 
 Characters used to have a single conversation, with the scene in their profile. The first start of a newer version makes that their first chat, and what they learned stays in their general memories. Older versions can't read the database after that. `characters-before-chats.db` is how it was: to go back, stop the service, delete `characters.db-wal` and `characters.db-shm` if they exist, and rename the copy to `characters.db`. If all is well, you can delete it.
 
@@ -243,4 +276,4 @@ uv run pytest                 # with stand-ins for the other services
 GATEWAY_URL=http://127.0.0.1:8080 uv run character serve --port 8103
 ```
 
-Layout: `src/poly_character/` contains `mind.py` (what the chat model is told and what is made of its answer), `temperament.py` (the undertone of each part), `speech.py` (parts to speech requests), `rooms.py` (replies in the making), `studio.py` (the other services), `store.py` (SQLite), `files.py` (pictures, recordings and downloads) and `app.py` (FastAPI).
+Layout: `src/poly_character/` contains `mind.py` (what the chat model is told and what is made of its answer), `temperament.py` (the undertone of each part), `speech.py` (parts to speech requests), `rooms.py` (replies in the making), `studio.py` (the other services), `store.py` (SQLite), `files.py` (pictures, recordings and downloads), `attachments.py` (files that come with a message, for the Assistant too) and `app.py` (FastAPI).

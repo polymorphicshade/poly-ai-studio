@@ -11,7 +11,7 @@ from typing import Any, Mapping, Optional, Sequence, get_args
 
 from pydantic import BaseModel
 
-from poly_character.mind import KEPT_RESULT, OPEN, Learned, bare, clock, fitting, form, later, load, numbered, tokens, tool_turns, word
+from poly_character.mind import KEPT_RESULT, OPEN, Learned, bare, clock, fitting, form, later, load, numbered, tokens, tool_turns, weight, word
 from poly_character.models import Emotion, Intensity, Manner, ToolUse
 from poly_character.speech import TONES, spoken
 
@@ -19,7 +19,6 @@ MAX_ROUNDS = 12              # of using tools for one reply
 MAX_REPLY = 16384            # tokens that are kept free for a reply, if the context is large enough
 KEEP = 0.4                   # of the room for the conversation is left when the start of it is summarized
 MEMORY_TOKENS = 8000         # of memories. When there are more, the oldest ones that it learned are left out
-PICTURE, VIDEO = 4000, 20000 # tokens at most
 MAX_LEARNED = 5              # new memories per reply
 MAX_SPOKEN = 3000            # characters of a reply that are read out loud
 
@@ -178,8 +177,7 @@ def size(request: Mapping[str, Any]) -> int:
 def _turn_size(turn: Mapping[str, Any]) -> int:
     content = turn["content"]
     parts = [{"type": "text", "text": content}] if isinstance(content, str) else content
-    return 10 + tokens(json.dumps(turn.get("tool_calls", ""))) + sum(
-        tokens(p["text"]) if p["type"] == "text" else VIDEO if p["type"] == "input_video" else PICTURE for p in parts)
+    return 10 + tokens(json.dumps(turn.get("tool_calls", ""))) + weight(parts)
 
 
 def room_for_reply(context: int) -> int:

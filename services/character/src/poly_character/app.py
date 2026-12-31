@@ -12,6 +12,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from pydantic import BaseModel, Field, StringConstraints
 
 from . import __version__
+from .attachments import MOST_FILES, Attachments, FileId
 from .config import Settings
 from .files import as_file, avatar as to_avatar, read_upload
 from .mind import ALWAYS, PLACES, SYSTEM_MESSAGE
@@ -23,7 +24,8 @@ from .studio import Studio, StudioError
 
 DESCRIPTION = """Characters to chat with. Each has a personality, a temperament, a memory of its own and, if you like, a voice that shows its mood.
 You can have any number of chats with each, all with their own scene and, next to the character's memory, their own memories. Several characters can be in
-one chat, and talk to each other. Characters and the settings of chats can be saved as JSON files and loaded again.
+one chat, and talk to each other. You can attach pictures, videos and documents to a message, which the characters see.
+Characters and the settings of chats can be saved as JSON files and loaded again.
 
 Qwen Chat writes what they say; Qwen TTS or Chatterbox speaks it. These need to run too. Their turns on the GPU are taken care of."""
 
@@ -48,7 +50,9 @@ class Turn(How):
 
 
 class NewMessage(Answer):
-    text: Text
+    text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=8000)] = Field("", description="What is in square brackets becomes a message of the narrator, "
+        "before this one: '[The lights go out.] Who's there?'. Links like [this](address) don't count. Only files of yours can do without words")
+    attachments: list[FileId] = Field([], max_length=MOST_FILES, description="Ids of files uploaded with POST /api/files. Everyone in the chat sees them")
     sender: str = Field(YOU, description="Who says it. `user`: you. The id of a character in the chat: you write it on the character's behalf, and it is spoken "
                                          "in that character's voice. `narrator`: nobody. It tells what happens, as in a story, and also what characters do, who "
                                          "go along with it")
@@ -122,11 +126,14 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
     store = Store(settings.data_dir, settings.outputs_dir)
     studio = Studio(settings.gateway_url, transport, settings.speech_gb)
     rooms = Rooms(store, studio)
+    files = Attachments(store, studio)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI):
+        files.tidy()
         yield
         await rooms.close()
+        await files.close()
         await studio.close()
         store.close()
 
@@ -244,6 +251,7 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
         for chat in store.chats(character_id):
             await rooms.leave(chat["id"])
         store.delete(character_id)
+        files.tidy()
 
     @app.get("/api/characters/{character_id}/avatar", tags=["characters"], response_class=FileResponse, summary="The character's picture")
     async def avatar(character_id: str):
@@ -362,6 +370,7 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
         store.chat(chat_id)
         await rooms.leave(chat_id)
         store.delete_chat(chat_id)
+        files.tidy()
 
     def conversation(chat_id: str, limit: int = -1, before: Optional[int] = None, after: int = 0) -> dict[str, Any]:
         chat = store.chat(chat_id)
@@ -380,12 +389,15 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
     @app.post("/api/chats/{chat_id}/messages", tags=["chat"], status_code=201, summary="Say something in a chat")
     async def say(chat_id: str, message: NewMessage):
         """As yourself, for a character, or as the narrator: see ``sender``. If you speak for a character, the others answer it, or nobody if it was said
-        to you. Returns your message, and with ``wait`` also the reply. Otherwise ask for the messages again until ``state`` is ``idle``."""
+        to you. Returns your message, after what the narrator tells before it, and with ``wait`` also the reply. Otherwise ask for the messages again until ``state`` is ``idle``."""
         store.chat(chat_id)
         if message.sender == NARRATOR and message.action is not None:
             raise HTTPException(422, "The narrator isn't doing anything. Tell in the text what happens, or set the action of someone in the chat")
+        if not message.text and (message.sender != YOU or not message.attachments):
+            raise HTTPException(422, "The message is empty" if not message.attachments else "Only your own files can do without words")
+        attached = await files.keep(message.attachments)
         message_id = await rooms.say(chat_id, message.text, message.speak, message.utc_offset, message.action, message.character_id, message.reply,
-                                     message.context, message.sender, message.everyone)
+                                     message.context, message.sender, message.everyone, attached)
         if message.wait:
             await rooms.settled(chat_id)
         return conversation(chat_id, after=message_id - 1)
@@ -420,6 +432,7 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
         store.chat(chat_id)
         await rooms.leave(chat_id)
         store.clear(chat_id, memories)
+        files.tidy()
         return conversation(chat_id, 100)
 
     @app.patch("/api/chats/{chat_id}/messages/{message_id}", tags=["chat"], summary="Change the words of a message")
@@ -433,6 +446,7 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
         store.message(chat_id, message_id)
         await rooms.stop(chat_id)
         store.delete_message(chat_id, message_id)
+        files.tidy()
         return conversation(chat_id, 100)
 
     # ------------------------------------------------------------------ speech
@@ -471,4 +485,7 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
         voice = store.get(character_id)["voice"] if character_id else None
         return {"text": await studio.transcribe(audio.filename or "speech.wav", await read_upload(audio), voice and voice["engine"])}
 
+    # ------------------------------------------------------------------ attachments
+
+    app.include_router(files.routes())
     return app
