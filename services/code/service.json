@@ -15,5 +15,6 @@
   "routes": {
     "/api/code": "/api"
   },
-  "gpu": "(?!)"
+  "gpu": "(?!)",
+  "off_limits": "(POST|PUT|PATCH) .*|GET /api/instances/.+/.*"
 }

@@ -299,6 +299,46 @@
     }
    }
   },
+  "/api/write": {
+   "post": {
+    "tags": [
+     "pages"
+    ],
+    "summary": "Write something into a page, as one version",
+    "description": "For the models in other parts of AI Studio, which don't keep the `version` of a page that they have read. It makes the page, adds to its end, or\nchanges a part of it, and can be undone in the history.",
+    "operationId": "write_api_write_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Written"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/search": {
    "get": {
     "tags": [
@@ -310,12 +350,15 @@
      {
       "name": "q",
       "in": "query",
-      "required": true,
+      "required": false,
       "schema": {
        "type": "string",
        "maxLength": 200,
+       "description": "Empty: all pages, without lines",
+       "default": "",
        "title": "Q"
-      }
+      },
+      "description": "Empty: all pages, without lines"
      }
     ],
     "responses": {
@@ -921,6 +964,45 @@
      "type"
     ],
     "title": "ValidationError"
+   },
+   "Written": {
+    "properties": {
+     "page": {
+      "type": "string",
+      "title": "Page",
+      "description": "The page's name. There doesn't have to be one yet"
+     },
+     "text": {
+      "type": "string",
+      "title": "Text",
+      "description": "In Markdown"
+     },
+     "replace": {
+      "type": "string",
+      "title": "Replace",
+      "description": "The part of the page that `text` takes the place of, exactly as it is written there. It has to be there only once. Empty: the text goes to the end of the page",
+      "default": ""
+     },
+     "whole": {
+      "type": "boolean",
+      "title": "Whole",
+      "description": "`text` takes the place of everything in the page",
+      "default": false
+     },
+     "by": {
+      "type": "string",
+      "maxLength": 100,
+      "title": "By",
+      "description": "Who did it, for the history",
+      "default": "Chat"
+     }
+    },
+    "type": "object",
+    "required": [
+     "page",
+     "text"
+    ],
+    "title": "Written"
    }
   }
  }

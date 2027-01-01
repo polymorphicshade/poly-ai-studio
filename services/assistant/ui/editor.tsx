@@ -110,7 +110,7 @@ function Fields({ subject: { assistant, start }, onClose, onSaved }: { subject: 
             <TextArea label="Instructions" maxLength={20000} placeholder="You help the users of a cooking app. Give amounts in grams, and keep answers short enough to read next to the stove." hint="What the assistant is there for, and rules for its answers. They count more than its personality." className="min-h-32" {...text("instructions")} />
             <ModelField value={profile.model} onChange={(model) => set({ model })} />
             <SelectField label="Thinking" hint="How much the model thinks before it answers. Without thinking, answers and the voice come the fastest." value={profile.effort} onChange={(effort) => set({ effort })} options={EFFORTS} />
-            <SwitchField label="Tools" hint="Search the web, read web pages and calculate. You can also change this and the thinking for a while, under the message box." checked={profile.tools} onChange={(tools) => set({ tools })} />
+            <SwitchField label="Tools" hint="Search the web, read web pages, calculate, and use AI Studio, such as your notebook. You can also change this and the thinking for a while, under the message box." checked={profile.tools} onChange={(tools) => set({ tools })} />
           </TabsContent>
           <TabsContent value="temperament">
             <TemperamentEditor value={profile.temperament} onChange={(temperament) => set({ temperament })} name={name} />

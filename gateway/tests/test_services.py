@@ -1,4 +1,5 @@
 import json
+import re
 
 import pytest
 from conftest import SERVICES
@@ -14,6 +15,20 @@ def test_the_manifests():
     assert services["qwen-chat"].url == "http://127.0.0.1:9000" and services["chatterbox"].url == "http://chatterbox:8000"
     assert {s.id: (s.embed.setting, s.embed.url) for s in services.values() if s.embed} == {"stable-diffusion": ("WEBUI", ""), "draw": ("DRAW_WEB", "http://draw-web:8080"), "pixel-art": ("PIXEL_ART_WEB", "")}
     assert load_services(SERVICES, {"DRAW_EMBED_URL": "http://127.0.0.1:9001/"})["draw"].embed.url == "http://127.0.0.1:9001"
+
+
+def test_what_models_can_do():
+    """The shortcuts ask for something that is there, and take what it takes."""
+    found = [(s, t) for s in services.values() for t in s.tools]
+    assert {t.name for _, t in found} == {"notebook_search", "notebook_read", "notebook_write", "make_picture"}
+    for service, tool in found:
+        method, _, path = tool.call.partition(" ")
+        doc = service.snapshot()
+        operation = next(item[method.lower()] for template, item in doc["paths"].items() if re.fullmatch(re.sub(r"\{\w+\}", r"\\{\\w+\\}", template), path) and method.lower() in item)
+        known = {p["name"] for p in operation.get("parameters", [])} | set(re.findall(r"\{(\w+)\}", path)) | {"start"}
+        for content in operation.get("requestBody", {}).get("content", {}).values():
+            known |= set(doc["components"]["schemas"][content["schema"]["$ref"].rsplit("/", 1)[-1]]["properties"])
+        assert set(tool.properties) <= known and set(tool.required) <= set(tool.properties), tool.name
 
 
 @pytest.mark.parametrize("public, service, internal", [

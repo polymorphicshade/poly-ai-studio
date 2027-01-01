@@ -1,4 +1,4 @@
-"""Settings, all from CHAT_* environment variables. Blank variables count as unset."""
+"""Settings, nearly all from CHAT_* environment variables. Blank variables count as unset."""
 
 from __future__ import annotations
 
@@ -30,6 +30,7 @@ class Settings:
     hf_token: str = ""
     offline: bool = False               # never ask Hugging Face; use what is on disk
     searxng_url: str = ""               # for web search; the one set on the settings page wins
+    gateway_url: str = ""               # AI Studio's gateway, for the tools that use the other services; empty: there are none
 
     @classmethod
     def from_env(cls, env: Mapping[str, str] = os.environ) -> "Settings":
@@ -64,6 +65,7 @@ class Settings:
             hf_token=get("HF_TOKEN"),
             offline=get("HF_HUB_OFFLINE").lower() in ("1", "true", "yes", "on"),
             searxng_url=searxng,
+            gateway_url=get("GATEWAY_URL"),
         )
 
     def tool(self, name: str) -> Optional[str]:

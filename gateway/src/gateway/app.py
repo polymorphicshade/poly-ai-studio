@@ -34,6 +34,7 @@ from .preferences import Preferences, add_settings_routes
 from .providers import Providers, add_provider_routes
 from .proxy import Proxy, raw_path
 from .services import Service, is_open
+from .studio import Studio, studio_routes
 
 METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 HEARTBEAT = 15  # seconds
@@ -199,13 +200,14 @@ def create_embed_app(hub: Hub, service: Service, preferences: Optional[Preferenc
     return GuardMiddleware(Starlette(routes=[Route("/{path:path}", http, methods=METHODS), WebSocketRoute("/{path:path}", websocket)]), preferences)
 
 
-def create_inner_app(hub: Hub, preferences: Optional[Preferences] = None, providers: Optional[Providers] = None) -> Starlette:
+def create_inner_app(hub: Hub, preferences: Optional[Preferences] = None, providers: Optional[Providers] = None, studio: Optional[Studio] = None) -> Starlette:
     """For the services themselves, without a password, because only they can reach it.
 
     ``GET /lease/<service>`` answers "granted" when the service has the GPU, which it keeps until it hangs up.
     ``/api/<service>/...``, ``/v1/...`` and ``/api/status`` are the same as outside: a service that uses the others' models
     asks here, and each request gets its turn. What comes back isn't kept in the files of the service that made it.
-    ``/providers/<id>/v1/...`` is another provider's API, with the key from the settings."""
+    ``/providers/<id>/v1/...`` is another provider's API, with the key from the settings.
+    ``/studio/tools`` is what models in a chat can do with AI Studio itself (see studio.py)."""
     preferences = preferences or Preferences()
     providers = providers or Providers(preferences)
     forward = _forward(hub, Proxy(hub, preferences))
@@ -253,4 +255,5 @@ def create_inner_app(hub: Hub, preferences: Optional[Preferences] = None, provid
     return Starlette(exception_handlers={StarletteHTTPException: problem},
                      routes=[Route("/lease/{service}", lease), Route("/api/status", status),
                              Route("/providers/{provider}/{path:path}", providers.forward, methods=["GET", "POST"]),
+                             *(studio_routes(studio) if studio else []),
                              *(Route(prefix + "/{path:path}", forward, methods=METHODS) for prefix in ("/api", "/v1"))])

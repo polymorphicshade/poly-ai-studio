@@ -19,6 +19,7 @@ from poly_chat.app import create_app
 from poly_chat.config import Settings
 from poly_chat.documents import DocumentError, read_document
 from poly_chat.replies import build_request
+from poly_chat.studio import Studio
 from poly_chat.tools import ToolError, Tools, calculate, clean_search_url
 
 PAGE = """<html><head><title>Tea  time</title><style>p{}</style></head><body><nav>Home <a href=/>About</a></nav>
@@ -139,8 +140,8 @@ def test_web_search(web):
     box = Tools(lambda: "http://10.0.0.5:8080", transport=web)
     assert run(box, "web_search", query="tea", time_range="month") == "1. Tea (2026-12-01)\nhttps://tea.example/\nAll about tea"
     assert dict(web.asked[0].url.params) == {"q": "tea", "format": "json", "time_range": "month"}
-    assert [t["function"]["name"] for t in box.definitions()] == ["web_search", "read_page", "calculate"]
-    assert [t["function"]["name"] for t in Tools(lambda: "").definitions()] == ["read_page", "calculate"]
+    assert [t["function"]["name"] for t in asyncio.run(box.definitions())] == ["web_search", "read_page", "calculate"]
+    assert [t["function"]["name"] for t in asyncio.run(Tools(lambda: "").definitions())] == ["read_page", "calculate"]
     for status, hint in ((403, "must list json"), (429, "limiter"), (500, "500")):
         with pytest.raises(ToolError, match=hint):
             asyncio.run(tools.search("http://10.0.0.5", "x", transport=httpx.MockTransport(lambda _: httpx.Response(status))))
@@ -150,6 +151,56 @@ def test_web_search(web):
         run(Tools(lambda: ""), "web_search", query="x")
     with pytest.raises(ToolError, match="not a JSON object"):
         asyncio.run(box.run("web_search", '{"query": "cut o'))
+
+
+class Gateway(httpx.MockTransport):
+    """AI Studio's, with one tool."""
+
+    def __init__(self):
+        self.asked, self.there = [], True
+        super().__init__(self.answer)
+
+    def answer(self, request):
+        if not self.there:
+            raise httpx.ConnectError("refused", request=request)
+        self.asked.append((request.method, request.url.path))
+        if request.method == "GET":
+            return httpx.Response(200, json=[{"type": "function", "function": {"name": "notebook_read", "parameters": {}}}])
+        given = json.loads(request.content)
+        page = given["arguments"].get("page")
+        return httpx.Response(200, json={"result": f"{page}, at most {given['most']}", "error": False} if page else {"result": "page is missing", "error": True})
+
+
+def test_ai_studio_as_a_tool():
+    gateway, wanted = Gateway(), [True]
+    box = Tools(lambda: "", 5000, studio=Studio("http://gateway:8090/", lambda: wanted[0], gateway))
+    names = lambda: [t["function"]["name"] for t in asyncio.run(box.definitions())]  # noqa: E731
+    assert names() == ["read_page", "calculate", "notebook_read"] == names() and gateway.asked == [("GET", "/studio/tools")]  # it is asked once
+    assert run(box, "notebook_read", page="Plan") == "Plan, at most 5000" and gateway.asked[-1] == ("POST", "/studio/tools/notebook_read")
+    with pytest.raises(ToolError, match="page is missing"):
+        run(box, "notebook_read")
+    with pytest.raises(ToolError, match="no tool called fly"):
+        run(box, "fly")
+    gateway.there = False
+    with pytest.raises(ToolError, match="doesn't answer"):
+        run(box, "notebook_read", page="Plan")
+    wanted[0] = False
+    assert names() == ["read_page", "calculate"]
+    with pytest.raises(ToolError, match="no tool called"):
+        run(box, "notebook_read", page="Plan")
+    alone = Tools(lambda: "", studio=Studio("http://gateway:8090", lambda: True, gateway))
+    assert len(asyncio.run(alone.definitions())) == 2  # a chat goes on without it
+
+
+def test_ai_studio_as_a_tool_can_be_turned_off(settings):
+    assert Settings.from_env({"GATEWAY_URL": "http://gateway:8090"}).gateway_url == "http://gateway:8090"
+    settings.gateway_url = "http://127.0.0.1:9"  # nobody is there
+    with TestClient(create_app(settings)) as client:
+        assert client.get("/api/settings").json()["studio_tools"] is True
+        assert client.patch("/api/settings", json={"studio_tools": False}).json()["studio_tools"] is False
+        assert client.patch("/api/settings", json={"searxng_url": ""}).json()["studio_tools"] is False  # only what is given changes
+        assert client.patch("/api/settings", json={"studio_tools": True}).json()["studio_tools"] is True
+        assert [t["function"]["name"] for t in client.get("/api/tools").json()] == ["read_page", "calculate"]
 
 
 def test_search_addresses():
@@ -338,7 +389,7 @@ def test_search_settings(settings, monkeypatch):
     monkeypatch.setattr(app_module, "search", search)
     with TestClient(create_app(settings)) as client:
         got = client.get("/api/settings")
-        assert got.json() == {"searxng_url": "http://me:***@box:8080", "searxng_url_from_env": True, "searxng_url_in_env": "http://me:***@box:8080"}
+        assert got.json() == {"searxng_url": "http://me:***@box:8080", "searxng_url_from_env": True, "searxng_url_in_env": "http://me:***@box:8080", "studio_tools": None}
         assert client.post("/api/settings/test-search", json={"searxng_url": "http://me:***@box:8080"}).json() == {"ok": True}
         assert client.patch("/api/settings", json={"searxng_url": "http://me:***@box:8080"}).json()["searxng_url_from_env"]  # no change
         changed = client.patch("/api/settings", json={"searxng_url": "other:99/search"}).json()

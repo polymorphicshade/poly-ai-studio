@@ -29,7 +29,7 @@ class Profile(BaseModel):
                                                        "of its files, or a file in CHAT_MODELS_DIR. GET /api/qwen-chat/models lists those on the disk. Empty: "
                                                        "the one Qwen Chat uses")
     effort: Effort = Field("high", description="How much the model thinks before it answers, unless a message says something else. `off` is the fastest")
-    tools: bool = Field(True, description="Let the assistant search the web, read web pages and calculate, unless a message says something else. "
+    tools: bool = Field(True, description="Let the assistant search the web, read web pages, calculate, and use AI Studio, such as the notebook, unless a message says something else. "
                                           "GET /api/qwen-chat/tools lists what there is")
     remembers: bool = Field(True, description="Notes what you tell it about yourself, and knows it in every chat. Off: it only knows the memories it has")
 

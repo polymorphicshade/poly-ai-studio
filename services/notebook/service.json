@@ -18,5 +18,24 @@
   "gpu": "(?!)",
   "jobs": [
     {"path": "/api/run", "follow": "/api/chat", "at": "run", "cancel": "POST /api/stop", "adopt": true}
+  ],
+  "off_limits": "PATCH /api/chat",
+  "tools": [
+    {"name": "notebook_search", "call": "GET /api/search", "required": [],
+     "description": "Looks in the user's notebook in AI Studio: pages in Markdown that the user writes, such as notes, plans and lists. Gives you the pages that have all of the words, and the lines with them. Use it when the user mentions their notebook or notes, or something that they may have written down.",
+     "properties": {
+       "q": {"type": "string", "description": "One or a few words that have to be in the page. Without any, you get the names of all pages"}}},
+    {"name": "notebook_read", "call": "GET /api/pages/{page}", "required": ["page"],
+     "description": "Gives you a page of the user's notebook as it is now.",
+     "properties": {
+       "page": {"type": "string", "description": "The page's name"},
+       "start": {"type": "integer", "description": "For a long page: the character to continue from"}}},
+    {"name": "notebook_write", "call": "POST /api/write", "required": ["page", "text"],
+     "description": "Writes in the user's notebook, when the user asks for it: makes a page, adds to the end of one, or changes a part of it. Read the page first if you change something in it. Every version is kept, so the user can take it back.",
+     "properties": {
+       "page": {"type": "string", "description": "The page's name. A new name makes a new page"},
+       "text": {"type": "string", "description": "In Markdown. [[Page name]] links to another page"},
+       "replace": {"type": "string", "description": "The part of the page that the text takes the place of, exactly as it is written there, and long enough to be there only once. Without it, the text goes to the end of the page"},
+       "whole": {"type": "boolean", "description": "true: the text takes the place of everything in the page"}}}
   ]
 }

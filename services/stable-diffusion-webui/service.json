@@ -28,5 +28,6 @@
   ],
   "jobs": [
     {"path": "/sdapi/v1/(txt2img|img2img)", "progress": "/sdapi/v1/progress?skip_current_image=true", "step": "state.sampling_step", "total": "state.sampling_steps", "cancel": "POST /sdapi/v1/interrupt"}
-  ]
+  ],
+  "off_limits": "POST /sdapi/v1/(?!txt2img$|img2img$|extra-|png-info$).*|GET /sdapi/v1/(options|cmd-flags)"
 }

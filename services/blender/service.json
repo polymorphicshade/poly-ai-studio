@@ -18,5 +18,6 @@
   "gpu": "(?!)",
   "jobs": [
     {"path": "/api/projects/([^/]+)/run", "follow": "/api/projects/{1}", "at": "run", "cancel": "POST /api/projects/{1}/stop", "adopt": true}
-  ]
+  ],
+  "off_limits": "POST /api/projects/[^/]+/desktop"
 }

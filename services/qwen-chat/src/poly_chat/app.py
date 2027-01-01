@@ -25,6 +25,7 @@ from .engine import Busy, Engine, EngineError, read_vram
 from .models import ModelError, choices, describe, on_disk, parse_chosen
 from .replies import Options, Replies, Reply, file_parts
 from .store import UNTITLED, Store, title_from
+from .studio import Studio
 from .tools import ToolError, Tools, clean_search_url, find as find_on_web, search
 
 # What can be attached: extension -> (kind, media type)
@@ -68,6 +69,7 @@ class SettingsChanges(BaseModel):
     """Only the fields that are given change."""
 
     searxng_url: str | None = Field(None, max_length=500, description="Where SearXNG is, for web search. Empty: off. null: what is set in .env")
+    studio_tools: bool | None = Field(None, description="Whether AI Studio itself is one of the tools: the notebook, pictures, voices and the rest. Counts wherever tools can be turned on")
 
 
 class SearchTest(BaseModel):
@@ -76,7 +78,7 @@ class SearchTest(BaseModel):
 
 class Again(BaseModel):
     effort: Effort = Field("high", description="How much the model thinks before it answers")
-    tools: bool = Field(True, description="Let the model search the web, read web pages and calculate")
+    tools: bool = Field(True, description="Let the model search the web, read web pages, calculate, and use AI Studio, such as the notebook")
     utc_offset: int | None = Field(None, ge=-14 * 60, le=14 * 60, description="Your clock's offset from UTC in minutes, so that the model knows today's date")
     stream: bool = Field(True, description="Send the reply as it is written, as server-sent events. Off: the finished reply, as JSON")
 
@@ -188,7 +190,7 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
         nonlocal store, replies, tools
         store = Store(settings.data_dir)
         # A result takes at most about a sixth of the context.
-        tools = Tools(search_url, min(20000, settings.context // 2))
+        tools = Tools(search_url, min(20000, settings.context // 2), studio=Studio(settings.gateway_url, studio_tools))
         replies = Replies(store, engine, tools)
         preloading = asyncio.create_task(preload_model()) if preload else None
         yield
@@ -207,6 +209,9 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
     def search_url() -> str:
         saved = store.setting("searxng_url")
         return settings.searxng_url if saved is None else saved
+
+    def studio_tools() -> bool:
+        return store.setting("studio_tools") != "off"
 
     def find(chat_id: str) -> dict[str, Any]:
         chat = store.chat(chat_id)
@@ -504,11 +509,13 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
         store.delete_preset(preset_id)
         return {"deleted": preset_id}
 
-    @app.get("/api/settings", tags=["settings"], summary="What can be changed while the server runs")
+    @app.get("/api/settings", tags=["settings"], summary="What can be changed while the server runs",
+             description="`studio_tools` is null if this runs without AI Studio.")
     async def get_settings():
         saved = store.setting("searxng_url")
         return {"searxng_url": _without_password(search_url()), "searxng_url_from_env": saved is None,
-                "searxng_url_in_env": _without_password(settings.searxng_url)}
+                "searxng_url_in_env": _without_password(settings.searxng_url),
+                "studio_tools": studio_tools() if settings.gateway_url else None}
 
     @app.patch("/api/settings", tags=["settings"], summary="Change settings")
     async def change_settings(body: SettingsChanges):
@@ -518,6 +525,8 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
                 store.set_setting("searxng_url", None if body.searxng_url is None else clean_search_url(body.searxng_url))
             except ValueError as e:
                 raise HTTPException(400, str(e)) from e
+        if body.studio_tools is not None:
+            store.set_setting("studio_tools", None if body.studio_tools else "off")
         return await get_settings()
 
     @app.post("/api/settings/test-search", tags=["settings"], summary="Try a web search")
@@ -538,9 +547,10 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
     # ------------------------------------------------------------------ tools
 
     @app.get("/api/tools", tags=["tools"], summary="What the model can use in chats",
-             description="In OpenAI's format, to put into `tools` of `/v1/chat/completions`. `web_search` is only there when a SearXNG address is set.")
+             description="In OpenAI's format, to put into `tools` of `/v1/chat/completions`. `web_search` is only there when a SearXNG address is set, and what uses "
+                         "AI Studio (`studio_help`, `studio_read`, `studio_do`, `notebook_read` and so on) unless `studio_tools` is off in the settings.")
     async def list_tools() -> list[dict[str, Any]]:
-        return tools.definitions()
+        return await tools.definitions()
 
     @app.post("/api/tools/{name}", tags=["tools"], summary="Run a tool",
               description="For programs that let the model use these tools through `/v1/chat/completions`, which leaves running them to the caller. "

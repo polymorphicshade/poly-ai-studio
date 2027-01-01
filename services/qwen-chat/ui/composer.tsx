@@ -179,7 +179,7 @@ export function EffortPicker({ value, onChange }: { value: string; onChange: (ef
 
 export function ToolsSwitch({ checked, onChange, search }: { checked: boolean; onChange: (tools: boolean) => void; /** Whether it can search the web. */ search: boolean }) {
   return (
-    <Label className="ml-1 gap-2 text-xs font-normal" title={search ? "Let the model search the web, read web pages and calculate" : "Let the model read web pages and calculate. For web search, set a SearXNG address in the settings of Qwen Chat."}>
+    <Label className="ml-1 gap-2 text-xs font-normal" title={`Let the model ${search ? "search the web, " : ""}read web pages, calculate, and use AI Studio, such as your notebook.${search ? "" : " For web search, set a SearXNG address in the settings of Qwen Chat."}`}>
       <Switch checked={checked} onCheckedChange={onChange} /> Tools
     </Label>
   )

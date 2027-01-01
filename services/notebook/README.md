@@ -8,6 +8,7 @@ Pages in Markdown that link to each other. You write them, and a language model 
 2. **Add, rename and delete pages** on the left. The box above them searches in all of them.
 3. **Link pages** with `[[Page]]`, `[[Page#Heading]]` or `[[Page|other words]]`; the link button lists the pages there are. A click on a link opens the page, or makes it if there is none. When you rename a page, the links to it follow. Below each page are the pages that link to it.
 4. **Ask the model** on the right: "Put this in order by date", "Make a table of it", "Summarize the attached PDF on a new page", "Which pages mention the garden?". It works on the open page unless you say something else, and only on a part of it if you select that first. With the paper clip, or by dropping them there, you can add up to eight files: pictures, PDFs, text and code.
+5. **Use it from a chat.** With [Tools](../qwen-chat/README.md#ai-studio-as-a-tool) on, Chat, assistants and characters that are agents can search, read and write your pages. What they write is a version by "Chat" in the history.
 
 Markdown here has tables, tasks (`- [ ]`), footnotes, code in colour, and formulas between dollar signs. HTML is shown as text. Pictures on the web are shown as links, because loading them would tell their server about you.
 
@@ -50,7 +51,8 @@ curl $S/pages/Shopping
 | GET / POST | `/api/pages` | All pages · a new one: `name`, `text` |
 | GET / PUT / DELETE | `/api/pages/{name}` | A page · change it: `text`, and `base`, the `version` it was made from · delete it |
 | POST | `/api/pages/{name}/rename` · `…/restore` | Another `name` · make it what it was in a `version` |
-| GET | `/api/search?q=` | Pages with all of these words |
+| POST | `/api/write` | For models in other chats: adds `text` to the end of a `page`, or makes it. With `replace`, it takes the place of that part, and with `whole`, of everything |
+| GET | `/api/search?q=` | Pages with all of these words, or all pages |
 | GET | `/api/history?page=` · `/api/history/{version}` | The versions · what is different in one |
 | POST | `/api/history/{version}/undo` | Take back what was changed in it |
 | GET / PATCH / DELETE | `/api/chat` | What was said and is being done · change some `settings` · forget it |

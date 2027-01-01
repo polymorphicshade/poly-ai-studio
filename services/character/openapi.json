@@ -2211,7 +2211,7 @@
      "agent": {
       "type": "boolean",
       "title": "Agent",
-      "description": "Let the character use all the tools that Qwen Chat has, such as searching the web, reading web pages and calculating. GET /api/qwen-chat/tools lists them",
+      "description": "Let the character use all the tools that Qwen Chat has, such as searching the web, reading web pages, calculating, and using AI Studio, e.g. the notebook. GET /api/qwen-chat/tools lists them",
       "default": false
      },
      "type": {
@@ -2591,7 +2591,7 @@
      "agent": {
       "type": "boolean",
       "title": "Agent",
-      "description": "Let the character use all the tools that Qwen Chat has, such as searching the web, reading web pages and calculating. GET /api/qwen-chat/tools lists them",
+      "description": "Let the character use all the tools that Qwen Chat has, such as searching the web, reading web pages, calculating, and using AI Studio, e.g. the notebook. GET /api/qwen-chat/tools lists them",
       "default": false
      },
      "chat": {
@@ -2989,7 +2989,7 @@
      "agent": {
       "type": "boolean",
       "title": "Agent",
-      "description": "Let the character use all the tools that Qwen Chat has, such as searching the web, reading web pages and calculating. GET /api/qwen-chat/tools lists them",
+      "description": "Let the character use all the tools that Qwen Chat has, such as searching the web, reading web pages, calculating, and using AI Studio, e.g. the notebook. GET /api/qwen-chat/tools lists them",
       "default": false
      }
     },

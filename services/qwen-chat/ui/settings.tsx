@@ -18,6 +18,7 @@ export function SettingsDialog({ open, onOpenChange, settings, presets, reload }
           <DialogDescription>They apply to everyone who uses this AI Studio.</DialogDescription>
         </DialogHeader>
         <WebSearch settings={settings} reload={reload} />
+        <StudioTools settings={settings} reload={reload} />
         <Presets presets={presets} reload={reload} />
         <section className="space-y-2 border-t pt-4">
           <h3 className="font-medium">Export</h3>
@@ -95,6 +96,26 @@ function WebSearch({ settings, reload }: { settings: Settings; reload: () => Pro
         </Button>
       )}
     </form>
+  )
+}
+
+function StudioTools({ settings, reload }: { settings: Settings; reload: () => Promise<void> }) {
+  if (settings.studio_tools === null) return null
+  const change = (studio_tools: boolean) =>
+    attempt(async () => {
+      await send("PATCH", `${API}/settings`, { studio_tools })
+      await reload()
+    })
+  return (
+    <section className="space-y-2 border-t pt-4">
+      <SwitchField
+        label="AI Studio as a tool"
+        hint="Wherever Tools are on, here, for assistants and for characters, the model can look into your notebook and write in it, make pictures, and use the other tabs. It can't delete anything."
+        checked={settings.studio_tools}
+        onChange={change}
+      />
+      <Hint>It also reads web pages, and a page can contain text that tries to steer it. Turn this off if what is in AI Studio must never get out.</Hint>
+    </section>
   )
 }
 

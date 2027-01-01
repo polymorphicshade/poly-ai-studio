@@ -2,12 +2,14 @@ import { cn } from "cn"
 import { ChevronLeft, ChevronRight, FileText, Loader2, Pencil, RotateCw } from "lucide-react"
 import { useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Notice } from "@/components/fields"
+import { StartedJobs } from "@/components/jobs"
 import { Reply } from "@/components/markdown"
 import { useGpuWait } from "@/components/service"
 import { CopyButton, Facts } from "@/components/common"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { attempt } from "@/lib/api"
+import { given as givenTo, jobsOf } from "@/lib/studio-tools"
 import type { Attached, Call, Message, Step } from "./api"
 import type { Chats } from "./chats"
 
@@ -185,6 +187,7 @@ function Theirs({ message, status, last, actions, head, more, versions }: { mess
         <Fold label={running && !message.content ? "Thinking…" : "Thoughts"}>{message.reasoning}</Fold>
       )}
       {message.content && <Reply text={message.content} />}
+      <StartedJobs ids={jobsOf(message.steps.flatMap((step) => step.calls))} />
       {running && !waiting && (!message.content || status) && <Waiting text={status || (message.reasoning ? "Thinking…" : "Reading…")} />}
       {message.status === "error" && <Notice>{message.error}</Notice>}
       {stats.cut_off && <Notice tone="warning">The reply was cut off because it is too long.</Notice>}
@@ -227,16 +230,18 @@ function StepView({ step }: { step: Step }) {
 }
 
 function CallLabel({ call }: { call: Call }) {
-  let given: Record<string, unknown> = {}
-  try {
-    given = JSON.parse(call.arguments || "{}") ?? {}
-  } catch {
-    // The model wrote it wrong, and the result says so.
-  }
+  const given = givenTo(call)
   const known: Record<string, [string, unknown]> = {
     web_search: ["Web search", given.query],
     read_page: ["Page", String(given.url ?? "").replace(/^https?:\/\//, "")],
     calculate: ["Calculation", given.expression],
+    notebook_search: ["Notebook search", given.q || "all pages"],
+    notebook_read: ["Notebook", given.page],
+    notebook_write: ["Written in the notebook", given.page],
+    make_picture: ["Picture", given.prompt],
+    studio_help: ["What AI Studio can do", given.operation || given.service],
+    studio_read: ["AI Studio", given.path],
+    studio_do: ["AI Studio", [given.method, given.path].filter(Boolean).join(" ")],
   }
   const [what, about] = known[call.name] ?? [call.name, ""]
   return (

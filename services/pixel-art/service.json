@@ -23,5 +23,6 @@
   "jobs": [
     {"path": "/api/projects/([^/]+)/run", "follow": "/api/projects/{1}", "at": "run", "cancel": "POST /api/projects/{1}/stop", "adopt": true},
     {"path": "/api/tools/([^/]+)/run", "follow": "/api/runs/{id}", "cancel": "POST /api/runs/{id}/cancel", "adopt": true}
-  ]
+  ],
+  "off_limits": "POST /api/show"
 }

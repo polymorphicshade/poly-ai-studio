@@ -23,7 +23,7 @@ export type ChatRow = { id: string; title: string; updated: number; running: boo
 /** Its model is empty for the configured one. */
 export type Chat = ChatRow & { messages: Message[] }
 export type Preset = { id: number; name: string; text: string; default: boolean }
-export type Settings = { searxng_url: string; searxng_url_from_env: boolean; searxng_url_in_env: string }
+export type Settings = { searxng_url: string; searxng_url_from_env: boolean; searxng_url_in_env: string; /** AI Studio is one of the tools. null: this runs without it. */ studio_tools: boolean | null }
 export type Health = { model: string; context: number }
 
 type Event =

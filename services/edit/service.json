@@ -18,5 +18,6 @@
   "gpu": "/api/projects/[^/]+/changes",
   "jobs": [
     {"path": "/api/projects/([^/]+)/(changes|export)", "follow": "/api/jobs/{id}", "cancel": "DELETE /api/jobs/{id}", "adopt": true}
-  ]
+  ],
+  "off_limits": "POST /api/projects/[^/]+/improve"
 }

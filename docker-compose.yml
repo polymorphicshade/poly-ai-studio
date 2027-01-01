@@ -86,6 +86,7 @@ services:
       CHAT_SERVE_ARGS: ${CHAT_SERVE_ARGS:-}
       HF_TOKEN: ${HF_TOKEN:-}
       HF_HUB_OFFLINE: ${OFFLINE:-0}
+      GATEWAY_URL: http://gateway:8090   # the rest of AI Studio, which the chat can use as a tool
     extra_hosts:
       - host.docker.internal:host-gateway   # so CHAT_SEARXNG_URL can name this machine
     volumes:

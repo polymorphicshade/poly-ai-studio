@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
-KNOWN = {"id", "name", "group", "order", "description", "url", "status", "openapi", "routes", "gpu", "light", "embed", "saves", "bundles", "jobs", "open", "own_models"}
+KNOWN = {"id", "name", "group", "order", "description", "url", "status", "openapi", "routes", "gpu", "light", "embed", "saves", "bundles", "jobs", "open", "own_models", "tools", "off_limits"}
 
 NEVER = "(?!)"                      # a pattern that nothing matches
 
@@ -54,6 +54,16 @@ class Place:
 
 
 @dataclass(frozen=True)
+class Shortcut:
+    """Something common that models in a chat can do with one call, without looking up how: one of ``tools`` in a service.json."""
+    name: str
+    description: str                    # for the model: what it does, and when to use it
+    call: str                           # the request, with the service's own path, e.g. "GET /api/pages/{page}"
+    properties: Mapping[str, Any] = field(default_factory=dict)  # JSON schemas. Those that aren't in the path go to the query or the body
+    required: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Embed:
     """A service's own web UI, which AI Studio shows on the service's tab: ``embed`` in a service.json. It gets a port of its own."""
     setting: str                        # what its settings begin with: with WEBUI, they are WEBUI_PORT, WEBUI_HTTPS_PORT and WEBUI_URL
@@ -81,6 +91,8 @@ class Service:
     own_models: tuple[Place, ...] = ()
     open: str = NEVER                   # GET paths that everyone can use, also while there is a password: their addresses are secrets
     embed: Optional[Embed] = None       # it has a web UI of its own, shown inside AI Studio's
+    tools: tuple[Shortcut, ...] = ()
+    off_limits: str = NEVER             # what models in a chat can't do, e.g. "POST /api/instances.*"; nothing can be deleted anyway
     folder: Optional[Path] = None
 
     @property
@@ -154,12 +166,16 @@ def load_services(folder: Path, env: Mapping[str, str] = os.environ) -> dict[str
         except (TypeError, KeyError) as e:
             raise ValueError(f"{file}: own_models: {e}") from e
         try:
+            tools = tuple(Shortcut(**{**tool, "required": tuple(tool.get("required", ()))}) for tool in data.get("tools", []))
+        except TypeError as e:
+            raise ValueError(f"{file}: tools: {e}") from e
+        try:
             embed = Embed(**data["embed"]) if data.get("embed") else None
         except TypeError as e:
             raise ValueError(f"{file}: embed: {e}") from e
         if embed and (there := (env.get(f"{name}_EMBED_URL") or "").strip() or embed.url):
             embed = replace(embed, url=there.rstrip("/"))
-        services.append(Service(**{**data, "url": url.rstrip("/"), "folder": file.parent, "jobs": jobs, "own_models": own, "embed": embed}))
+        services.append(Service(**{**data, "url": url.rstrip("/"), "folder": file.parent, "jobs": jobs, "own_models": own, "tools": tools, "embed": embed}))
     if not services:
         raise ValueError(f"No service.json files under {folder}")
     return {s.id: s for s in sorted(services, key=lambda s: s.order)}

@@ -11,7 +11,7 @@ from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFi
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from studio_common.agent import Agent
+from studio_common.agent import Agent, ToolError
 from studio_common.attachments import AttachmentError, read_uploads
 from studio_common.chats import Chat, NotFound
 from studio_common.runs import Busy, Runs
@@ -19,7 +19,7 @@ from studio_common.runs import Busy, Runs
 from . import __version__
 from .config import Settings as Config
 from .pages import Notebook, Page, PageError
-from .work import NotebookJob
+from .work import NotebookJob, changed
 
 DESCRIPTION = """A notebook: pages in Markdown that link to each other. People write in them, and so does a language model that is asked to: Qwen Chat, or one of
 Anthropic's or OpenRouter's with a key in the settings of AI Studio.
@@ -44,6 +44,14 @@ class PageText(BaseModel):
     base: str = Field(description="`version` of the page that this was made from. If there is a newer one, nothing is stored, and the answer is 409")
 
 
+class Written(BaseModel):
+    page: str = Field(description="The page's name. There doesn't have to be one yet")
+    text: str = Field(description="In Markdown")
+    replace: str = Field("", description="The part of the page that `text` takes the place of, exactly as it is written there. It has to be there only once. Empty: the text goes to the end of the page")
+    whole: bool = Field(False, description="`text` takes the place of everything in the page")
+    by: str = Field("Chat", max_length=100, description="Who did it, for the history")
+
+
 class NewName(BaseModel):
     name: str
 
@@ -60,7 +68,7 @@ class ChangeSettings(BaseModel):
 def create_app(config: Config, http_client: Any = None) -> FastAPI:
     """``http_client``: for tests, instead of the network to the models."""
     agent, book = Agent(config.gateway_url, http_client), Notebook(config.data_dir / "pages")
-    runs, chat = Runs(agent), Chat(config.data_dir / "chat")
+    runs, chat, writing = Runs(agent), Chat(config.data_dir / "chat"), asyncio.Lock()
 
     async def keep_now_and_then() -> None:
         while True:
@@ -143,8 +151,35 @@ def create_app(config: Config, http_client: Any = None) -> FastAPI:
         runs.must_be_idle(KEY)
         await book.delete(name)
 
+    @app.post("/api/write", tags=["pages"], summary="Write something into a page, as one version")
+    async def write(new: Written):
+        """For the models in other parts of AI Studio, which don't keep the `version` of a page that they have read. It makes the page, adds to its end, or
+        changes a part of it, and can be undone in the history."""
+        runs.must_be_idle(KEY)
+        name = new.page.strip().removeprefix("[[").removesuffix("]]").removesuffix(".md")
+        async with writing:  # a model can ask for several at once
+            await book.keep()  # what people wrote before is a version of its own
+            found = book.find(name)
+            old = book.read(found) if found else None
+            if new.replace and not new.whole:
+                if old is None:
+                    raise PageError(f"There is no page called {name}", 404)
+                try:
+                    text = changed(old.text, [{"old": new.replace, "new": new.text}])
+                except ToolError as e:
+                    raise PageError(str(e)) from e
+            else:
+                text = new.text.replace("\r\n", "\n").strip() + "\n"
+                if old and old.text.strip() and not new.whole:
+                    text = f"{old.text.rstrip()}\n\n{text}"
+            written = await book.write(name, text, old.version if old else "", by_model=True)
+            version = await book.commit_held(f"{'Edit' if old else 'Add'} {written.name}", "", new.by)
+        return {"name": written.name, "characters": len(written.text), "version": version or None}
+
     @app.get("/api/search", tags=["pages"], summary="Find pages with all of these words")
-    async def search(q: str = Query(max_length=200)):
+    async def search(q: str = Query("", max_length=200, description="Empty: all pages, without lines")):
+        if not q:
+            return [{"name": name, "lines": [], "more": 0} for name in book.names()]
         return await asyncio.to_thread(book.search, q)
 
     # ------------------------------------------------------------------ history

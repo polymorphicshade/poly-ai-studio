@@ -1,10 +1,10 @@
-import { Calculator, FileText, Globe, type LucideIcon, Wrench } from "lucide-react"
+import { AppWindow, Calculator, FileText, Globe, Image, type LucideIcon, NotebookText, Wrench } from "lucide-react"
 import { useEffect, useState } from "react"
 import { Hint, SwitchField } from "@/components/fields"
 import { getJson } from "@/lib/api"
 import { toolAbility, toolText, type ToolUse } from "./api"
 
-const ICONS: Record<string, LucideIcon> = { web_search: Globe, read_page: FileText, calculate: Calculator }
+const ICONS: Record<string, LucideIcon> = { web_search: Globe, read_page: FileText, calculate: Calculator, notebook_search: NotebookText, notebook_read: NotebookText, notebook_write: NotebookText, make_picture: Image, studio_help: AppWindow, studio_read: AppWindow, studio_do: AppWindow }
 
 /** Whether a character can use the chat model's tools, and which there are. */
 export function AgentField({ value, onChange }: { value: boolean; onChange: (agent: boolean) => void }) {
@@ -17,7 +17,7 @@ export function AgentField({ value, onChange }: { value: boolean; onChange: (age
       <SwitchField label="Agent" hint="Can use every tool that Qwen Chat has, by itself, before it answers. Replies that need one take longer." checked={value} onChange={onChange} />
       {value && names && (
         <Hint className="pl-11">
-          {names.length ? `Now: ${names.map(toolAbility).join(", ")}.` : "Qwen Chat has no tools at the moment."}
+          {names.length ? `Now: ${[...new Set(names.map(toolAbility))].join(", ")}.` : "Qwen Chat has no tools at the moment."}
           {!names.includes("web_search") && " To search the web, set a SearXNG address in Qwen Chat's settings."}
         </Hint>
       )}

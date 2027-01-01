@@ -6,7 +6,7 @@ A chat and its API for [Qwen4-35B-A3B](https://huggingface.co/Qwen/Qwen4-35B-A3B
 
 - Chat history with search and export. A reply keeps being written if you close the page.
 - Images, videos, PDFs, code and other text files: attach them, paste them or drop them on the page.
-- Tools: the model searches the web (through your own SearXNG), reads web pages and calculates when it needs to.
+- Tools: the model searches the web (through your own SearXNG), reads web pages, calculates, and uses the rest of AI Studio, such as the notebook, when it needs to.
 - Edit a message or regenerate a reply and go on from there. The old versions stay.
 - Saved instructions, such as a role or a style of answer, for single chats or all new ones.
 - Formulas and colored code.
@@ -105,6 +105,22 @@ docker run -d --name searxng --restart unless-stopped -p 8888:8080 -v ./searxng:
 
 The app only reads public web pages, never addresses on your own network. Still, a web page can contain text that tries to steer the model, so check what it says about pages you don't trust.
 
+## AI Studio as a tool
+
+With **Tools** on, the model can also use AI Studio, here, in the Assistant tab, and as a character that is an agent:
+
+- **Notebook.** It searches your pages, reads them, and writes in them when you ask for it. Each time it writes is a version in the notebook's history, which you can undo.
+- **Pictures.** "Make a picture of that" starts one in Qwen Image.
+- **Everything else.** It looks up what the other tabs can do in their API descriptions, and uses that: speech, music, videos, 3D projects, drawings, characters, the files that were made and the jobs that run. For this it needs several steps, and a small model can get them wrong.
+
+Work that needs another model becomes a job. Below the reply you see how it is going, and then the picture, the sound or the video. In this tab, it begins when the reply is finished. An assistant or a character asks the chat model again after each step, so there the reply comes after the work, and the chat model has to load again in between.
+
+It can't delete anything, change settings, write in other chats, or use the coding agents and their terminals. Nor can it look at a picture that was made: for that, attach it to a message.
+
+**What it reads can get out.** The model can read your notes, your files and other chats, and it also opens web pages. Text on a page can try to make it put something private into the address of another page. If that must never happen, turn off **AI Studio as a tool** in the chat's settings, which counts for all three tabs, or **Tools** for that chat.
+
+The tools come from the gateway (`GATEWAY_URL`, which `docker-compose.yml` sets). Without it, the others still work.
+
 ## Claude Code
 
 [Claude Code](https://code.claude.com/docs) can work with this model instead of Claude. Save this as `qwen.json`, with the address of this app:
@@ -185,8 +201,8 @@ If the model runs out of GPU memory, for example on a large image, keep more of 
 | `POST /api/files` | Upload an image, a video or a document to attach to a message |
 | `GET /api/files/{id}/parts` | The same upload as `content` for `/v1/chat/completions`, for programs that have chats of their own. `POST /api/files/{id}/keep` stops it from being deleted after a day, and `DELETE /api/files/{id}` deletes it |
 | `GET`, `POST /api/presets`, `PUT`, `DELETE /api/presets/{id}` | The saved instructions |
-| `GET`, `PATCH /api/settings`, `POST /api/settings/test-search` | The SearXNG address, and a test of it |
-| `GET /api/tools`, `POST /api/tools/{name}` | The tools, for other programs that offer them to the model through `/v1/chat/completions`, and to run one. This is how Character's agents search the web |
+| `GET`, `PATCH /api/settings`, `POST /api/settings/test-search` | The SearXNG address, and a test of it. `studio_tools` turns AI Studio as a tool on and off |
+| `GET /api/tools`, `POST /api/tools/{name}` | The tools, for other programs that offer them to the model through `/v1/chat/completions`, and to run one. This is how assistants and Character's agents use them |
 | `GET /api/health` | What the model is doing: download progress, loaded or not, in use or not |
 | `POST /api/load` | Load the model now |
 | `POST /api/unload` | Free the GPU memory. Answers 409 while a reply is being written; `?wait=true` waits for it instead |

@@ -970,6 +970,7 @@
      "settings"
     ],
     "summary": "What can be changed while the server runs",
+    "description": "`studio_tools` is null if this runs without AI Studio.",
     "operationId": "get_settings_api_settings_get",
     "responses": {
      "200": {
@@ -1064,7 +1065,7 @@
      "tools"
     ],
     "summary": "What the model can use in chats",
-    "description": "In OpenAI's format, to put into `tools` of `/v1/chat/completions`. `web_search` is only there when a SearXNG address is set.",
+    "description": "In OpenAI's format, to put into `tools` of `/v1/chat/completions`. `web_search` is only there when a SearXNG address is set, and what uses AI Studio (`studio_help`, `studio_read`, `studio_do`, `notebook_read` and so on) unless `studio_tools` is off in the settings.",
     "operationId": "list_tools_api_tools_get",
     "responses": {
      "200": {
@@ -1296,7 +1297,7 @@
      "tools": {
       "type": "boolean",
       "title": "Tools",
-      "description": "Let the model search the web, read web pages and calculate",
+      "description": "Let the model search the web, read web pages, calculate, and use AI Studio, such as the notebook",
       "default": true
      },
      "utc_offset": {
@@ -1781,7 +1782,7 @@
      "tools": {
       "type": "boolean",
       "title": "Tools",
-      "description": "Let the model search the web, read web pages and calculate",
+      "description": "Let the model search the web, read web pages, calculate, and use AI Studio, such as the notebook",
       "default": true
      },
      "utc_offset": {
@@ -1891,6 +1892,18 @@
       ],
       "title": "Searxng Url",
       "description": "Where SearXNG is, for web search. Empty: off. null: what is set in .env"
+     },
+     "studio_tools": {
+      "anyOf": [
+       {
+        "type": "boolean"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Studio Tools",
+      "description": "Whether AI Studio itself is one of the tools: the notebook, pictures, voices and the rest. Counts wherever tools can be turned on"
      }
     },
     "type": "object",

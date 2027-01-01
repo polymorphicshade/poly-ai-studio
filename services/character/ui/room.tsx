@@ -6,6 +6,7 @@ import { confirm } from "@/components/dialogs"
 import { AttachButton } from "@/components/attachments"
 import { DictationButton, useDictation } from "@/components/dictation"
 import { Notice, Picker } from "@/components/fields"
+import { StartedJobs } from "@/components/jobs"
 import { useDrop } from "@/components/images"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
@@ -13,6 +14,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { attempt, getJson, request, send } from "@/lib/api"
 import { usePolling, useStored, useVisible } from "@/lib/hooks"
 import { type ServiceStatus, useStatus } from "@/lib/status"
+import { jobsOf } from "@/lib/studio-tools"
 import { type Attachments, PendingFiles, uploaded, useAttachments } from "@services/qwen-chat/ui/composer"
 import { Media } from "@services/qwen-chat/ui/messages"
 import { ToolList } from "./agent"
@@ -507,6 +509,7 @@ function Bubble({ message, character, named, action, doing, voiced, first, playi
           </p>
         )}
         {message.tools.length > 0 && <ToolList tools={message.tools} />}
+        <StartedJobs ids={jobsOf(message.tools)} />
         {message.learned.length > 0 && (
           <p className="text-muted-foreground flex items-start gap-1.5 text-xs">
             <Brain className="mt-0.5 size-3 shrink-0" /> <span>Will remember: {message.learned.join(" ")}</span>

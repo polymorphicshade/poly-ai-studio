@@ -16,5 +16,6 @@
     "/api/godot": "/api"
   },
   "gpu": "(?!)",
-  "open": "/api/play/[\\w-]{20,60}/\\w[\\w.-]*"
+  "open": "/api/play/[\\w-]{20,60}/\\w[\\w.-]*",
+  "off_limits": "(POST|PATCH) /api/games|POST /api/games/[^/]+/agent|PUT /api/games/[^/]+/link"
 }

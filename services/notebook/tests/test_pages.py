@@ -113,3 +113,34 @@ def test_the_end_makes_a_version_of_what_is_left(world, tmp_path):
         client.post("/api/pages", json={"name": "Plan", "text": "one"})
     out = subprocess.run(["git", "-c", "safe.directory=*", "log", "--format=%s"], cwd=folder / "pages", capture_output=True, text=True, check=True).stdout
     assert out.split("\n")[0] == "Add Plan"
+
+
+def test_what_a_chat_writes(world):
+    """POST /api/write is for models that don't know a page's version."""
+    def write(page, text, status=200, **more):
+        r = world.client.post("/api/write", json={"page": page, "text": text, **more})
+        assert r.status_code == status, r.text
+        return r.json()
+
+    made = write("[[Shopping]]", "- milk")
+    assert made["name"] == "Shopping" and world.text("Shopping") == "- milk\n"
+    newest = world.history()[0]
+    assert newest["id"] == made["version"] and newest["title"] == "Add Shopping" and newest["model"] == "Chat"
+    world.write("Shopping", "- milk\n- eggs")  # a person's change is a version of its own
+    write("shopping.md", "## Sunday\n- flour")
+    assert world.text("Shopping") == "- milk\n- eggs\n\n## Sunday\n- flour\n" and [v["model"] for v in world.history()[:2]] == ["Chat", None]
+    write("Shopping", "- six eggs", replace="- eggs")
+    assert "- six eggs" in world.text("Shopping") and "- milk" in world.text("Shopping")
+    for replace, why in (("- tea", "isn't in the page"), ("- ", "times")):
+        assert why in write("Shopping", "x", 422, replace=replace)["detail"]
+    write("Nothing", "x", 404, replace="y")
+    write("a/b", "x", 422)
+    write("Shopping", "nothing", whole=True)
+    assert world.text("Shopping") == "nothing\n"
+    world.client.post(f"/api/history/{world.history()[0]['id']}/undo")
+    assert "- six eggs" in world.text("Shopping")
+
+
+def test_all_pages_without_words(world):
+    world.write("Plan", "one")
+    assert [p["name"] for p in world.client.get("/api/search").json()] == ["Plan", "Welcome"]

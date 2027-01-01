@@ -14,10 +14,12 @@ from typing import Any, Mapping
 import uvicorn
 
 from .app import create_app, create_embed_app, create_inner_app
+from .files import Files
 from .hub import Hub
 from .preferences import Preferences
 from .providers import Providers
 from .services import Embed, load_services
+from .studio import Studio
 
 log = logging.getLogger("uvicorn.error")
 OFF = {"0", "false", "no", "off", ""}
@@ -110,7 +112,8 @@ async def serve(settings: Settings) -> None:
 
         cert, key = certificate(settings.tls_dir, settings.tls_names)
         configs += [uvicorn.Config(app, port=port, ssl_certfile=str(cert), ssl_keyfile=str(key), **common) for app, _, port in apps]
-    configs.append(uvicorn.Config(create_inner_app(hub, preferences, providers), port=settings.lease_port, **common))
+    studio = Studio(hub, ui.state.jobs, Files(settings.outputs_dir, hub.services))
+    configs.append(uvicorn.Config(create_inner_app(hub, preferences, providers, studio), port=settings.lease_port, **common))
 
     servers = [Server(config) for config in configs]
 

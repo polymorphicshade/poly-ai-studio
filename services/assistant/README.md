@@ -26,7 +26,7 @@ Assistants with a character of their own, to talk to on their tab or to build an
 
 **The temperament** is a slider for each mood, as for characters. It colours the words and gives the voice an undertone.
 
-**Thinking and tools.** The assistant's settings say how much it thinks and whether it may use tools. The buttons under the message box change that until you go to another assistant or reload the page. "Off" is the fastest. Searching the web needs a [SearXNG address](../qwen-chat/README.md#web-search) in Qwen Chat. A web page or a document can contain text that tries to steer the model.
+**Thinking and tools.** The assistant's settings say how much it thinks and whether it may use tools. The buttons under the message box change that until you go to another assistant or reload the page. "Off" is the fastest. Searching the web needs a [SearXNG address](../qwen-chat/README.md#web-search) in Qwen Chat. A web page or a document can contain text that tries to steer the model. The tools include [AI Studio itself](../qwen-chat/README.md#ai-studio-as-a-tool): your notebook, pictures and the other tabs.
 
 **The model** is the one Qwen Chat uses, unless you choose another one for the assistant. Going back and forth between assistants with different models takes time, because each has to load.
 

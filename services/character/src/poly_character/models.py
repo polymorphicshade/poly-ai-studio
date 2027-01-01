@@ -91,8 +91,8 @@ class Profile(BaseModel):
     system_message: str = Field("", max_length=30000, description="What the chat model is told before the conversation, instead of the one for all characters. "
                                                                   "`{name}`, `{personality}`, `{memories}` and so on are filled in; what has no place in it isn't "
                                                                   "sent. GET /api/system-message has the shared one and all the places. Empty: the shared one")
-    agent: bool = Field(False, description="Let the character use all the tools that Qwen Chat has, such as searching the web, reading web pages and "
-                                           "calculating. GET /api/qwen-chat/tools lists them")
+    agent: bool = Field(False, description="Let the character use all the tools that Qwen Chat has, such as searching the web, reading web pages, "
+                                           "calculating, and using AI Studio, e.g. the notebook. GET /api/qwen-chat/tools lists them")
 
     @field_validator("name", "tagline", "personality", "backstory", "model", "system_message", mode="before")
     @classmethod

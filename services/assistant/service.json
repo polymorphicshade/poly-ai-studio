@@ -18,5 +18,6 @@
   "gpu": "(?!)",
   "jobs": [
     {"path": "/api/chats/([^/]+)/(messages|regenerate)", "cancel": "POST /api/chats/{1}/stop", "together": true}
-  ]
+  ],
+  "off_limits": "(POST|PUT|PATCH) /api/(chats(/.*)?|speak|transcribe|assistants/[^/]+/(messages|speak))|GET /api/chats/[^/]+/stream"
 }

@@ -24,5 +24,6 @@
   ],
   "jobs": [
     {"path": ".*", "follow": "/api/jobs/{id}", "cancel": "DELETE /api/jobs/{id}", "adopt": true}
-  ]
+  ],
+  "off_limits": "POST /api/(cleanup|queue/.*)|PUT /api/.*"
 }

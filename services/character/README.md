@@ -23,7 +23,7 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 - The microphone button turns speech into text (Whisper).
 - You can change the words of any message, whoever said it, for example to put a mistake right.
 - One system message is for all characters, and you can change it. A character can also have one of its own, and a chat model of its own.
-- A character can be an agent, which searches the web, reads pages and calculates when it needs to.
+- A character can be an agent, which searches the web, reads pages, calculates, and uses the rest of AI Studio, such as your notebook, when it needs to.
 - Replies go on when you close the page. You can stop one, or ask for another one: the old reply stays until the new one is there.
 
 ## The chat rooms
@@ -169,7 +169,7 @@ A character with a temperament hardly ever sounds neutral, so with Qwen TTS and 
 
 **How a message sounds.** The button with the sound waves under a message shows the mood, undertone, tempo, direction and pause of each part, and the voice. Change them and record the message again; the old recording stays until the new one is there. A different voice is only for that message. The next replies go on from the mood that you chose.
 
-**Agents.** With "Agent" on (it is off at first), a character can use every tool that Qwen Chat has: searching the web, once a [SearXNG address](../qwen-chat/README.md#web-search) is set there, reading web pages, and calculating. A tool that is added to Qwen Chat later is there for agents too.
+**Agents.** With "Agent" on (it is off at first), a character can use every tool that Qwen Chat has: searching the web, once a [SearXNG address](../qwen-chat/README.md#web-search) is set there, reading web pages, calculating, and [using AI Studio](../qwen-chat/README.md#ai-studio-as-a-tool): it can look into your notebook or make you a picture, which then is below its message. A tool that is added to Qwen Chat later is there for agents too.
 
 - The character decides by itself when it needs one, and can use several, up to 8 times in a row. Then it answers in its own manner.
 - The chat shows what it is doing at the moment, and under each reply what it used. Point at a line to see what was found.

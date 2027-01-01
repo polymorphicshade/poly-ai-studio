@@ -23,5 +23,6 @@
   "jobs": [
     {"path": "/api/chats/([^/]+)/(messages|regenerate)", "cancel": "POST /api/chats/{1}/stop", "together": true},
     {"path": "/v1/.*", "together": true}
-  ]
+  ],
+  "off_limits": "(POST|PUT|PATCH) .*|GET /v1/.*|GET /api/(settings|export|tools|chats/[^/]+/stream)"
 }

@@ -113,6 +113,7 @@ class Reply:
         self._watchers: set[asyncio.Queue] = set()
         self._status = ""
         self._seconds = 0.0  # spent writing, over all rounds
+        self._tools: list[dict[str, Any]] = []  # those that the model can use; the same for the whole reply
         release = engine.hold()
         self.task = asyncio.create_task(self._write(release))
         # Callbacks, because they also run if the task is cancelled before its first step.
@@ -131,6 +132,8 @@ class Reply:
                 await asyncio.wait({starting})
         self._set_status("")
         self._check_attachments()
+        if self._offers_tools():
+            self._tools = await self.tools.definitions()
         for number in range(MAX_ROUNDS + 1):
             body = await self._fitting_request()
             if "tools" in body and number == MAX_ROUNDS:
@@ -201,7 +204,7 @@ class Reply:
     def _request(self, messages: list[dict[str, Any]], effort: str) -> dict[str, Any]:
         props = self.engine.props
         body = build_request(messages, effort, self.engine.efforts, self._system(), self.store.document, bool((props.get("modalities") or {}).get("vision")))
-        return body | ({"tools": self.tools.definitions()} if self._offers_tools() else {})
+        return body | ({"tools": self._tools} if self._offers_tools() else {})
 
     async def _fitting_request(self) -> dict[str, Any]:
         """The next request to the model. Near the end of the context, the oldest messages are summarized first."""
@@ -236,7 +239,7 @@ class Reply:
                 # A running reply's last results came after the count.
                 return size + used + (sum(_weight(c["result"]) for c in m["steps"][-1]["calls"]) if m["status"] == "running" and m["steps"] else 0)
             size += self._message_size(m)
-        return size + _weight(self._system()) + _weight(messages[start].get("summary")) + 1500 * self._offers_tools()
+        return size + _weight(self._system()) + _weight(messages[start].get("summary")) + (500 + _weight(json.dumps(self._tools))) * self._offers_tools()
 
     def _message_size(self, m: dict[str, Any]) -> int:
         size = 10 + _weight(m["content"]) + _weight(m["reasoning"])

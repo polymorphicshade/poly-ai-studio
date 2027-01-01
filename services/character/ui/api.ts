@@ -1,5 +1,6 @@
 import { getJson } from "@/lib/api"
 import { title } from "@/lib/format"
+import { given as givenTo } from "@/lib/studio-tools"
 import type { Attached } from "@services/qwen-chat/ui/api"
 
 export const API = "/api/character"
@@ -169,18 +170,25 @@ export function mood(parts: Part[]): string | null {
   return steps.filter((step, i) => step !== steps[i - 1]).join(" → ") || null
 }
 
-const ABILITIES: Record<string, string> = { web_search: "search the web", read_page: "read web pages", calculate: "calculate" }
+const ABILITIES: Record<string, string> = {
+  web_search: "search the web",
+  read_page: "read web pages",
+  calculate: "calculate",
+  notebook_search: "use your notebook",
+  notebook_read: "use your notebook",
+  notebook_write: "use your notebook",
+  make_picture: "make pictures",
+  studio_help: "use the rest of AI Studio",
+  studio_read: "use the rest of AI Studio",
+  studio_do: "use the rest of AI Studio",
+}
 /** What a tool is for. Those that are new here go by their name. */
 export const toolAbility = (name: string) => ABILITIES[name] ?? name.replaceAll("_", " ")
 
 /** What a tool was used for, or ``now`` is used for. url: the page that was read. */
-export function toolText({ name, arguments: json }: ToolCall, now = false): { text: string; url?: string } {
-  let given: Record<string, unknown> = {}
-  try {
-    given = Object(JSON.parse(json))
-  } catch {
-    // The model wrote it wrong, which is also why it didn't work.
-  }
+export function toolText(call: ToolCall, now = false): { text: string; url?: string } {
+  const { name } = call
+  const given = givenTo(call)
   const about = (key: string) => (typeof given[key] === "string" ? (given[key] as string) : "")
   if (name === "web_search") return { text: `${now ? "Searching" : "Searched"} the web for “${about("query")}”` }
   if (name === "calculate") return { text: `${now ? "Calculating" : "Calculated"} ${about("expression")}` }
@@ -188,6 +196,13 @@ export function toolText({ name, arguments: json }: ToolCall, now = false): { te
     const url = /^https?:\/\//i.test(about("url")) ? about("url") : undefined
     return { text: `${now ? "Reading" : "Read"} ${about("url").replace(/^https?:\/\/(www\.)?/i, "").replace(/\/$/, "") || "a page"}`, url }
   }
+  if (name === "notebook_search") return { text: `${now ? "Looking" : "Looked"} in your notebook${about("q") && ` for “${about("q")}”`}` }
+  if (name === "notebook_read") return { text: `${now ? "Reading" : "Read"} “${about("page")}” in your notebook` }
+  if (name === "notebook_write") return { text: `${now ? "Writing" : "Wrote"} in your notebook: “${about("page")}”` }
+  if (name === "make_picture") return { text: `${now ? "Asking" : "Asked"} for a picture: ${about("prompt")}` }
+  if (name === "studio_help") return { text: `${now ? "Looking" : "Looked"} up what AI Studio can do` }
+  if (name === "studio_read") return { text: `${now ? "Looking" : "Looked"} at ${about("path")} in AI Studio` }
+  if (name === "studio_do") return { text: `${now ? "Using" : "Used"} AI Studio: ${about("method")} ${about("path")}` }
   return { text: `${now ? "Using" : "Used"} ${toolAbility(name)}` }
 }
 

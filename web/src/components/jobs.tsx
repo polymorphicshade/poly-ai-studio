@@ -1,10 +1,10 @@
 import { cn } from "cn"
 import { ListChecks, Loader2, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
-import { attempt, getJson, send } from "../lib/api"
+import { ApiError, attempt, getJson, send } from "../lib/api"
 import { seconds, title } from "../lib/format"
 import { usePolling } from "../lib/hooks"
-import { doing, isActive, type JobList, JOBS_CHANGED, jobsChanged, removeJob, type ServerJob } from "../lib/jobs"
+import { doing, isActive, type JobList, JOBS_CHANGED, jobsChanged, jobUrl, removeJob, type ServerJob } from "../lib/jobs"
 import { useStatus } from "../lib/status"
 import { tools } from "../tools"
 import { Elapsed } from "./audio-input"
@@ -68,7 +68,8 @@ function List() {
   )
 }
 
-export function JobRow({ job, ahead, onRemove }: { job: ServerJob; ahead: number; onRemove: () => void }) {
+/** large: what was made is there to be looked at, not only to find it. */
+export function JobRow({ job, ahead, onRemove, large }: { job: ServerJob; ahead: number; onRemove: () => void; large?: boolean }) {
   const { status, progress, started, finished } = job
   const active = isActive(job)
   const what = active ? "Cancel" : "Remove from the list"
@@ -97,7 +98,7 @@ export function JobRow({ job, ahead, onRemove }: { job: ServerJob; ahead: number
         </>
       )}
       {status === "error" && <Notice>{job.error}</Notice>}
-      <Outputs job={job} />
+      <Outputs job={job} large={large} />
       {!active && <Facts items={[status === "cancelled" && "Cancelled", finished != null && new Date((finished + ahead) * 1000).toLocaleString(), !!started && !!finished && `took ${seconds(finished - started)}`]} />}
     </li>
   )
@@ -105,7 +106,7 @@ export function JobRow({ job, ahead, onRemove }: { job: ServerJob; ahead: number
 
 const BUTTON = "text-primary text-xs underline"
 
-function Outputs({ job }: { job: ServerJob }) {
+function Outputs({ job, large }: { job: ServerJob; large?: boolean }) {
   const type = job.result?.type ?? ""
   const pictures = new Set(job.jobs.flatMap((j) => (Array.isArray(j.images) ? j.images : [])))
   if (!job.outputs.length) return null
@@ -114,14 +115,47 @@ function Outputs({ job }: { job: ServerJob }) {
       {job.outputs.map((url, i) => {
         if (type.startsWith("audio/")) return <audio key={url} controls preload="none" src={url} className="w-full" />
         const picture = type.startsWith("image/") || pictures.has(url)
+        if (large && !picture && type !== "application/zip") return <video key={url} src={url} controls loop preload="metadata" className="checkerboard max-h-96 rounded-md" />
         return (
           <a key={url} href={url} target="_blank" rel="noreferrer" className={cn(!picture && BUTTON)}>
-            {picture ? <img src={url} alt={`Result ${i + 1}`} loading="lazy" className="checkerboard h-20 rounded-md object-contain" /> : type === "application/zip" ? "Download" : `Open video${job.outputs.length > 1 ? ` ${i + 1}` : ""}`}
+            {picture ? <img src={url} alt={`Result ${i + 1}`} loading="lazy" className={cn("checkerboard rounded-md object-contain", large ? "max-h-96" : "h-20")} /> : type === "application/zip" ? "Download" : `Open video${job.outputs.length > 1 ? ` ${i + 1}` : ""}`}
           </a>
         )
       })}
     </div>
   )
+}
+
+/** Work that a model started for a reply: how it is going, and what came of it. */
+export function StartedJobs({ ids }: { ids: string[] }) {
+  if (!ids.length) return null
+  return (
+    <ul className="space-y-2">
+      {ids.map((id) => (
+        <StartedJob key={id} id={id} />
+      ))}
+    </ul>
+  )
+}
+
+function StartedJob({ id }: { id: string }) {
+  const [job, setJob] = useState<ServerJob | null>(null)
+  const [gone, setGone] = useState(false) // only the last ones are kept; the files are still there
+  const load = async () => {
+    try {
+      setJob(await getJson<ServerJob>(jobUrl(id)))
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 404) setGone(true)
+    }
+  }
+  usePolling(load, 2000, !gone && (!job || isActive(job)))
+  const remove = () =>
+    attempt(async () => {
+      await removeJob(id)
+      setGone(true)
+      jobsChanged()
+    })
+  return job && !gone ? <JobRow job={job} ahead={0} onRemove={remove} large /> : null
 }
 
 /** Jobs that a service with a list of its own doesn't have yet: they wait for the GPU, or were refused when it was their turn. */

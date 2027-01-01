@@ -1556,7 +1556,7 @@
        }
       ],
       "title": "Tools",
-      "description": "Let the model search the web, read web pages and calculate. null: as set for the assistant"
+      "description": "Let the model search the web, read web pages, calculate, and use AI Studio, such as the notebook. null: as set for the assistant"
      },
      "speak": {
       "type": "boolean",
@@ -1698,7 +1698,7 @@
      "tools": {
       "type": "boolean",
       "title": "Tools",
-      "description": "Let the assistant search the web, read web pages and calculate, unless a message says something else. GET /api/qwen-chat/tools lists what there is",
+      "description": "Let the assistant search the web, read web pages, calculate, and use AI Studio, such as the notebook, unless a message says something else. GET /api/qwen-chat/tools lists what there is",
       "default": true
      },
      "remembers": {
@@ -1889,7 +1889,7 @@
      "agent": {
       "type": "boolean",
       "title": "Agent",
-      "description": "Let the character use all the tools that Qwen Chat has, such as searching the web, reading web pages and calculating. GET /api/qwen-chat/tools lists them",
+      "description": "Let the character use all the tools that Qwen Chat has, such as searching the web, reading web pages, calculating, and using AI Studio, e.g. the notebook. GET /api/qwen-chat/tools lists them",
       "default": false
      },
      "type": {
@@ -2165,7 +2165,7 @@
        }
       ],
       "title": "Tools",
-      "description": "Let the model search the web, read web pages and calculate. null: as set for the assistant"
+      "description": "Let the model search the web, read web pages, calculate, and use AI Studio, such as the notebook. null: as set for the assistant"
      },
      "speak": {
       "type": "boolean",
@@ -2245,7 +2245,7 @@
        }
       ],
       "title": "Tools",
-      "description": "Let the model search the web, read web pages and calculate. null: as set for the assistant"
+      "description": "Let the model search the web, read web pages, calculate, and use AI Studio, such as the notebook. null: as set for the assistant"
      },
      "speak": {
       "type": "boolean",
@@ -2541,7 +2541,7 @@
      "tools": {
       "type": "boolean",
       "title": "Tools",
-      "description": "Let the assistant search the web, read web pages and calculate, unless a message says something else. GET /api/qwen-chat/tools lists what there is",
+      "description": "Let the assistant search the web, read web pages, calculate, and use AI Studio, such as the notebook, unless a message says something else. GET /api/qwen-chat/tools lists what there is",
       "default": true
      },
      "remembers": {

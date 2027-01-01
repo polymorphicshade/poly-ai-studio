@@ -1,4 +1,4 @@
-"""What the model can do besides writing: search the web (through SearXNG), read web pages and calculate."""
+"""What the model can do besides writing: search the web (through SearXNG), read web pages, calculate, and use AI Studio."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ from typing import Any, Callable, Iterable, NamedTuple, Optional
 
 import httpx
 
+from .studio import Studio, StudioError
 from .web_pages import PageError, read_page
 
 RESULTS = 8  # per search
@@ -45,13 +46,14 @@ CALCULATE = _tool(
 
 
 class Tools:
-    def __init__(self, search_url: Callable[[], str], max_chars: int = 20000, transport: Optional[httpx.AsyncBaseTransport] = None):
+    def __init__(self, search_url: Callable[[], str], max_chars: int = 20000, transport: Optional[httpx.AsyncBaseTransport] = None, studio: Optional[Studio] = None):
+        self.studio = studio          # None: no tools of AI Studio
         self.search_url = search_url  # where SearXNG is; empty: no web search
         self.max_chars = max_chars    # of one result, so that it doesn't fill the chat's context
         self.transport = transport
 
-    def definitions(self) -> list[dict[str, Any]]:
-        return [*([WEB_SEARCH] if self.search_url() else []), READ_PAGE, CALCULATE]
+    async def definitions(self) -> list[dict[str, Any]]:
+        return [*([WEB_SEARCH] if self.search_url() else []), READ_PAGE, CALCULATE, *(await self.studio.definitions() if self.studio else [])]
 
     async def run(self, name: str, arguments: str) -> str:
         """Runs a tool the way the model asked for it. Raises ToolError if that doesn't work out."""
@@ -70,6 +72,14 @@ class Tools:
             if not query:
                 raise ToolError("The query is missing")
             return (await search(self.search_url(), query, given.get("time_range"), self.transport))[:self.max_chars]
+        if self.studio and any(t["function"]["name"] == name for t in await self.studio.definitions()):
+            try:
+                result, failed = await self.studio.run(name, given, self.max_chars)
+            except StudioError as e:
+                raise ToolError(str(e)) from e
+            if failed:
+                raise ToolError(result)
+            return result
         raise ToolError(f"There is no tool called {name}")
 
     async def _read_page(self, url: str, start: Any) -> str:

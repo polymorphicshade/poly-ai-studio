@@ -57,7 +57,7 @@ class Memory(BaseModel):
 
 class Again(BaseModel):
     effort: Optional[Effort] = Field(None, description="How much the model thinks before it answers. null: as set for the assistant")
-    tools: Optional[bool] = Field(None, description="Let the model search the web, read web pages and calculate. null: as set for the assistant")
+    tools: Optional[bool] = Field(None, description="Let the model search the web, read web pages, calculate, and use AI Studio, such as the notebook. null: as set for the assistant")
     speak: bool = Field(True, description="Also record the reply, if the assistant has a voice")
     context: str = Field("", max_length=16000, description="What your app knows about this moment and the assistant should know for this reply, e.g. 'The app shows the "
                          "recipe Carbonara, step 3 of 7. The timer has 4 minutes left.' It isn't stored: send it again with the next message if it still counts")
