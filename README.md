@@ -93,7 +93,7 @@ Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusi
 |---|---|
 | `/v1` | Qwen Chat, for programs made for OpenAI's or Anthropic's API |
 | `/api/qwen-chat` | Qwen Chat: chats, files, saved instructions |
-| `/api/character` | Characters, their chats and memories. `POST /api/character/chats/{id}/messages` with `"wait": true` returns the reply, and `…/turn` lets a character speak without a message from you |
+| `/api/character` | Characters, their chats and memories. `POST /api/character/chats/{id}/messages` with `"wait": true` returns the reply, and `…/turn` lets a character speak without a message from you. `…/generate` lets the characters play out a story by themselves |
 | `/api/assistant` | Assistants for your own apps, their chats and memories. `POST /api/assistant/chats/{id}/messages` streams the reply, or returns it whole with `"stream": false` |
 | `/api/chatterbox`, `/api/qwen-tts` | Speech. The answer is the audio; its details are in the `X-TTS-Metadata` header |
 | `/api/stable-audio`, `/api/ace-step` | Sound effects and music. The answer is the audio, as for speech. `POST /api/ace-step/write` writes a song's description and lyrics |

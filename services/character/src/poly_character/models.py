@@ -15,7 +15,9 @@ Pace = Literal["very_slow", "slow", "normal", "fast", "very_fast"]
 
 YOU = "user"      # the key of what you do, next to the ids of the characters
 NARRATOR = "narrator"  # who tells what happens, without being in the chat
+DIRECTOR = "director"  # who reads what you want to happen in a story. The characters don't
 MOST_IN_CHAT = 8  # characters
+MOST_MESSAGES = 100  # of a story
 Action = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 Context = Annotated[str, StringConstraints(strip_whitespace=True, max_length=4000)]
 

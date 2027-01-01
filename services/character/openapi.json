@@ -1197,7 +1197,7 @@
      "chat"
     ],
     "summary": "The conversation",
-    "description": "The newest messages, oldest first. ``state`` is ``thinking`` while a character writes, ``speaking`` while a message that is\nalready there is being recorded (``recording`` says which), else ``idle``. ``speaker`` is who writes, or was the last one to be asked, null while the\nchat model finds out whom you are talking to, ``next`` who else is going to answer you after that, and ``replacing`` the message that makes way for the new one. ``context`` of a message is what was\nhappening from there on, or null if that was the same as before. ``yours``: you wrote it, for yourself, a character or the narrator. ``using`` is\nthe tool that an agent uses at this moment, and ``tools`` of a message those it used for it. ``error`` says why there is no reply.",
+    "description": "The newest messages, oldest first. ``state`` is ``thinking`` while a character writes, ``speaking`` while a message that is\nalready there is being recorded (``recording`` says which), else ``idle``. ``speaker`` is who writes, or was the last one to be asked, null while the\nchat model finds out whom you are talking to, ``next`` who else is going to answer you after that, and ``replacing`` the message that makes way for the new one. ``context`` of a message is what was\nhappening from there on, or null if that was the same as before. ``yours``: you wrote it, for yourself, a character or the narrator. ``using`` is\nthe tool that an agent uses at this moment, and ``tools`` of a message those it used for it. ``error`` says why there is no reply. ``story`` is there while the characters play one out, or after it failed: the ``length`` it can have,\nand how many messages are ``left``. What you wanted to happen in it is a message with the ``role`` ``director``.",
     "operationId": "messages_api_chats__chat_id__messages_get",
     "parameters": [
      {
@@ -1463,12 +1463,63 @@
     }
    }
   },
+  "/api/chats/{chat_id}/generate": {
+   "post": {
+    "tags": [
+     "chat"
+    ],
+    "summary": "Let the characters play out a story",
+    "description": "By themselves, one message after the other, like a scene in a video game. Before each, the chat model decides what happens, which the narrator tells, who speaks next,\nand what that one's message is for, which only this character gets to know. It goes on until what you asked for has happened, until ``length`` is reached, or until you\nstop it. What you say in between becomes part of it.",
+    "operationId": "generate_api_chats__chat_id__generate_post",
+    "parameters": [
+     {
+      "name": "chat_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Chat Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Story"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/chats/{chat_id}/stop": {
    "post": {
     "tags": [
      "chat"
     ],
-    "summary": "Stop writing or recording the reply",
+    "summary": "Stop writing or recording the reply, and the story",
     "operationId": "stop_api_chats__chat_id__stop_post",
     "parameters": [
      {
@@ -3137,6 +3188,47 @@
      "parts"
     ],
     "title": "Speech"
+   },
+   "Story": {
+    "properties": {
+     "speak": {
+      "type": "boolean",
+      "title": "Speak",
+      "description": "Also record the reply, if the character has a voice",
+      "default": true
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when the reply (and its recording) is done, instead of at once",
+      "default": false
+     },
+     "utc_offset": {
+      "type": "integer",
+      "maximum": 1440.0,
+      "minimum": -1440.0,
+      "title": "Utc Offset",
+      "description": "Your time zone in minutes from UTC, so that the character knows what time it is",
+      "default": 0
+     },
+     "text": {
+      "type": "string",
+      "maxLength": 8000,
+      "title": "Text",
+      "description": "What is to happen, e.g. 'They find out that one of them took the money, and Teo confesses'. The characters don't get to know it. Empty: the last story goes on, or if there was none, whatever fits happens",
+      "default": ""
+     },
+     "length": {
+      "type": "integer",
+      "maximum": 100.0,
+      "minimum": 1.0,
+      "title": "Length",
+      "description": "How many messages the characters write at most. The story can end earlier, but not before half of them or 6",
+      "default": 12
+     }
+    },
+    "type": "object",
+    "title": "Story"
    },
    "SystemMessage": {
     "properties": {

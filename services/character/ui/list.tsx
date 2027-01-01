@@ -17,7 +17,7 @@ function when(seconds: number): string {
 function preview({ last, state, characters }: Chat, people: Character[]): string {
   if (state === "thinking") return "typing…"
   if (!last) return "No messages yet"
-  const speaker = last.role === "user" ? "You" : last.role === "narrator" ? "Narrator" : characters.length > 1 && people.find((p) => p.id === last.character_id)?.name
+  const speaker = last.role === "user" ? "You" : last.role === "narrator" ? "Narrator" : last.role === "director" ? "Story" : characters.length > 1 && people.find((p) => p.id === last.character_id)?.name
   return `${speaker ? `${speaker}: ` : ""}${last.text.replaceAll("*", "")}`
 }
 

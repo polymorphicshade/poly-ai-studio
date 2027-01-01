@@ -48,6 +48,8 @@ class Gateway(httpx.AsyncBaseTransport):
         self.answers = []           # what the chat model says next, or a list of tools it uses first; when empty, an echo
         self.addressed = []         # whom it thinks you are talking to, a name or a list; when empty, it can't tell
         self.choosing = []          # the requests that ask for that
+        self.steps = []             # how a story goes on: (narration, name, cue); when empty, it can't tell
+        self.directing = []         # the requests that ask for that
         self.tools = [SEARCH, CALCULATE]
         self.used = []              # the tools that ran
         self.results = {}           # what they find
@@ -98,6 +100,10 @@ class Gateway(httpx.AsyncBaseTransport):
             self.choosing.append(json.loads(body))
             names = self.addressed.pop(0) if self.addressed else []
             text = json.dumps({"characters": names if isinstance(names, list) else [names]})
+            return httpx.Response(200, text=f"data: {json.dumps({'choices': [{'delta': {'content': text}}]})}\n\ndata: [DONE]\n\n")
+        if path == "/v1/chat/completions" and b'"scene_step"' in body:
+            self.directing.append(json.loads(body))
+            text = json.dumps(dict(zip(("narration", "next", "cue"), self.steps.pop(0)))) if self.steps else "{}"
             return httpx.Response(200, text=f"data: {json.dumps({'choices': [{'delta': {'content': text}}]})}\n\ndata: [DONE]\n\n")
         if path == "/v1/chat/completions":
             self.chats.append(json.loads(body))

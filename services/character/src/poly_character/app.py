@@ -16,7 +16,7 @@ from .attachments import MOST_FILES, Attachments, FileId
 from .config import Settings
 from .files import as_file, avatar as to_avatar, read_upload
 from .mind import ALWAYS, PLACES, SYSTEM_MESSAGE
-from .models import NARRATOR, YOU, Action, Cast, CharacterFile, Context, Manner, Me, NewCharacter, NewChat, Part, Profile, SavedMemory, ScenarioFile, Scene, Voice
+from .models import MOST_MESSAGES, NARRATOR, YOU, Action, Cast, CharacterFile, Context, Manner, Me, NewCharacter, NewChat, Part, Profile, SavedMemory, ScenarioFile, Scene, Voice
 from .rooms import Nothing, Rooms
 from .speech import speakable
 from .store import NotFound, Store
@@ -47,6 +47,12 @@ class Answer(How):
 
 class Turn(How):
     character_id: Optional[str] = Field(None, description="Who speaks. null: the one after the character who spoke last, in the order of the chat's ``characters``")
+
+
+class Story(How):
+    text: Annotated[str, StringConstraints(strip_whitespace=True, max_length=8000)] = Field("", description="What is to happen, e.g. 'They find out that one of them took the "
+        "money, and Teo confesses'. The characters don't get to know it. Empty: the last story goes on, or if there was none, whatever fits happens")
+    length: int = Field(12, ge=1, le=MOST_MESSAGES, description="How many messages the characters write at most. The story can end earlier, but not before half of them or 6")
 
 
 class NewMessage(Answer):
@@ -383,7 +389,8 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
         already there is being recorded (``recording`` says which), else ``idle``. ``speaker`` is who writes, or was the last one to be asked, null while the
         chat model finds out whom you are talking to, ``next`` who else is going to answer you after that, and ``replacing`` the message that makes way for the new one. ``context`` of a message is what was
         happening from there on, or null if that was the same as before. ``yours``: you wrote it, for yourself, a character or the narrator. ``using`` is
-        the tool that an agent uses at this moment, and ``tools`` of a message those it used for it. ``error`` says why there is no reply."""
+        the tool that an agent uses at this moment, and ``tools`` of a message those it used for it. ``error`` says why there is no reply. ``story`` is there while the characters play one out, or after it failed: the ``length`` it can have,
+        and how many messages are ``left``. What you wanted to happen in it is a message with the ``role`` ``director``."""
         return conversation(chat_id, limit, before)
 
     @app.post("/api/chats/{chat_id}/messages", tags=["chat"], status_code=201, summary="Say something in a chat")
@@ -421,7 +428,18 @@ def create_app(settings: Settings, transport: Optional[httpx.AsyncBaseTransport]
             await rooms.settled(chat_id)
         return conversation(chat_id, 100)
 
-    @app.post("/api/chats/{chat_id}/stop", tags=["chat"], summary="Stop writing or recording the reply")
+    @app.post("/api/chats/{chat_id}/generate", tags=["chat"], summary="Let the characters play out a story")
+    async def generate(chat_id: str, story: Story):
+        """By themselves, one message after the other, like a scene in a video game. Before each, the chat model decides what happens, which the narrator tells, who speaks next,
+        and what that one's message is for, which only this character gets to know. It goes on until what you asked for has happened, until ``length`` is reached, or until you
+        stop it. What you say in between becomes part of it."""
+        store.chat(chat_id)
+        await rooms.generate(chat_id, story.text, story.length, story.speak, story.utc_offset)
+        if story.wait:
+            await rooms.settled(chat_id)
+        return conversation(chat_id, 100)
+
+    @app.post("/api/chats/{chat_id}/stop", tags=["chat"], summary="Stop writing or recording the reply, and the story")
     async def stop(chat_id: str):
         store.chat(chat_id)
         await rooms.stop(chat_id)

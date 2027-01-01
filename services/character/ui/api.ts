@@ -36,17 +36,19 @@ export type Actions = Record<string, string>
 export const YOU = "user"
 /** Who tells what happens, without being in the chat. */
 export const NARRATOR = "narrator"
+/** Nobody: the characters play out among themselves what you write. Only the chat model that directs them gets to know it. */
+export const DIRECTOR = "director"
 /** characters: everyone in it. The first one, which is character_id too, says the first message. */
 export type Chat = Scene & { id: string; character_id: string; characters: string[]; actions: Actions; /** What is happening around them. */ context: string; created: number; state: State; error: string | null; last: { role: Role; text: string; created: number; character_id: string | null } | null }
 export type Character = Profile & { id: string; avatar: number | null; created: number; chats: Chat[] }
-export type Role = "user" | "character" | "narrator"
+export type Role = "user" | "character" | "narrator" | "director"
 /** How a stretch of a reply is said: its mood, the one that shines through, and the seconds of silence before it. */
 export type Manner = { emotion: string; intensity: string; delivery: string; pace: string; direction: string; pause: number; undertone: string; undertone_intensity: string }
 export type Part = Manner & { text: string }
 export type Message = {
   id: number
   role: Role
-  /** You wrote it, for yourself, a character or the narrator. */
+  /** You wrote it, for yourself, a character or the narrator, or as what is to happen in a story. */
   yours: boolean
   /** Who said it, and the name, which is still there when the character isn't. null: you, or the narrator. */
   character_id: string | null
@@ -75,8 +77,8 @@ export type Message = {
 export type ToolCall = { name: string; arguments: string }
 export type ToolUse = ToolCall & { result: string; error: boolean }
 /** speaker: who writes, or was the last one to be asked. null: it is still to be found out whom you mean. next: who else answers you after that. replacing: the message that makes way for the new one. recording: the message that is being
- * recorded, while speaking. using: the tool that an agent uses at the moment, while thinking. */
-export type Conversation = { messages: Message[]; total: number; actions: Actions; context: string; state: State; speaker: string | null; next: string[]; replacing: number | null; recording: number | null; using: ToolCall | null; error: string | null }
+ * recorded, while speaking. using: the tool that an agent uses at the moment, while thinking. story: what the characters play out by themselves, with the messages it can have and how many are left. Still there after an error. */
+export type Conversation = { messages: Message[]; total: number; actions: Actions; context: string; state: State; speaker: string | null; next: string[]; replacing: number | null; recording: number | null; using: ToolCall | null; error: string | null; story: { length: number; left: number } | null }
 /** chat_id: the chat it belongs to; null: the character has it in every chat. */
 export type Memory = { id: number; text: string; learned: boolean; chat_id: string | null }
 
@@ -117,7 +119,7 @@ export function findRooms(rooms: Chat[], people: { id: string; name: string }[],
 export function newActions(messages: Pick<Message, "role" | "character_id" | "action">[]): string[] {
   const before: Actions = {}
   return messages.map(({ role, character_id, action }) => {
-    if (role === "narrator") return ""
+    if (role === "narrator" || role === "director") return ""
     const who = character_id ?? YOU
     const same = action === (before[who] ?? "")
     before[who] = action

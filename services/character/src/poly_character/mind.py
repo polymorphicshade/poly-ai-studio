@@ -11,11 +11,11 @@ import json
 import re
 import time
 from difflib import SequenceMatcher
-from typing import Any, Mapping, Optional, Sequence, Union, get_args
+from typing import Any, Mapping, NamedTuple, Optional, Sequence, Union, get_args
 
 from pydantic import BaseModel
 
-from .models import YOU, Delivery, Emotion, Intensity, Pace, Part, ToolUse
+from .models import DIRECTOR, YOU, Delivery, Emotion, Intensity, Pace, Part, ToolUse
 from .speech import TONES
 
 MAX_PARTS = 6               # of a reply, each said in its own way
@@ -31,6 +31,7 @@ PICTURE, VIDEO = 4000, 20000  # tokens at most
 MAX_ROUNDS = 8              # of using tools for one reply
 KEPT_RESULT = 2000          # characters of what a tool found that the character still has in later replies
 SEEN_BY_CHOOSER = 12        # messages that say whom you are talking to
+SEEN_BY_DIRECTOR = 30       # messages that say how a story goes on
 MAX_PAST = 300              # characters of what was happening once, which only has to be recalled
 TRIMMED = "(Removed to make room. Use the tool again if it is needed.)"
 
@@ -158,6 +159,31 @@ ADDRESSED = """- Without any of that, it is for a single one, even if others mig
 ADDRESSED_BY_CHARACTER = """
 - "{person}" can be meant as well. If it is only for "{person}", choose "{person}": then no character answers."""
 ADDRESSED_BY_NARRATOR = """- "{sender}" isn't in the chat. It tells what happens. Choose the one who is told to do something or to whom it happens, or all of them if it is several. Otherwise choose the single one who has most reason to say something about it."""
+
+THE_END = "(the end)"
+DIRECT = """You direct a scene that plays out between the characters below, like one in a film or a video game, while "{person}" watches. You don't write what the characters say: each of them does that, and only knows what was said and what the narrator told. After every message you decide on the next step. Answer with JSON:
+- narration: what happens before the next message, told by a narrator: someone arrives, something breaks, time passes, they go somewhere else. One or two sentences in the present tense, without anyone's words. Mostly there is nothing to tell: then leave it empty.
+- next: who speaks next: whoever was spoken to, has most reason to react, or hasn't had a part for a while.
+- cue: tells that character, and nobody else, what this message is for: what the character wants, reveals, asks, decides or feels. One short sentence, and not the words to say.
+
+How to direct:
+- What "{person}" asked for is the story. Bring it about step by step, in the order it was asked for, and leave nothing out. What it leaves open is yours to invent, so that it fits the characters and the situation.
+- Every message moves the story on: a new fact, a decision, a quarrel, a surprise, a change of mood. Don't let the characters repeat themselves, agree in circles or say goodbye again and again.
+- Go on from what was really said last, even if you had something else in mind. What "{person}" says in between is part of the story too.
+- The characters stay who they are, and have reasons for what they do.
+- Write the narration and the cue in the language of the chat, or if nothing was said yet, in that of what was asked for.{ending}
+
+The characters:
+{cast}"""
+ENDING = """
+- "{end}" as next ends the scene. Choose it when all that was asked for has happened and nothing is left to say, and not before."""
+NOTHING_ASKED = "Nothing in particular. Let something happen that fits the characters, the situation and what was said so far."
+
+# What a character is told at the very end while a story plays out.
+SCENE_ON = """(A scene is playing out, like one in a film or a video game, and the person at the other end watches it. {name} speaks to {whom}, and not to the person at the other end, unless that person has just said something to {name}.{cue})"""
+CUE = """
+This is what {name}'s message is for, and nobody else knows it: {cue}
+Do it the way {name} would, as an answer to what was said last. Don't announce it, and don't tell where the story is going."""
 
 WHO = (("personality", "Personality"), ("backstory", "Backstory"))
 SCENE = (("style", "How {name} talks"), ("situation", "The situation"), ("user", "Who the other person is"))
@@ -304,7 +330,7 @@ def later(before: float, now: float, utc_offset: int) -> str:
 
 def _changed(message: dict[str, Any], doing: dict[str, str]) -> str:
     """What whoever says this does, if that is something else than before. ``doing`` has what everyone did before, and is brought up to date."""
-    if message["role"] == "narrator":
+    if message["role"] in ("narrator", DIRECTOR):
         return ""
     who, name = (YOU, PERSON) if message["role"] == "user" else (message["character_id"], message["name"])
     before, doing[who] = doing.get(who, ""), message["action"]
@@ -537,6 +563,67 @@ def read_addressees(text: str, cast: Sequence[dict[str, Any]]) -> list[str]:
         name = name.strip(' ".').casefold() if isinstance(name, str) else ""
         found += ids.values() if name == EVERYONE else [ids[name]] if name in ids else [YOU] if name == PERSON.casefold() else []
     return list(dict.fromkeys(found))
+
+
+def who_is_next(cast: Sequence[dict[str, Any]], messages: Sequence[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Who can speak next in a story, in the order of the chat after the one who spoke last. Not that one right away, unless there is nobody else."""
+    ids = [c["id"] for c in cast]
+    spoke = next((ids.index(m["character_id"]) for m in reversed(messages) if m["character_id"] in ids), len(ids) - 1)
+    able = [*cast[spoke + 1:], *cast[:spoke + 1]]
+    return able[:-1] if len(able) > 1 and messages and messages[-1]["character_id"] == able[-1]["id"] else able
+
+
+def step_request(cast: Sequence[dict[str, Any]], able: Sequence[dict[str, Any]], chat: dict[str, Any], summary: str, messages: list[dict[str, Any]], usual: dict[str, Any],
+                 wanted: str, left: int, can_end: bool) -> dict[str, Any]:
+    """Asks how a story goes on. ``cast``: everyone in the chat, and ``able`` those who can speak next. ``usual``: whose chat model is the one most likely to be
+    loaded. ``wanted``: what you want to happen. ``left``: how many messages can follow."""
+    labels = {YOU: PERSON} | {c["id"]: label for c, label in zip(cast, _labels(cast))}
+    about = "\n".join(f"- {labels[c['id']]}{': ' if c['tagline'] or c['personality'] else ''}{' '.join(filter(None, [c['tagline'], _ends(c['personality'], 300)]))}" for c in cast)
+    said = "\n".join(f"(Asked for at this point: {_ends(m['text'], 300)})" if m["role"] == DIRECTOR else f"{labels.get(m['character_id']) or _by(m)}: {_ends(_named(m), 400)}" for m in messages)
+    actions = "\n".join(f"- {label}: {chat['actions'][who]}" for who, label in labels.items() if chat["actions"].get(who))
+    now = [f"{title}:\n{text}" for title, text in (
+        ("The situation at the start", chat["situation"]), (f'Who "{PERSON}" is', chat["user"]), ("What was said before the messages below", summary),
+        ("The chat", said or "(Nothing was said yet.)"), ("What is happening", chat["context"]), ("What everyone is doing", actions),
+        (f'What "{PERSON}" asked for', wanted or NOTHING_ASKED)) if text]
+    now.append("The next message is the last one. Let it bring the scene to a close." if left == 1 else
+               f"At most {left} more messages can follow.{' Bring the scene to its end by then.' if left <= 4 else ''}")
+    now.append("What is the next step?")
+    options = [labels[c["id"]] for c in able] + ([THE_END] if can_end else [])
+    return {
+        **_model(usual),
+        "messages": [{"role": "system", "content": DIRECT.format(person=PERSON, cast=about, ending=ENDING.format(end=THE_END) if can_end else "")},
+                     {"role": "user", "content": "\n\n".join(now)}],
+        "reasoning_effort": "off", "max_tokens": 500, "temperature": 0.8, "top_p": 0.95,
+        "response_format": form("scene_step", narration={"type": "string"}, next={"type": "string", "enum": options}, cue={"type": "string"}),
+    }
+
+
+class Step(NamedTuple):
+    """How a story goes on."""
+
+    narration: str = ""
+    speaker: str = ""   # the id of a character. Empty: the model didn't name one who can speak
+    cue: str = ""
+    end: bool = False
+
+
+def read_step(text: str, cast: Sequence[dict[str, Any]], able: Sequence[dict[str, Any]], can_end: bool) -> Step:
+    """Makes the best of it. A story can go on without what can't be read."""
+    data = load(bare(text))
+    if not isinstance(data, dict):
+        return Step()
+    narration, name, cue = (" ".join(data[key].split()) if isinstance(data.get(key), str) else "" for key in ("narration", "next", "cue"))
+    narration = re.sub(rf"^{TELLER}:\s*", "", narration.strip("[]*() "), flags=re.I)
+    ids = {label.casefold(): c["id"] for c, label in zip(cast, _labels(cast))}
+    speaker = ids.get(name.casefold(), "")
+    return Step(narration[:2000], speaker if any(c["id"] == speaker for c in able) else "", cue[:500], can_end and name.casefold() == THE_END)
+
+
+def on_cue(request: dict[str, Any], name: str, cue: str, alone: bool) -> dict[str, Any]:
+    """The ``request`` for a reply, for a character in a story. ``cue``: what the message is for, if that is known."""
+    *turns, last = request["messages"]
+    told = SCENE_ON.format(name=name, whom="whoever is there in the story, or thinks out loud" if alone else "the other characters", cue=CUE.format(name=name, cue=cue) if cue else "")
+    return request | {"messages": [*turns, last | {"content": f"{last['content']}\n\n{told}"}]}
 
 
 def tool_request(request: dict[str, Any], tools: list[dict[str, Any]], rounds: list[list[ToolUse]], context: int, last: bool = False) -> dict[str, Any]:

@@ -16,7 +16,7 @@ import { type ServiceStatus, useStatus } from "@/lib/status"
 import { type Attachments, PendingFiles, uploaded, useAttachments } from "@services/qwen-chat/ui/composer"
 import { Media } from "@services/qwen-chat/ui/messages"
 import { ToolList } from "./agent"
-import { type Actions, API, audioUrl, avatarUrl, castOf, type Character, type Chat, chatName, directions, EMPTY_PROFILE, type Me, type Message, mood, NARRATOR, names, narration, newActions, toolText, YOU } from "./api"
+import { type Actions, API, audioUrl, avatarUrl, castOf, type Character, type Conversation, type Chat, chatName, DIRECTOR, directions, EMPTY_PROFILE, type Me, type Message, mood, NARRATOR, names, narration, newActions, toolText, YOU } from "./api"
 import { Avatar, Avatars } from "./avatar"
 import { usePlayer } from "./player"
 import { useConversation } from "./rooms"
@@ -75,6 +75,11 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
     player.unlock()
     return attempt(() => refresh(() => send("POST", `${base}/turn`, { character_id: id, ...how })))
   }
+  /** Lets the characters play out a story by themselves. Without a text, the last one goes on. */
+  const generate = (text: string, length: number) => {
+    player.unlock()
+    return attempt(() => refresh(() => send("POST", `${base}/generate`, { text, length, ...how })))
+  }
   const act = (who: string, action: string) => attempt(() => refresh(() => send("PUT", `${base}/action`, { character_id: who === YOU ? null : who, action })))
   const happen = (context: string) => attempt(() => refresh(() => send("PUT", `${base}/context`, { context })))
   const [acting, setActing] = useState<string[]>([]) // the characters for whom an action is being thought up
@@ -126,8 +131,11 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
   const then = chat?.state !== "idle" && waiting.length ? ` Then ${names(waiting)}` : ""
   const newest = new Map(messages.map((m) => [m.character_id, m.id])) // the last message of each character
   const feeling = group ? null : mood(messages.findLast((m) => m.role === "character")?.parts.slice(-1) ?? [])
-  /** What failed, once more: another reply, one to you, or a character's turn. */
-  const retry = () => (chat?.speaker && !chat.replacing && !last?.yours ? turn(chat.speaker) : again())
+  const story = chat?.story ?? null
+  const playing = chat !== null && chat.state !== "idle" && story !== null // the characters go on by themselves
+  const finding = story ? "Deciding what happens next" : "Finding out who you are talking to"
+  /** What failed, once more: the story, another reply, one to you, or a character's turn. */
+  const retry = () => (story || last?.role === "director" ? generate("", Math.max(1, story?.left ?? STORY_LENGTH)) : chat?.speaker && !chat.replacing && !last?.yours ? turn(chat.speaker) : again())
   const box = useRef<HTMLDivElement>(null)
   const following = useRef(true)
   // biome-ignore lint: follows your own message, wherever you were reading
@@ -161,7 +169,7 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
               </span>
             )}
           </h1>
-          <p className="text-muted-foreground truncate text-xs">{chat?.state === "thinking" ? writer ? `${group ? `${writer.name} is ` : ""}typing…${then}` : "Someone is about to answer…" : recorded?.role === "character" ? `${group ? `${recorded.name} is ` : ""}recording a voice message…${then}` : [room.title && everyone, group ? !room.title && chatName(room) : character.tagline].filter(Boolean).join(" · ") || "Online"}</p>
+          <p className="text-muted-foreground truncate text-xs">{chat?.state === "thinking" ? writer ? `${group ? `${writer.name} is ` : ""}typing…${then}` : story ? `${finding}…` : "Someone is about to answer…" : recorded?.role === "character" ? `${group ? `${recorded.name} is ` : ""}recording a voice message…${then}` : [room.title && everyone, group ? !room.title && chatName(room) : character.tagline].filter(Boolean).join(" · ") || "Online"}</p>
         </div>
         {(cast.some((c) => c.voice) || (me.voice && me.speak)) && (
           <Button variant="ghost" size="icon" aria-pressed={voiceOn} aria-label={voiceOn ? "Turn the voice off" : "Turn the voice on"} title={voiceOn ? "Messages are spoken. Click for text only, which is faster." : "Messages are text only. Click to have them spoken."} onClick={() => {
@@ -242,7 +250,7 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
             <div className="m-auto max-w-sm space-y-3 text-center">
               <Avatars cast={cast} className="mx-auto size-24 text-3xl" />
               <p className="text-lg font-medium">{everyone}</p>
-              <p className="text-muted-foreground">{group ? "Say something, or let one of them begin." : character.tagline || `Say something to ${everyone}.`}</p>
+              <p className="text-muted-foreground">{group ? "Say something, let one of them begin, or choose “Generate” below and write what should happen between them." : character.tagline || `Say something to ${everyone}.`}</p>
             </div>
           )}
           {chat && chat.total > messages.length && (
@@ -262,7 +270,7 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
                   <MapPin className="mt-0.5 size-3 shrink-0" aria-label="What is happening" /> <span className="line-clamp-4 min-w-0 break-words whitespace-pre-wrap" title={m.context}>{m.context}</span>
                 </p>
               )}
-              {m.role === "narrator" ? <Narration message={m} onReword={(text) => reword(m, text)} onRemove={() => remove(m)} /> : <Bubble
+              {m.role === "narrator" || m.role === "director" ? <Narration message={m} onReword={(text) => reword(m, text)} onRemove={() => remove(m)} /> : <Bubble
                 message={m}
                 character={speakerOf(m)}
                 named={m.role === "character" && (group || m.character_id !== character.id)}
@@ -294,19 +302,19 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
             <div className="mt-4 flex items-end gap-2.5">
               {writer ? <Avatar name={writer.name} src={avatarUrl(writer)} className="size-8 text-xs" /> : <Avatars cast={cast} className="size-8" />}
               <div role="status" className="bg-card flex h-10 items-center gap-1 rounded-2xl rounded-bl-md border px-4">
-                <span className="sr-only">{writer ? `${writer.name} is typing` : "Someone is about to answer"}</span>
+                <span className="sr-only">{writer ? `${writer.name} is typing` : story ? finding : "Someone is about to answer"}</span>
                 {[0, 150, 300].map((ms) => (
                   <span key={ms} className="bg-muted-foreground size-1.5 animate-bounce rounded-full" style={{ animationDelay: `${ms}ms` }} />
                 ))}
               </div>
-              {(chatWait || !writer) && <span className="text-muted-foreground min-w-0 self-center text-xs">{chatWait || "Finding out who you are talking to"}…</span>}
+              {(chatWait || !writer) && <span className="text-muted-foreground min-w-0 self-center text-xs">{chatWait || finding}…</span>}
             </div>
           )}
-          {chat?.state === "idle" && (chat.error || (last?.yours && !last.character_id && !group)) && (
+          {chat?.state === "idle" && (chat.error || (last?.yours && !last.character_id && (!group || last.role === "director"))) && (
             <div className="mt-4 space-y-2">
               <Notice>{chat.error}</Notice>
               <Button variant="outline" size="sm" onClick={retry}>
-                <RotateCw /> {chat.error ? "Try again" : `Let ${everyone} answer`}
+                <RotateCw /> {chat.error ? "Try again" : last?.role === "director" ? "Play this story" : `Let ${everyone} answer`}
               </Button>
             </div>
           )}
@@ -316,7 +324,7 @@ export function Room({ character, people, room, me, onVoice, onEdit, onScene, on
         if (tuning) heardIt(tuning)
         return refresh()
       }} />
-      <Composer cast={cast} chat={room.id} files={files} actions={chat?.actions ?? room.actions} context={chat?.context ?? room.context} busy={chat !== null && chat.state !== "idle"} thinking={chat?.state === "thinking"} onSend={say} onAct={act} onHappen={happen} onTurn={turn} onStop={stop} onRecording={(on) => {
+      <Composer cast={cast} chat={room.id} files={files} actions={chat?.actions ?? room.actions} context={chat?.context ?? room.context} busy={chat !== null && chat.state !== "idle"} thinking={chat?.state === "thinking"} story={playing ? story : null} onSend={say} onGenerate={generate} onAct={act} onHappen={happen} onTurn={turn} onStop={stop} onRecording={(on) => {
         if (on) player.stop()
         setRecording(on)
       }} />
@@ -388,17 +396,18 @@ function Files({ message, className }: { message: Message; className?: string })
   )
 }
 
-/** What happens, told by nobody. */
+/** What happens, told by nobody, or what you want to happen in a story. */
 function Narration({ message, onReword, onRemove }: { message: Message; onReword: (text: string) => Promise<boolean>; onRemove: () => void }) {
   const [editing, setEditing] = useState(false)
+  const wanted = message.role === "director"
   const tools = "size-7 opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
   if (editing) return <Rewrite text={message.text} onSave={onReword} onClose={() => setEditing(false)} />
   return (
     <div className="group flex items-start justify-center gap-1 pl-14">
       <div className="max-w-[85%] min-w-0 space-y-2">
         <Files message={message} className="justify-center" />
-        <p className="text-muted-foreground border-y px-3 py-2 text-center leading-relaxed break-words whitespace-pre-wrap italic">
-          <span className="sr-only">Narrator: </span>
+        <p className={cn("text-muted-foreground px-3 py-2 text-center leading-relaxed break-words whitespace-pre-wrap", wanted ? "rounded-2xl border border-dashed text-sm" : "border-y italic")} title={wanted ? "What should happen. The characters don't know it" : undefined}>
+          {wanted ? <Sparkles className="mr-1.5 inline size-3.5" aria-label="Story:" /> : <span className="sr-only">Narrator: </span>}
           {message.text}
         </p>
       </div>
@@ -518,6 +527,10 @@ const AUTO = "auto"
 const ALL = "all"
 const NOBODY = "nobody"
 
+/** How many messages a story has at most. */
+const STORY_LENGTH = 12
+const STORY_LENGTHS = [6, 12, 24, 50, 100]
+
 /** A line that is stored when you leave it, and with the next message. ``stored``: as it is in the chat. */
 function useLine(stored: string, onStore: (text: string) => Promise<boolean>) {
   const [draft, setDraft] = useState<string | null>(null) // as you type it. null: as it is stored
@@ -545,16 +558,17 @@ function useLine(stored: string, onStore: (text: string) => Promise<boolean>) {
   return { value: draft ?? stored, onChange: setDraft, store, clear }
 }
 
-type ComposerProps = { cast: Character[]; chat: string; files: Attachments; actions: Actions; context: string; busy: boolean; thinking: boolean; onSend: (text: string, attachments: string[], answer: Answer) => Promise<boolean>; onAct: (who: string, action: string) => Promise<boolean>; onHappen: (context: string) => Promise<boolean>; onTurn: (character: string) => Promise<unknown>; onStop: () => Promise<unknown>; onRecording: (on: boolean) => void }
+type ComposerProps = { cast: Character[]; chat: string; files: Attachments; actions: Actions; context: string; busy: boolean; thinking: boolean; /** The one that is going on. */ story: Conversation["story"]; onSend: (text: string, attachments: string[], answer: Answer) => Promise<boolean>; onGenerate: (text: string, length: number) => Promise<boolean>; onAct: (who: string, action: string) => Promise<boolean>; onHappen: (context: string) => Promise<boolean>; onTurn: (character: string) => Promise<unknown>; onStop: () => Promise<unknown>; onRecording: (on: boolean) => void }
 
 /** What you say, what is happening, what everyone is doing, and who speaks next. */
-function Composer({ cast, chat, files, actions, context, busy, thinking, onSend, onAct, onHappen, onTurn, onStop, onRecording }: ComposerProps) {
+function Composer({ cast, chat, files, actions, context, busy, thinking, story, onSend, onGenerate, onAct, onHappen, onTurn, onStop, onRecording }: ComposerProps) {
   const group = cast.length > 1
   const [text, setText] = useStored(`character.draft.${chat}`, "")
   const [chosen, setChosen] = useStored(`character.answers.${chat}`, AUTO)
   const answers = chosen === ALL || chosen === NOBODY || cast.some((c) => c.id === chosen) ? chosen : AUTO
   const [as, setAs] = useState(YOU)
-  const sender = as === NARRATOR || cast.some((c) => c.id === as) ? as : YOU // whom you write for
+  const [length, setLength] = useStored("character.story", STORY_LENGTH)
+  const sender = as === NARRATOR || as === DIRECTOR || cast.some((c) => c.id === as) ? as : YOU // whom you write for
   const [picked, setPicked] = useState(YOU)
   const who = cast.some((c) => c.id === picked) ? picked : YOU // whose action is shown
   const doing = useLine(actions[who] ?? "", (action) => onAct(who, action))
@@ -566,19 +580,20 @@ function Composer({ cast, chat, files, actions, context, busy, thinking, onSend,
     if (visible && matchMedia("(hover: hover)").matches) box.current?.focus({ preventScroll: true })
   }, [visible])
 
-  const told = sender === NARRATOR ? [] : narration(text)
-  const ready = !!text.trim() || (sender === YOU && files.items.length > 0) // only your own files can do without words
+  const generating = sender === DIRECTOR // nobody says it: the characters play it out
+  const told = sender === NARRATOR || generating ? [] : narration(text)
+  const ready = !!text.trim() || (sender === YOU && files.items.length > 0) || (generating && !busy) // only your own files can do without words, and a story that goes on
 
   /** Stores what you changed about the moment. */
   const settle = async () => (await happening.store()) && (await doing.store())
   const submit = async () => {
     const said = text.trim()
-    const sent = files.items
-    if (!ready || sending || !uploaded(files)) return
+    const sent = generating ? [] : files.items // those wait for a message that somebody says
+    if (!ready || sending || (!generating && !uploaded(files))) return
     setSending(true)
     if (await settle()) {
       setText("")
-      if (await onSend(said, sent.map((a) => a.id!), { sender, ...(!group || answers === AUTO || answers === sender ? {} : answers === ALL ? { everyone: true } : answers === NOBODY ? { reply: false } : { character_id: answers }) })) files.remove(sent.map((a) => a.key))
+      if (await (generating ? onGenerate(said, length) : onSend(said, sent.map((a) => a.id!), { sender, ...(!group || answers === AUTO || answers === sender ? {} : answers === ALL ? { everyone: true } : answers === NOBODY ? { reply: false } : { character_id: answers }) }))) files.remove(sent.map((a) => a.key))
       else setText((now) => now || said)
     }
     setSending(false)
@@ -589,7 +604,7 @@ function Composer({ cast, chat, files, actions, context, busy, thinking, onSend,
   /** Writes for someone else, whose action is then the one to change. */
   const speakAs = async (other: string) => {
     setAs(other)
-    if (other !== NARRATOR) await show(other)
+    if (other !== NARRATOR && other !== DIRECTOR) await show(other)
     box.current?.focus({ preventScroll: true })
   }
   const nameOf = (id: string) => (id === YOU ? "You" : cast.find((c) => c.id === id)?.name)
@@ -667,6 +682,12 @@ function Composer({ cast, chat, files, actions, context, busy, thinking, onSend,
         ))}
       </div>
       <PendingFiles files={files} />
+      {generating && files.items.length > 0 && <p className="text-muted-foreground px-1 text-xs">Files don't come with a story. They wait for your next message.</p>}
+      {story && (
+        <p role="status" className="text-muted-foreground px-1 text-xs">
+          The story plays by itself, for up to {story.left} more {story.left === 1 ? "message" : "messages"}. What you say in between becomes part of it.
+        </p>
+      )}
       {told.length > 0 && (
         <p className="text-muted-foreground px-1 text-xs break-words">
           The narrator says first: <em>{told.join(" ")}</em>
@@ -674,20 +695,20 @@ function Composer({ cast, chat, files, actions, context, busy, thinking, onSend,
       )}
       <div className="bg-card focus-within:border-ring flex items-end gap-1 rounded-3xl border p-1.5 shadow-sm transition-colors">
         <DictationButton dictation={dictation} />
-        <AttachButton className="size-9 rounded-full" title="Show them pictures, videos or documents. You can also paste or drop them." onFiles={files.add} />
+        {!generating && <AttachButton className="size-9 rounded-full" title="Show them pictures, videos or documents. You can also paste or drop them." onFiles={files.add} />}
         <Picker
           size="sm"
           className={cn("h-9 w-auto max-w-32 shrink-0 border-0 bg-transparent px-2 text-xs shadow-none dark:bg-transparent", sender === YOU ? "text-muted-foreground" : "text-primary font-medium")}
           aria-label="Speak as"
           value={sender}
           onChange={speakAs}
-          options={[{ value: YOU, label: "You" }, { value: NARRATOR, label: "Narrator" }, ...cast.map((c) => ({ value: c.id, label: c.name, group: "Speak for" }))]}
+          options={[{ value: YOU, label: "You" }, { value: NARRATOR, label: "Narrator" }, { value: DIRECTOR, label: "Generate" }, ...cast.map((c) => ({ value: c.id, label: c.name, group: "Speak for" }))]}
         />
         <Textarea
           ref={box}
           aria-label="Message"
-          title={sender === NARRATOR ? undefined : "What you put in [square brackets] is told by the narrator, before the rest"}
-          placeholder={dictation.state ? dictation.state : sender === NARRATOR ? "Tell what happens, or what someone does" : sender !== YOU ? `What ${nameOf(sender)} says` : group ? "Message everyone" : `Message ${names(cast)}`}
+          title={generating ? "The characters play this out by themselves, without knowing it beforehand" : sender === NARRATOR ? undefined : "What you put in [square brackets] is told by the narrator, before the rest"}
+          placeholder={dictation.state ? dictation.state : generating ? "What should happen between them? Empty: go on from here" : sender === NARRATOR ? "Tell what happens, or what someone does" : sender !== YOU ? `What ${nameOf(sender)} says` : group ? "Message everyone" : `Message ${names(cast)}`}
           rows={1}
           maxLength={8000}
           className="max-h-[40dvh] min-h-9 flex-1 resize-none border-0 bg-transparent px-2 py-1.5 text-[0.925rem] shadow-none focus-visible:ring-0 dark:bg-transparent"
@@ -705,12 +726,12 @@ function Composer({ cast, chat, files, actions, context, busy, thinking, onSend,
           }}
         />
         {busy && (
-          <Button type="button" variant="ghost" size="icon" className="size-9 rounded-full" aria-label="Stop the reply" title="Stop the reply" onClick={onStop}>
+          <Button type="button" variant="ghost" size="icon" className="size-9 rounded-full" aria-label={story ? "Stop the story" : "Stop the reply"} title={story ? "Stop the story" : "Stop the reply"} onClick={onStop}>
             <Square className="size-3.5 fill-current" />
           </Button>
         )}
-        <Button type="submit" size="icon" className="size-9 rounded-full" aria-label="Send" title="Send (Enter)" disabled={!ready || sending}>
-          <ArrowUp />
+        <Button type="submit" size="icon" className="size-9 rounded-full" aria-label={generating ? "Generate" : "Send"} title={generating ? "Let them play it out (Enter)" : "Send (Enter)"} disabled={!ready || sending}>
+          {generating ? <Sparkles /> : <ArrowUp />}
         </Button>
       </div>
       <div className="text-muted-foreground flex flex-wrap items-center gap-1.5 text-xs">
@@ -722,7 +743,13 @@ function Composer({ cast, chat, files, actions, context, busy, thinking, onSend,
             <Avatar name={c.name} src={avatarUrl(c)} className="size-5 text-[0.55rem]" /> {group ? c.name : `Let ${c.name} speak`}
           </Button>
         ))}
-        {group && (
+        {generating && (
+          <span className="ml-auto flex items-center gap-1.5" title="How many messages the story has at most. It can end earlier, when all of it has happened">
+            Length:
+            <Picker size="sm" className="h-7 w-auto max-w-40 text-xs" aria-label="Length of the story" value={String(length)} onChange={(n) => setLength(Number(n))} options={STORY_LENGTHS.map((n) => ({ value: String(n), label: `Up to ${n} messages` }))} />
+          </span>
+        )}
+        {group && !generating && (
           <span className="ml-auto flex items-center gap-1.5" title="Auto: whoever you are talking to, one or several. All: everyone in the chat, one after the other">
             Answers you:
             <Picker size="sm" className="h-7 w-auto max-w-40 text-xs" aria-label="Who answers your messages" value={answers} onChange={setChosen} options={[{ value: AUTO, label: "Auto" }, { value: ALL, label: "All" }, ...cast.map((c) => ({ value: c.id, label: c.name })), { value: NOBODY, label: "Nobody" }]} />

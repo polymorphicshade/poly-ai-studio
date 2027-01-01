@@ -13,7 +13,7 @@ from typing import Any, Collection, Optional, Sequence
 from pydantic import BaseModel
 
 from .files import delete_recordings, save_recording
-from .models import NARRATOR, YOU, Me, Part, Profile, Scene, ToolUse, Voice
+from .models import DIRECTOR, NARRATOR, YOU, Me, Part, Profile, Scene, ToolUse, Voice
 from .temperament import tint
 
 CHATS = """(
@@ -350,14 +350,15 @@ class Store:
         return found[0] if found else None
 
     def add_message(self, chat_id: str, character_id: Optional[str], text: str, parts: Sequence[Part] = (), thought: str = "",
-                    tools: Sequence[ToolUse] = (), yours: bool = False, attachments: Sequence[dict[str, Any]] = ()) -> int:
-        """``character_id``: who says it. None: you; NARRATOR: nobody, it is what happens. ``yours``: you wrote it for that character."""
-        role = "narrator" if character_id == NARRATOR else "character" if character_id else "user"
+                    tools: Sequence[ToolUse] = (), yours: Optional[bool] = None, attachments: Sequence[dict[str, Any]] = ()) -> int:
+        """``character_id``: who says it. None: you; NARRATOR: nobody, it is what happens; DIRECTOR: nobody, it is what you want to happen. ``yours``:
+        you wrote it. None: unless it is a character's."""
+        role = character_id if character_id in (NARRATOR, DIRECTOR) else "character" if character_id else "user"
         who = character_id if role == "character" else None
         chat = self.chat(chat_id)
         return self._run("INSERT INTO messages (chat_id, role, character_id, action, context, text, parts, thought, tools, created, yours, attachments) "
                          "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", chat_id, role, who, chat["actions"].get(character_id or YOU, ""), chat["context"], text, _json(parts) if parts else None, thought,
-                         _json(tools) if tools else None, time.time(), int(yours or not who), json.dumps(list(attachments), ensure_ascii=False)).lastrowid
+                         _json(tools) if tools else None, time.time(), int(not who if yours is None else yours), json.dumps(list(attachments), ensure_ascii=False)).lastrowid
 
     def set_text(self, chat_id: str, message_id: int, text: str, parts: Sequence[Part]) -> None:
         """Other words for a message. Its recording, which has the old ones, is gone."""

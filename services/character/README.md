@@ -11,6 +11,7 @@ Characters to chat with, like people in a chat room. It has no models: [Qwen Cha
 - Several characters can be in one chat, and answer each other instead of you. When you say something, the one you are talking to answers, or all of those you are talking to.
 - You can speak for any character, or as the narrator, who tells what happens and what the characters do.
 - What you put in [square brackets] is told by the narrator, before the rest of your message.
+- With "Generate", you write what should happen, and the characters play it out by themselves, like a scene in a video game.
 - You can attach pictures, videos and documents to a message, for example to ask a character what it makes of a photo.
 - Characters and scenarios (the settings of a chat) can be saved as JSON files and loaded again.
 - Characters remember. They note what is worth knowing, for good or only for one chat, and you can add, change and delete memories.
@@ -65,7 +66,7 @@ The line with the figure is for what someone is doing: "leaning on the bar", "as
 
 ## Speaking for others
 
-The first field of the message box says for whom you write: yourself, the narrator, or a character in the chat.
+The first field of the message box says for whom you write: yourself, the narrator, or a character in the chat. "Generate" is for a [story](#letting-a-story-play-out) that the characters play out.
 
 | | A character | The narrator |
 |---|---|---|
@@ -90,6 +91,21 @@ What is in square brackets becomes a message of the narrator, which comes before
 - Wherever the brackets are, the narrator comes first. Several of them become one message, with a line for each.
 - If there is nothing but brackets, only the narrator says something.
 - Links like `[this](address)` and empty brackets stay as they are, and so does everything that you write as the narrator.
+
+## Letting a story play out
+
+Choose "Generate" in the first field of the message box, and write what should happen: "The power fails. Teo panics, Mara makes fun of him, and then they find out that someone is in the cellar." The characters then talk to each other, one message after the other, until all of it has happened.
+
+- Before each message, the chat model decides as a director what comes next: whether something happens, which the narrator tells, who speaks, and what that message is for. Then the character writes it, with its own personality, memories, voice and chat model.
+- The characters don't know what you wrote, only their own part, when it is their turn. The chat shows your text in a dashed frame.
+- "Length" says how many messages the characters write at most, from 6 to 100. The story can end earlier, but not before 6 messages, or half of the length if that is less.
+- You can join in while it plays, as yourself, as the narrator or for a character. The story goes on from what you said. If "Answers you" names someone, that one answers first. A new text with "Generate" takes the place of the story.
+- The stop button ends it. Without a text, "Generate" goes on with the last story, or if there is none, lets something happen that fits the characters and the situation.
+- It goes on when you close the page. With voices, each message is recorded before the next one is written.
+- It works best with several characters. With a single one, the narrator does more of the work.
+- Each message takes one more short request to the model than usual.
+- What the characters note in a story are memories like any other. To keep them out of their general memories, let this chat keep what is learned in it (see Memories below).
+- Files can't come with it. Attach them to a message before.
 
 ## Attachments
 
@@ -238,6 +254,9 @@ curl $S/characters/<id>/chats -H 'Content-Type: application/json' -d '{"characte
 curl $S/chats/<chat id>/turn -H 'Content-Type: application/json' -d '{"character_id": "<other id>", "wait": true}'
 curl $S/chats/<chat id>/turn -H 'Content-Type: application/json' -d '{"wait": true}'   # the next one in the order of "characters"
 
+# Let them play out a story by themselves. Without "text", the last one goes on
+curl $S/chats/<chat id>/generate -H 'Content-Type: application/json' -d '{"text": "They hear a noise in the cellar, and find a stowaway.", "length": 12, "wait": true}'
+
 # Put a message right, whoever said it. "speak" records it again
 curl -X PATCH $S/chats/<chat id>/messages/<message id> -H 'Content-Type: application/json' -d '{"text": "I grew up in Bristol."}'
 curl -X POST $S/chats/<chat id>/messages/<message id>/speak
@@ -259,7 +278,7 @@ curl -X PUT $S/chats/<chat id>/messages/<message id>/speech -H 'Content-Type: ap
 curl -X PUT $S/me -H 'Content-Type: application/json' -d '{"voice": {"engine": "qwen-tts", "id": "ryan"}, "speak": true}'
 ```
 
-Without `wait`, the answer comes at once. Then ask for `GET /chats/<chat id>/messages` until `state` is `idle`: it is `thinking` while the text is written, and `speaking` while the text is there and being recorded.
+Without `wait`, the answer comes at once. Then ask for `GET /chats/<chat id>/messages` until `state` is `idle`: it is `thinking` while the text is written, and `speaking` while the text is there and being recorded. While a story plays, `story` says how many messages are `left`.
 
 `model` gives a character its own chat model, in the forms that `CHAT_MODEL` in [.env.example](../../.env.example) can have. `GET /api/qwen-chat/models` lists those that are on the disk. `system_message` replaces the one for all characters, which `GET /api/character/system-message` returns with the places it can have.
 
