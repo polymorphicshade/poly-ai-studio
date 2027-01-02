@@ -1,5 +1,6 @@
 """docker-compose.yml, .env.example, the Dockerfiles and the service manifests have to agree with each other."""
 
+import json
 import re
 
 import pytest
@@ -11,7 +12,7 @@ from gateway.services import load_services
 ROOT = SERVICES.parent
 TEXT = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
 COMPOSE = yaml.safe_load(TEXT)["services"]
-IMAGES = {"code-agent", "godot-agent"}  # only there to be built
+IMAGES = {"code-agent", "reverse-agent", "godot-agent"}  # only there to be built
 HELPERS = {*IMAGES, "blender-worker", "blender-desktop", "godot-worker", "draw-backend", "draw-web"}  # containers that only their own service knows
 CODE = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("#"))
 MANIFESTS = {s.id: s for s in load_services(SERVICES, {}).values()}
@@ -53,7 +54,7 @@ def test_links_go_through_the_gateway():
         if base := service.get("environment", {}).get("API_BASE_URL"):
             assert MANIFESTS[name].to_internal(base + "/x") == "/api/x"
     assert COMPOSE["stable-diffusion"]["environment"]["GPU_LEASE_URL"] == "http://gateway:8090/lease/stable-diffusion"
-    for name in ("qwen-chat", "character", "assistant", "animation", "face", "talk", "edit", "blender", "code", "godot", "draw", "pixel-art", "notebook"):
+    for name in ("qwen-chat", "character", "assistant", "animation", "face", "talk", "edit", "blender", "code", "reverse", "godot", "draw", "pixel-art", "notebook"):
         assert COMPOSE[name]["environment"]["GATEWAY_URL"] == "http://gateway:8090"
 
 
@@ -102,10 +103,12 @@ def test_what_models_write_is_locked_in():
     assert exporter["network_mode"] == "none" and exporter["cap_drop"] == ["ALL"] and exporter["volumes"] == ["godot-socket:/run/godot"] and "environment" not in exporter
     assert exporter["security_opt"] == ["no-new-privileges:true"]
     assert [name for name, service in COMPOSE.items() if "docker.sock" in str(service)] == ["code"]
-    assert [name for name, service in COMPOSE.items() if "agents" in service.get("networks", [])] == ["code"]
+    assert [name for name, service in COMPOSE.items() if {"agents", "agents-offline"} & set(service.get("networks", []))] == ["code"]
     assert [name for name, service in COMPOSE.items() if service.get("privileged") or service.get("user")] == ["code"]
     settings = (SERVICES / "code" / "src" / "code_studio" / "config.py").read_text(encoding="utf-8")
-    assert COMPOSE["code-agent"]["image"] in settings and yaml.safe_load(TEXT)["networks"]["agents"]["name"] in settings
+    assert COMPOSE["code-agent"]["image"] in settings and all(f'"{n["name"]}"' in settings for n in yaml.safe_load(TEXT)["networks"].values())
+    offline = yaml.safe_load(TEXT)["networks"]["agents-offline"]
+    assert offline["internal"] is True and offline["driver_opts"] == {"com.docker.network.bridge.gateway_mode_ipv4": "${CODE_OFFLINE_MODE:-isolated}"}
     worker_text, prompt = dockerfile("blender-worker"), (SERVICES / "blender" / "src" / "blender_studio" / "agent.py").read_text(encoding="utf-8")
     version = re.search(r"bpy==(\d+\.\d+\.\d+)", worker_text)[1]
     assert f"Blender {version.rpartition('.')[0]}" in prompt and f"/blender-{version}-linux-x64.tar.xz" in dockerfile("blender-desktop")
@@ -147,12 +150,25 @@ def test_the_same_godot_everywhere():
 
 
 def test_the_agents_images():
-    code, godot = COMPOSE["code-agent"], COMPOSE["godot-agent"]
+    code, reverse, godot = COMPOSE["code-agent"], COMPOSE["reverse-agent"], COMPOSE["godot-agent"]
     settings = (SERVICES / "code" / "src" / "code_studio" / "config.py").read_text(encoding="utf-8")
-    for service, stage in ((code, "agent"), (godot, "godot")):
+    for service, stage in ((code, "agent"), (reverse, "reverse"), (godot, "godot")):
         assert f'"{service["image"]}"' in settings and service["build"]["target"] == stage and re.search(rf"^FROM \S+ AS {stage}$", dockerfile("code-agent"), re.M)
         assert service["entrypoint"] == ["true"] and service["network_mode"] == "none" and service["restart"] == "no"
-    assert godot["build"]["args"] == code["build"]["args"] and (ROOT / godot["build"]["additional_contexts"]["game-tools"] / "studio").is_file()
+    assert reverse["build"]["args"] == godot["build"]["args"] == code["build"]["args"] and (ROOT / godot["build"]["additional_contexts"]["game-tools"] / "studio").is_file()
+
+
+def test_reverse_engineering_only_reads():
+    """Claude Code is told in the image which of REA's tools run programs, and OpenCode by the Code service."""
+    tools = ROOT / COMPOSE["reverse-agent"]["build"]["additional_contexts"]["reverse-tools"]
+    text, rea = dockerfile("reverse-agent"), (SERVICES / "code" / "src" / "code_studio" / "rea.py").read_text(encoding="utf-8")
+    assert "COPY --from=reverse-tools managed-mcp.json managed-settings.json /etc/claude-code/" in text
+    assert json.loads((tools / "managed-mcp.json").read_text(encoding="utf-8"))["mcpServers"]["rea"]["command"] == "rea"
+    rules = json.loads((tools / "managed-settings.json").read_text(encoding="utf-8"))["permissions"]
+    denied = {rule.removeprefix("mcp__rea__") for rule in rules["deny"]}
+    assert "mcp__rea" in rules["allow"] and set(re.findall(r'"(\w+)"', re.search(r"RUNS_PROGRAMS = \((.*?)\)", rea)[1])) <= denied
+    guide = (SERVICES / "reverse" / "src" / "reverse_studio" / "guide.md").read_text(encoding="utf-8")
+    assert "/opt/rea-handbook/SKILL.md" in guide and "/opt/rea-handbook" in text
 
 
 def test_the_picture_of_blender():

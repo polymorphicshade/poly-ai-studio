@@ -7,11 +7,12 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { message, send } from "@/lib/api"
 import { readStored, writeStored } from "@/lib/hooks"
 import { useModels } from "@/lib/providers"
-import { API, CLIS, type Cli, freeName, type Instance, instanceUrl, type NewInstance, type Options, PROVIDERS, type Provider, SETUP, type Setup } from "./api"
+import { API, CLIS, type Cli, freeName, type Instance, instanceUrl, isElsewhere, isOffline, type NewInstance, type Options, PROVIDERS, type Provider, SETUP, type Setup, signsIn } from "./api"
 
 const NEW = "" // a folder that isn't there yet
 
-export function SetupFields({ setup, change, options }: { setup: Setup; change: (patch: Partial<Setup>) => void; options: Options }) {
+/** ``canBeOffline``: with a switch for that. What is sent then needs ``isOffline``, because some choices rule it out. */
+export function SetupFields({ setup, change, options, canBeOffline }: { setup: Setup; change: (patch: Partial<Setup>) => void; options: Options; canBeOffline?: boolean }) {
   const { models, error } = useModels(setup.cli !== "shell" && (setup.provider === "anthropic" || setup.provider === "openrouter") ? setup.provider : null)
   const list = useId()
   const setModel = (id: string) => change({ model: id, context: models?.find((m) => m.id === id)?.context ?? null })
@@ -50,11 +51,20 @@ export function SetupFields({ setup, change, options }: { setup: Setup; change: 
           )}
           <SwitchField
             label="Work without asking"
-            hint="It runs commands and changes files on its own. It can only reach its two folders and the network, but that includes your local network"
+            hint={`It runs commands and changes files on its own. It can only reach ${canBeOffline && isOffline(setup) ? "its folders and its model" : "its two folders and the network, but that includes your local network"}`}
             checked={setup.auto_approve}
             onChange={(auto_approve) => change({ auto_approve })}
           />
         </>
+      )}
+      {canBeOffline && (
+        <SwitchField
+          label="Keep it offline"
+          hint={signsIn(setup) ? "Not possible when it signs in by itself" : "It only reaches its model: no internet, no local network"}
+          checked={isOffline(setup)}
+          disabled={signsIn(setup)}
+          onChange={(offline) => change({ offline })}
+        />
       )}
       <Section title="Author of its commits" note={setup.git_name}>
         <Row>
@@ -137,8 +147,9 @@ async function unusedHome(taken: string[], name: string) {
 }
 
 export function SetupDialog({ instance, options, onDone, onClose }: { instance: Instance; options: Options; onDone: () => Promise<void>; onClose: () => void }) {
-  const [setup, setSetup] = useState(instance.setup)
+  const [fields, setFields] = useState(instance.setup)
   const [name, setName] = useState(instance.name)
+  const setup = { ...fields, offline: isOffline(fields) }
   const running = instance.state !== "stopped"
   const save = async () => {
     await send("PATCH", instanceUrl(instance.id), { name: name.trim() || instance.name, setup })
@@ -148,8 +159,8 @@ export function SetupDialog({ instance, options, onDone, onClose }: { instance: 
   return (
     <Frame title={instance.name} description={running ? "If you change more than the name, the agent starts again and goes on with its last conversation." : "Counts from the next start."} action="Save" onSubmit={save} onClose={onClose}>
       <TextField label="Name" maxLength={60} value={name} onChange={setName} />
-      <SetupFields setup={setup} change={(patch) => setSetup((now) => ({ ...now, ...patch }))} options={options} />
-      <Hint>{instance.game ? `Home folder: ${instance.home}.` : `Work folder: ${instance.work}. Home folder: ${instance.home}.`}</Hint>
+      <SetupFields setup={fields} change={(patch) => setFields((now) => ({ ...now, ...patch }))} options={options} canBeOffline={!!instance.reverse} />
+      <Hint>{isElsewhere(instance) ? `Home folder: ${instance.home}.` : `Work folder: ${instance.work}. Home folder: ${instance.home}.`}</Hint>
     </Frame>
   )
 }

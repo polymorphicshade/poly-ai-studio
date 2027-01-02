@@ -754,6 +754,12 @@
       "description": "Let it do everything without asking. It can only reach its own two folders, and the internet",
       "default": false
      },
+     "offline": {
+      "type": "boolean",
+      "title": "Offline",
+      "description": "Keep it away from the internet and the local network: it can only ask its model. Not for provider own, which has to sign in",
+      "default": false
+     },
      "git_name": {
       "type": "string",
       "maxLength": 200,
@@ -816,6 +822,19 @@
       ],
       "title": "Game",
       "description": "For the Godot service: work on this game of its, with Godot at hand, instead of in a folder of work/"
+     },
+     "reverse": {
+      "anyOf": [
+       {
+        "type": "string",
+        "pattern": "^[a-z0-9][a-z0-9-]{0,59}$"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Reverse",
+      "description": "For the Reverse Engineer service: work on this project of its, with REA and Ghidra at hand"
      },
      "prompt": {
       "type": "string",
@@ -887,6 +906,12 @@
       "type": "boolean",
       "title": "Auto Approve",
       "description": "Let it do everything without asking. It can only reach its own two folders, and the internet",
+      "default": false
+     },
+     "offline": {
+      "type": "boolean",
+      "title": "Offline",
+      "description": "Keep it away from the internet and the local network: it can only ask its model. Not for provider own, which has to sign in",
       "default": false
      },
      "git_name": {

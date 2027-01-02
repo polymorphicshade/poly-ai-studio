@@ -20,6 +20,7 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, BinaryIO
 
+from . import rea
 from .config import Settings
 from .docker import Docker, DockerError, Terminal
 from .models import NewInstance, Setup, folder_name, short_name
@@ -33,6 +34,7 @@ LOCAL = "qwen"  # any name does: relay.py says which model it is
 DEFAULT_MODEL = "claude-opus-5-6"
 ATTACHED = "/attachments"   # where agents find the files that people gave them
 MAX_FILE = 500 * 2**20      # bytes
+SMALL = 150_000             # tokens: with less room than this, a few long answers of a tool would fill it
 
 
 class NotFound(LookupError):
@@ -53,6 +55,11 @@ def _bytes(size: str) -> int:
     if not found:
         raise SystemExit(f"CODE_MEMORY should be like 8g, not {size}")
     return int(float(found[1]) * 1024 ** " kmgt".index(found[2] or " "))
+
+
+def kind_of(instance: dict[str, Any]) -> str:
+    """Which service it is for: game for Godot, reverse for Reverse Engineer, code for this one."""
+    return next((kind for kind in ("game", "reverse") if instance.get(kind)), "code")
 
 
 def file_name(given: str) -> str:
@@ -91,9 +98,14 @@ class Instances:
     def __init__(self, settings: Settings, docker: Docker):
         self.settings, self.docker = settings, docker
         self.memory = _bytes(settings.memory) if settings.memory else 0
+        if not re.fullmatch(r"\d+[kmgKMG]", settings.ghidra_memory):
+            raise SystemExit(f"REVERSE_GHIDRA_MEMORY should be like 2G, not {settings.ghidra_memory}")
+        # The image for each kind, and what it is called in docker-compose.yml
+        self.images = {"code": (settings.image, "code-agent"), "game": (settings.godot_image, "godot-agent"), "reverse": (settings.reverse_image, "reverse-agent")}
         self.file = settings.config_dir / "instances.json"
         self.homes, self.works = settings.data_dir / "homes", settings.data_dir / "work"
         self.games = settings.data_dir / "games"  # the Godot service makes these, one folder for each game
+        self.projects = settings.data_dir / "reverse"  # and the Reverse Engineer service these
         self.attachments = settings.data_dir / "attachments"  # a folder for each instance, which only this service writes to
         for folder in (settings.config_dir, self.homes, self.works):
             self._own(folder)
@@ -122,12 +134,12 @@ class Instances:
         return next((i for i in self._all.values() if hashlib.sha256(i["token"].encode()).digest() == given), None)
 
     async def create(self, new: NewInstance) -> dict[str, Any]:
-        work = new.game or new.work or folder_name(new.name)
-        if new.game is None and new.work is None:
+        work = new.game or new.reverse or new.work or folder_name(new.name)
+        if work not in (new.game, new.reverse, new.work):
             taken = {i["work"] for i in self._all.values()} | {p.name for p in self.works.iterdir()}
             work = next(w for w in (work, *(f"{work}-{n}" for n in range(2, 10_000))) if w not in taken)
         instance = {"id": uuid.uuid4().hex[:12], "name": new.name, "created": time.time(), "work": work, "home": new.home, "clone": new.clone,
-                    "game": new.game, "prompt": new.prompt,
+                    "game": new.game, "reverse": new.reverse, "prompt": new.prompt,
                     "token": secrets.token_urlsafe(32), "setup": Setup(**new.model_dump()).model_dump()}
         self._all[instance["id"]] = instance
         self._save()
@@ -209,12 +221,13 @@ class Instances:
         found = await self.docker.call("GET", "/containers/json", params={"all": "true", "filters": json.dumps({"label": [LABEL]})})
         return {c["Labels"][LABEL]: c["State"] if c["State"] in ("running", "restarting") else "stopped" for c in found or []}
 
-    async def problem(self, game: bool = False) -> str | None:
+    async def problem(self, kind: str = "code") -> str | None:
         """Why no instance can be started, if so."""
+        image, service = self.images[kind]
         try:
-            await self.docker.call("GET", f"/images/{self.settings.godot_image if game else self.settings.image}/json")
+            await self.docker.call("GET", f"/images/{image}/json")
         except DockerError as e:
-            return f"The image of the agents is missing. Build it with: docker compose build {'godot' if game else 'code'}-agent" if e.status == 404 else str(e)
+            return f"The image of the agents is missing. Build it with: docker compose build {service}" if e.status == 404 else str(e)
         return None
 
     def _own(self, folder: Path) -> None:
@@ -252,6 +265,9 @@ class Instances:
             env["AGENT_PROMPT"] = with_files(prompt, [f["path"] for f in self.attached(instance["id"])])
         if instance.get("game"):  # for the program studio, which asks the Godot service: see relay.py
             env |= {"AI_STUDIO_URL": relay, "AI_STUDIO_TOKEN": token}
+        reverse = bool(instance.get("reverse"))
+        if reverse:
+            env |= rea.environment(setup, self.settings.ghidra_memory, self.settings.ghidra_minutes)
         for part, value in (("NAME", setup.git_name), ("EMAIL", setup.git_email)):
             if value:
                 env |= {f"GIT_AUTHOR_{part}": value, f"GIT_COMMITTER_{part}": value}
@@ -259,7 +275,12 @@ class Instances:
         model = LOCAL if local else setup.model
         context = self.settings.chat_context if local else setup.context
 
+        if setup.offline:  # so that they don't wait for what they can't reach
+            env |= {"CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "OPENCODE_DISABLE_MODELS_FETCH": "1"}
+
         if setup.cli == "claude":
+            if reverse and context and context < SMALL:  # longer answers of a tool become a file
+                env["MAX_MCP_OUTPUT_TOKENS"] = str(context // 6)
             if setup.auto_approve:
                 env["AGENT_ARGS"] = "--dangerously-skip-permissions"
             if model:
@@ -274,8 +295,12 @@ class Instances:
         elif setup.cli == "opencode":
             if setup.auto_approve:
                 env["AGENT_ARGS"] = "--auto"
+            readable = (ATTACHED, rea.TARGETS, rea.ANALYSIS) if reverse else (ATTACHED,)
             config: dict[str, Any] = {"$schema": "https://opencode.ai/config.json", "autoupdate": False,
-                                      "permission": {"external_directory": {f"{ATTACHED}/**": "allow"}}}
+                                      "permission": {"external_directory": {f"{folder}/**": "allow" for folder in readable}}}
+            if reverse:
+                more = rea.for_opencode(self.settings.ghidra_minutes)
+                config |= more | {"permission": config["permission"] | more["permission"]}
             if provider == "own":
                 if model:
                     config["model"] = model
@@ -306,30 +331,42 @@ class Instances:
             if e.status != 404:
                 raise
 
+    def _place(self, instance: dict[str, Any]) -> tuple[str, list[tuple[Path, str, bool]]]:
+        """Where it works, and the folders it gets for that: here, there, and whether it can only read them. It has a path of its own,
+        because the agents remember conversations by it."""
+        if game := instance.get("game"):
+            folder = self.games / game
+            if not (folder / "project").is_dir():
+                raise Conflict(f"There is no game in games/{game}")
+            # With its versions, which only the Godot service writes. The game's .git says that they are there.
+            return f"/work/games/{game}", [(folder / "project", f"/work/games/{game}", False), (folder / "history.git", "/work/games/history.git", True)]
+        if project := instance.get("reverse"):
+            folder = self.projects / project
+            if not (folder / "work").is_dir():
+                raise Conflict(f"There is no project in reverse/{project}")
+            for name in ("targets", "analysis"):
+                self._own(folder / name)
+            return f"/work/reverse/{project}", [(folder / "work", f"/work/reverse/{project}", False), (folder / "targets", rea.TARGETS, True), (folder / "analysis", rea.ANALYSIS, False)]
+        work = self.works / instance["work"]
+        self._own(work)
+        return f"/work/{instance['work']}", [(work, f"/work/{instance['work']}", False)]
+
     async def start(self, instance_id: str) -> None:
         """In a new container, also if one is running: with the image and the setup as they are now. All that matters is in the folders."""
         instance = self.get(instance_id)
         async with self._locks[instance_id]:
-            game = instance.get("game")
-            if problem := await self.problem(bool(game)):
+            kind = kind_of(instance)
+            if problem := await self.problem(kind):
                 raise DockerError(problem, 503)
-            home, work = self.homes / instance["home"], self.games / game / "project" if game else self.works / instance["work"]
-            place = f"/work/games/{game}" if game else f"/work/{instance['work']}"  # a path of its own, because the agents remember conversations by it
-            mounts = [(home, "/home/agent", False), (work, place, False)]
-            if game:
-                if not work.is_dir():
-                    raise Conflict(f"There is no game in games/{game}")
-                # Its versions, which only the Godot service writes. The game's .git says that they are there.
-                mounts.append((self.games / game / "history.git", "/work/games/history.git", True))
-            for folder in (home,) if game else (home, work):
-                self._own(folder)
-            attached = self.attachments / instance_id
+            place, work = self._place(instance)
+            home, attached = self.homes / instance["home"], self.attachments / instance_id
+            self._own(home)
             attached.mkdir(parents=True, exist_ok=True)
-            mounts.append((attached, ATTACHED, True))
+            mounts = [(home, "/home/agent", False), *work, (attached, ATTACHED, True)]
             host: dict[str, Any] = {
                 "Mounts": [{"Type": "bind", "Source": await self._outside_path(folder), "Target": target} | ({"ReadOnly": True} if fixed else {})
                            for folder, target, fixed in mounts],
-                "NetworkMode": self.settings.network, "RestartPolicy": {"Name": "unless-stopped"},
+                "NetworkMode": self.settings.offline_network if instance["setup"].get("offline") else self.settings.network, "RestartPolicy": {"Name": "unless-stopped"},
                 "CapDrop": ["ALL"], "SecurityOpt": ["no-new-privileges"], "PidsLimit": 4096,
             }
             if self.memory:
@@ -337,7 +374,7 @@ class Instances:
             await self._remove(instance)
             name = self.container(instance)
             await self.docker.call("POST", "/containers/create", params={"name": name}, json={
-                "Image": self.settings.godot_image if game else self.settings.image, "Hostname": instance["work"][:60].strip(".-_").replace("_", "-").replace(".", "-") or "agent",
+                "Image": self.images[kind][0], "Hostname": instance["work"][:60].strip(".-_").replace("_", "-").replace(".", "-") or "agent",
                 "WorkingDir": place, "Env": [f"{k}={v}" for k, v in self._environment(instance).items()],
                 "Labels": {LABEL: instance_id}, "HostConfig": host})
             try:
@@ -399,7 +436,7 @@ class Instances:
     # ------------------------------------------------------------------ who may ask
 
     async def is_agent(self, address: str) -> bool:
-        """Whether an address is in the agents' network. They must not reach the API: it could give one the others' terminals."""
+        """Whether an address is in one of the agents' networks. They must not reach the API: it could give one the others' terminals."""
         try:
             ip = ipaddress.ip_address(address)
         except ValueError:
@@ -407,10 +444,13 @@ class Instances:
         if ip.is_loopback:
             return False
         if self._agents is None:
-            network = await self.docker.call("GET", f"/networks/{self.settings.network}")
-            subnets = [c["Subnet"] for c in (network.get("IPAM") or {}).get("Config") or [] if c.get("Subnet")]
-            if not subnets:
-                raise DockerError(f"The network {self.settings.network} has no addresses")
-            self._agents = [ipaddress.ip_network(s, strict=False) for s in subnets]
+            found = []
+            for name in (self.settings.network, self.settings.offline_network):
+                network = await self.docker.call("GET", f"/networks/{name}")
+                subnets = [c["Subnet"] for c in (network.get("IPAM") or {}).get("Config") or [] if c.get("Subnet")]
+                if not subnets:
+                    raise DockerError(f"The network {name} has no addresses")
+                found += [ipaddress.ip_network(s, strict=False) for s in subnets]
+            self._agents = found
         ip = getattr(ip, "ipv4_mapped", None) or ip
         return any(ip.version == net.version and ip in net for net in self._agents)

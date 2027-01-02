@@ -49,7 +49,7 @@ def test_an_instance_from_start_to_end(world):
     assert world.client.delete(url).status_code == 204 and not world.docker.containers
     assert world.client.get(url).status_code == 404
     assert (world.folder / "work" / "my-game" / "main.py").exists()
-    assert world.client.get("/api/options").json() == {"problem": None, "game_problem": None, "folders": {"homes": ["default"], "work": ["my-game"]}, "local_context": 65536}
+    assert world.client.get("/api/options").json() == {"problem": None, "game_problem": None, "reverse_problem": None, "folders": {"homes": ["default"], "work": ["my-game"]}, "local_context": 65536}
 
 
 def test_folders_are_new_unless_chosen(world):
@@ -114,6 +114,47 @@ def test_an_agent_for_a_game(world):
     assert gone["state"] == "stopped" and "games/gone" in gone["error"]
     for bad in ({"game": "../x"}, {"game": "a.b"}, {"game": "x", "work": "y"}, {"game": "x", "clone": "https://example.com/a.git"}):
         assert world.client.post("/api/instances", json={"name": "x"} | bad).status_code == 422, bad
+
+
+def reverse(world, **options):
+    (world.folder / "reverse" / "app" / "work").mkdir(parents=True, exist_ok=True)
+    return create(world, reverse="app", home="reverse", **options)
+
+
+def test_an_agent_for_reverse_engineering(world):
+    made = reverse(world, offline=True, prompt="What is it?")
+    assert made["state"] == "running" and made["reverse"] == made["work"] == "app" and made["game"] is None and made["setup"]["offline"]
+    c, here = container(world, made), str(world.folder.resolve())
+    assert c["Image"] == "ai-studio-reverse-agent" and c["WorkingDir"] == "/work/reverse/app" and c["HostConfig"]["NetworkMode"] == "ai-studio-agents-offline"
+    assert {m["Target"]: (m["Source"], m.get("ReadOnly", False)) for m in c["HostConfig"]["Mounts"]} == {
+        "/home/agent": (f"{here}/homes/reverse", False), "/work/reverse/app": (f"{here}/reverse/app/work", False), "/targets": (f"{here}/reverse/app/targets", True),
+        "/analysis": (f"{here}/reverse/app/analysis", False), "/attachments": (f"{here}/attachments/{made['id']}", True)}
+    env = environment(world, made)
+    assert env["GHIDRA_HEADLESS_MAXMEM"] == "2G" and env["REA_GHIDRA_STARTUP_TIMEOUT_MS"] == "1800000" and int(env["CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT"]) > 1_800_000
+    assert env["REA_GHIDRA_CHECKPOINT_DIR"] == "/analysis/ghidra" and env["CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC"] == "1"
+    assert int(env["MAX_MCP_OUTPUT_TOKENS"]) == 65536 // 6 and "AI_STUDIO_URL" not in env
+    assert not (world.folder / "work" / "app").exists()
+
+    usual = environment(world, create(world))
+    assert not [name for name in usual if "REA" in name or "GHIDRA" in name or "MCP" in name]
+    (world.folder / "reverse" / "app" / "work").rmdir()
+    assert "reverse/app" in world.client.post(f"/api/instances/{made['id']}/start").json()["detail"]
+    for bad in ({"reverse": "../x"}, {"reverse": "x", "game": "y"}, {"reverse": "x", "work": "y"}, {"provider": "own", "offline": True}):
+        assert world.client.post("/api/instances", json={"name": "x"} | bad).status_code == 422, bad
+
+
+def test_which_tools_for_reverse_engineering(world):
+    """The descriptions of all of them would fill up a small model that doesn't look them up one by one."""
+    families = lambda **options: environment(world, reverse(world, **options))["REA_MCP_TOOL_FAMILIES"].split(",")  # noqa: E731
+    few = ["session", "direct", "enhanced", "managed"]
+    assert families(cli="opencode") == families(provider="openrouter", model="a/b") == few
+    assert set(few) < set(families()) == set(families(provider="anthropic"))
+    assert environment(world, reverse(world))["ENABLE_TOOL_SEARCH"] == "true"
+    assert "MAX_MCP_OUTPUT_TOKENS" not in environment(world, reverse(world, provider="anthropic"))
+    env = environment(world, reverse(world, cli="opencode", offline=True))
+    config = json.loads(env["OPENCODE_CONFIG_CONTENT"])
+    assert env["OPENCODE_DISABLE_MODELS_FETCH"] == "1" and config["mcp"]["rea"]["command"] == ["rea", "mcp"] and config["mcp"]["rea"]["timeout"] > 1_800_000
+    assert config["permission"] == {"external_directory": {"/attachments/**": "allow", "/targets/**": "allow", "/analysis/**": "allow"}, "rea_capture_process_scenario": "deny"}
 
 
 def test_what_an_agent_can_ask_about_its_game(world):
@@ -239,7 +280,7 @@ def test_a_terminal(world):
 def test_agents_cannot_use_the_api(world):
     made = create(world)
     app = create_app(world.settings, world.instances)
-    for address in ("172.30.0.7", "fd00:1::5", "::ffff:172.30.0.7", "unknown"):
+    for address in ("172.30.0.7", "172.31.0.7", "fd00:1::5", "::ffff:172.30.0.7", "unknown"):
         agent = TestClient(app, client=(address, 1234))
         assert agent.get("/api/instances").status_code == 403, address
         assert agent.post(f"/api/instances/{made['id']}/input", json={"text": "x"}).status_code == 403

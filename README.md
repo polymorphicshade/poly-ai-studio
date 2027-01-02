@@ -1,6 +1,6 @@
 # AI Studio
 
-One web UI and one REST API for text, audio, image and video models on your own NVIDIA GPU, and for pixel art, drawings, 3D scenes, coding agents, games and notes that use them.
+One web UI and one REST API for text, audio, image and video models on your own NVIDIA GPU, and for pixel art, drawings, 3D scenes, coding agents, reverse engineering, games and notes that use them.
 
 | Tab | Tool | What it does |
 |---|---|---|
@@ -23,6 +23,7 @@ One web UI and one REST API for text, audio, image and video models on your own 
 | Video | [Edit](services/edit/README.md) | A simple video editor, in which any clip can be changed with words: "Make it snow", "Replace the car with a horse" |
 | 3D | [Blender](services/blender/README.md) | 3D scenes and models, built by a model and by you in the same Blender, in the browser, with every version in Git, for Blender, Unity, Godot and others |
 | Code | [Code](services/code/README.md) | Claude Code and OpenCode in containers of their own, used in the browser |
+| Code | [Reverse Engineer](services/reverse/README.md) | Find out what a program does: an agent reads it with REA and Ghidra, and writes down what it finds and where |
 | Games | [Godot](services/godot/README.md) | Games that a coding agent writes, with 3D models from Blender, pixel art, and every version in Git. Play and share them in the browser, or export them for Windows, Linux and macOS |
 | Notebook | [Notebook](services/notebook/README.md) | Pages in Markdown that link to each other, which a model writes, sorts and formats when you ask, with every version in Git |
 
@@ -30,7 +31,7 @@ The tools share the GPU by themselves. When a request needs another tool's model
 
 Work goes on when you close the page, and is there when you come back. The jobs button at the top right shows what waits, runs and was made, whichever tool, browser or program started it, and cancels it.
 
-The file button lists everything the tools have made, to look at, download and delete. Under **Models**, it shows what each model takes on the disk, deletes those you don't need, and adds your own: LoRAs, chat models (GGUF), and checkpoints and more for Stable Diffusion. A tool that needs a deleted model again downloads it again, except your own. The settings button has a password for the web UI and the API, and **Auto Unload Models**: turn it off to leave models loaded when you go back and forth between tools whose models fit on the GPU together. It also takes keys for Anthropic and OpenRouter, for Pixel Art, Draw, Blender, Code, Godot and Notebook: they work with Qwen Chat, but larger models are better at this. Wherever a tool uses Qwen Chat, you can choose another local model for it, on the disk or from Hugging Face, without changing the Chat tab's.
+The file button lists everything the tools have made, to look at, download and delete. Under **Models**, it shows what each model takes on the disk, deletes those you don't need, and adds your own: LoRAs, chat models (GGUF), and checkpoints and more for Stable Diffusion. A tool that needs a deleted model again downloads it again, except your own. The settings button has a password for the web UI and the API, and **Auto Unload Models**: turn it off to leave models loaded when you go back and forth between tools whose models fit on the GPU together. It also takes keys for Anthropic and OpenRouter, for Pixel Art, Draw, Blender, Code, Reverse Engineer, Godot and Notebook: they work with Qwen Chat, but larger models are better at this. Wherever a tool uses Qwen Chat, you can choose another local model for it, on the disk or from Hugging Face, without changing the Chat tab's.
 
 Wherever a chat has **Tools** (Chat, Assistant, and characters that are agents), AI Studio itself is one of them: "What is on my shopping list in the notebook?", "Draw the scene that we talked about", "Read this to me in a calm voice". [What the model can do with it, and what it can't](services/qwen-chat/README.md#ai-studio-as-a-tool).
 
@@ -40,7 +41,7 @@ You need:
 
 - an NVIDIA GPU. The defaults suit 24 GB, such as an RTX 3090
 - the NVIDIA driver, 570 or newer. To use Blender in the browser on the GPU, better 595 or newer: [what it needs](services/blender/README.md#what-the-computer-needs)
-- Docker with Compose, and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
+- Docker 28 or newer (for an older one, set `CODE_OFFLINE_MODE=nat` in `.env`) with Compose, and the [NVIDIA Container Toolkit](https://docs.nvidia.com/datacenter/cloud-native/container-toolkit/latest/install-guide.html)
 - an SSD with room for the images and the models you use. All of them together take well over 100 GB
 - for Stable Audio 3, a Hugging Face account: its models have [terms to accept](services/stable-audio-3/README.md#getting-the-models) before they can be downloaded
 
@@ -57,9 +58,9 @@ To run only some of the tools, name them. The others show how to start them on t
 docker compose up -d --build gateway qwen-chat qwen-image
 ```
 
-Character and Assistant need `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`. Face needs `wan`, and `qwen-image` only to make or change pictures of faces. Talk needs `qwen-tts` or `chatterbox`, and `qwen-image` only to change faces with words. Edit needs `qwen-chat` only to word changes better. Pixel Art needs `wan` only for its tool that animates transparent sprites. Pixel Art, Draw, Blender, Code and Notebook need `qwen-chat` unless they use another provider. Naming `draw` also starts the two containers of ExcaliDash, and `blender` the two in which Blender runs. Godot needs `code`, `blender` for 3D models, and `pixel-art` for sprites.
+Character and Assistant need `qwen-chat`, and for voices `qwen-tts` or `chatterbox`. Animation needs `qwen-image` and `framepack`. Face needs `wan`, and `qwen-image` only to make or change pictures of faces. Talk needs `qwen-tts` or `chatterbox`, and `qwen-image` only to change faces with words. Edit needs `qwen-chat` only to word changes better. Pixel Art needs `wan` only for its tool that animates transparent sprites. Pixel Art, Draw, Blender, Code, Reverse Engineer and Notebook need `qwen-chat` unless they use another provider. Naming `draw` also starts the two containers of ExcaliDash, and `blender` the two in which Blender runs. Reverse Engineer needs `code`. Godot needs `code`, `blender` for 3D models, and `pixel-art` for sprites.
 
-The names are `gateway` (always needed), `qwen-chat`, `character`, `assistant`, `chatterbox`, `qwen-tts`, `stable-audio`, `ace-step`, `qwen-image`, `stable-diffusion`, `pixel-art`, `draw`, `framepack`, `wan`, `animation`, `face`, `talk`, `edit`, `blender`, `code`, `godot` and `notebook`.
+The names are `gateway` (always needed), `qwen-chat`, `character`, `assistant`, `chatterbox`, `qwen-tts`, `stable-audio`, `ace-step`, `qwen-image`, `stable-diffusion`, `pixel-art`, `draw`, `framepack`, `wan`, `animation`, `face`, `talk`, `edit`, `blender`, `code`, `reverse`, `godot` and `notebook`.
 
 ## Settings
 
@@ -73,7 +74,7 @@ The password, **Auto Unload Models** and the keys of other providers are in the 
 | `LORAS_DIR` | `./data/models/framepack-loras` | Your LoRAs for Framepack |
 | `WAN_LORAS_DIR` | `./data/models/wan-loras` | Your LoRAs for Wan |
 | `CHAT_MODELS_DIR` | `./data/models/my-chat-models` | Your own chat models |
-| `CODE_DIR` | `./data/code` | The coding agents' files, in `work`, their settings and conversations, in `homes`, the games with their versions, in `games`, and the files you attached for the agents, in `attachments` |
+| `CODE_DIR` | `./data/code` | The coding agents' files, in `work`, their settings and conversations, in `homes`, the games with their versions, in `games`, the programs to look into and what was found out, in `reverse`, and the files you attached for the agents, in `attachments` |
 
 Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusion`, its LoRAs in `…/Lora`. You can add models with the file button, too, or copy them there. Afterwards, press **Look for new files** in Framepack, reload the page for the other tools, or press the refresh button next to the list in Stable Diffusion.
 
@@ -81,7 +82,7 @@ Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusi
 
 **Keys** for Anthropic and OpenRouter are stored in `CONFIG_DIR/gateway/settings.json`, and never shown again. The gateway adds them to requests on their way out, so neither the tools nor the coding agents have them.
 
-**Docker's socket.** The `code` service has it, because it starts containers. That is as much power as an administrator has. If you use neither the Code nor the Godot tab, remove `code`, `code-agent` and everything that begins with `godot` from `docker-compose.yml`; [what the agents themselves can reach](services/code/README.md#what-an-agent-can-and-cant-reach) is much less.
+**Docker's socket.** The `code` service has it, because it starts containers. That is as much power as an administrator has. If you don't use the Code, the Reverse Engineer and the Godot tab, remove `code`, `code-agent` and everything that begins with `reverse` or `godot` from `docker-compose.yml`; [what the agents themselves can reach](services/code/README.md#what-an-agent-can-and-cant-reach) is much less.
 
 **HTTPS.** Browsers only allow microphone recording, and the picture of Blender, over https or on `localhost`. AI Studio is there at `https://<host>:8443`, too, unless you set `HTTPS=0`. List the addresses you use in `TLS_SAN`. The certificate is self-signed, so the browser warns once for AI Studio and once each for the Stable Diffusion, the Pixel Art and the Draw tab (open them in a new tab to accept). To use your own certificate, put `server.crt` and `server.key` in `CONFIG_DIR/gateway/tls`.
 
@@ -106,6 +107,7 @@ Stable Diffusion's checkpoints go in `MODELS_DIR/stable-diffusion/Stable-diffusi
 | `/api/edit` | Video projects. `POST /api/edit/projects/{id}/changes` with a `prompt` changes up to five seconds of a video, `/export` makes the finished one |
 | `/api/blender` | 3D projects. `POST /api/blender/projects/{id}/run` with a `prompt` builds or changes the scene, `GET …/versions/latest/files/fbx` downloads it. `POST …/desktop` opens the project in the Blender that you can see and use |
 | `/api/code` | Coding agents: start and stop them, give them files with `POST …/attachments`, read their terminal and type into it, also over a WebSocket |
+| `/api/reverse` | Reverse engineering. `POST /api/reverse/projects` with a `question` and an `agent` begins, `POST …/targets` adds programs, `GET …/findings` has what was found out |
 | `/api/godot` | Games: have them written, save versions, export them. `POST /api/godot/games/{id}/builds` with a `platform` makes the files, `PUT …/link` lets others play. Only shared games need no password |
 | `/api/pixel-art` | Pixel art. `POST /api/pixel-art/tools/{tool}/run` runs one of SpriteKiln's tools, `/projects/{id}/run` with a `prompt` has a model choose and use them |
 | `/api/draw` | Drawings. `POST /api/draw/drawings/{id}/run` with a `prompt` has a model draw or change something |
@@ -206,11 +208,12 @@ browser, scripts ──► gateway ──► qwen-chat, chatterbox, qwen-tts, st
                       │   ▲        stable-diffusion, pixel-art, framepack, wan, talk, edit
                       │   │          one container each, not reachable from outside
                       ▼   │
-                    character, assistant, animation, face,       no models: they ask the others through the gateway, and
-                    draw, notebook, blender, code, godot         the last five also Anthropic and OpenRouter
+                    character, assistant, animation, face,       no models: they ask the others through the gateway,
+                    draw, notebook, blender, code,               all from draw on also Anthropic and OpenRouter
+                    reverse, godot
                        │       │     │
                        │       │     └─► godot-worker, without a network
-                       │       └─► a container for each agent, in a network of its own
+                       │       └─► a container for each agent, in a network away from the others
                        └─► blender-worker and blender-desktop, without a network
 ```
 
@@ -287,14 +290,14 @@ cd services/chatterbox && uv run chatterbox --backend mock serve --port 8101
 CHATTERBOX_URL=http://127.0.0.1:8101 uv run python -m gateway  # in gateway/
 ```
 
-`<ID>_URL` works for every service: `QWEN_CHAT_URL`, `CHARACTER_URL`, `ASSISTANT_URL`, `QWEN_TTS_URL`, `STABLE_AUDIO_URL`, `ACE_STEP_URL`, `QWEN_IMAGE_URL`, `FRAMEPACK_URL`, `WAN_URL`, `ANIMATION_URL`, `FACE_URL`, `TALK_URL`, `EDIT_URL`, `BLENDER_URL`, `CODE_URL`, `GODOT_URL`, `NOTEBOOK_URL`, `PIXEL_ART_URL`, `DRAW_URL`, `STABLE_DIFFUSION_URL`. For the last two, `DRAW_EMBED_URL` and `STABLE_DIFFUSION_EMBED_URL` say where the web UI is that their tab shows.
+`<ID>_URL` works for every service: `QWEN_CHAT_URL`, `CHARACTER_URL`, `ASSISTANT_URL`, `QWEN_TTS_URL`, `STABLE_AUDIO_URL`, `ACE_STEP_URL`, `QWEN_IMAGE_URL`, `FRAMEPACK_URL`, `WAN_URL`, `ANIMATION_URL`, `FACE_URL`, `TALK_URL`, `EDIT_URL`, `BLENDER_URL`, `CODE_URL`, `REVERSE_URL`, `GODOT_URL`, `NOTEBOOK_URL`, `PIXEL_ART_URL`, `DRAW_URL`, `STABLE_DIFFUSION_URL`. For the last two, `DRAW_EMBED_URL` and `STABLE_DIFFUSION_EMBED_URL` say where the web UI is that their tab shows.
 
 Tests, none of which need a GPU:
 
 ```bash
 npm test && npm run typecheck
 cd gateway && uv run pytest                      # also checks docker-compose.yml, .env.example and the Dockerfiles
-cd services/chatterbox && uv run pytest          # the same for qwen-tts, stable-audio-3, ace-step, qwen-chat, character, assistant, animation, face, talk, edit, pixel-art, draw, blender, code, godot, notebook and common; the others: see their README
+cd services/chatterbox && uv run pytest          # the same for qwen-tts, stable-audio-3, ace-step, qwen-chat, character, assistant, animation, face, talk, edit, pixel-art, draw, blender, code, reverse, godot, notebook and common; the others: see their README
 ```
 
 **When a service's API changes**, save its new description over `openapi.json`: that copy documents the service in `/docs` while it isn't running. New endpoints that don't use the GPU belong in `light` in `service.json`; every other `POST` waits for its turn and unloads the other tools.

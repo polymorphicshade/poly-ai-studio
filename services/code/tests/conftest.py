@@ -35,6 +35,8 @@ class FakeDocker:
         if path.startswith("/images/"):
             return (200, {"Id": "x"}) if self.image else (404, {"message": "No such image"})
         if path.startswith("/networks/"):
+            if name == "ai-studio-agents-offline":
+                return 200, {"IPAM": {"Config": [{"Subnet": "172.31.0.0/16"}]}}
             return 200, {"IPAM": {"Config": [{"Subnet": "172.30.0.0/16"}, {"Subnet": "fd00:1::/64"}]}}
         if path == "/containers/json":
             assert json.loads(query["filters"][0]) == {"label": ["ai-studio.code"]}

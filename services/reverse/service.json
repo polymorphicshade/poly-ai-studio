@@ -1,0 +1,20 @@
+{
+  "id": "reverse",
+  "name": "Reverse Engineer",
+  "group": "Code",
+  "order": 105,
+  "description": "Find out what a program does, with a coding agent, REA and Ghidra",
+  "url": "http://reverse:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/reverse": "/api"
+  },
+  "gpu": "(?!)",
+  "off_limits": "(POST|PATCH) /api/projects.*"
+}

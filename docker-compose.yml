@@ -432,7 +432,8 @@ services:
 
   # ------------------------------------------------------------------------------------------------------------ code
   # Starts a container for each coding agent. For that it needs Docker's socket, and whoever has that can do anything on this
-  # machine: this service has it, the agents don't. Without the Code and the Godot tab, remove everything from here to godot-worker.
+  # machine: this service has it, the agents don't. Without the Code, the Reverse Engineer and the Godot tab, remove everything from here
+  # to godot-agent.
   code:
     <<: *container
     depends_on:
@@ -447,11 +448,13 @@ services:
       GATEWAY_URL: http://gateway:8090   # where the models are
       CHAT_CONTEXT: ${CHAT_CONTEXT:-65536}   # to tell the agents how much the local model can hold
       CODE_MEMORY: ${CODE_MEMORY:-}
+      REVERSE_GHIDRA_MEMORY: ${REVERSE_GHIDRA_MEMORY:-2G}   # these are for the agents of the reverse service
+      REVERSE_GHIDRA_MINUTES: ${REVERSE_GHIDRA_MINUTES:-30}
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ${CONFIG_DIR:-./data/config}/code:/data/config
       - ${CODE_DIR:-./data/code}:/data/code
-    networks: [default, agents]
+    networks: [default, agents, agents-offline]
 
   # Only here to build the image of the agents. It ends right away.
   code-agent:
@@ -462,6 +465,35 @@ services:
         CLAUDE_CODE_VERSION: ${CLAUDE_CODE_VERSION:-2.1.358}
         OPENCODE_VERSION: ${OPENCODE_VERSION:-1.19.6}
     image: ai-studio-code-agent
+    entrypoint: ["true"]
+    network_mode: none
+    restart: "no"
+
+  # --------------------------------------------------------------------------------------------- reverse engineering
+  # Has no models: the code service runs the agents that do the work, with REA and Ghidra in their containers.
+  reverse:
+    <<: *container
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      reverse-agent:
+        condition: service_completed_successfully
+    build: ./services/reverse
+    image: ai-studio-reverse
+    environment:
+      GATEWAY_URL: http://gateway:8090   # where the code service is
+    volumes:
+      - ${CODE_DIR:-./data/code}/reverse:/data/reverse   # inside the folder of the code service, whose agents work on them
+
+  # Only here to build the image of these agents: the one above, with REA and Ghidra. It ends right away.
+  reverse-agent:
+    build:
+      context: ./services/code/agent
+      target: reverse
+      additional_contexts:
+        reverse-tools: ./services/reverse/agent
+      args: *agents
+    image: ai-studio-reverse-agent
     entrypoint: ["true"]
     network_mode: none
     restart: "no"
@@ -556,7 +588,7 @@ services:
             config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack \
             config/wan config/animation config/face config/talk config/edit config/blender config/blender-desktop config/code \
             config/pixel-art config/draw/chats config/draw/excalidash config/notebook \
-            code/homes code/work code/games
+            code/homes code/work code/games code/reverse
         do
             mkdir -p "$$dir"
             [ "$$(stat -c %u "$$dir")" != 0 ] || chown -R 1000:1000 "$$dir" || echo "$$dir belongs to root, which can't be changed"
@@ -573,3 +605,9 @@ volumes:
 networks:
   agents:   # the coding agents are here, away from the other services
     name: ai-studio-agents
+  # Those that should only reach their model are here: no internet, no local network. "isolated" keeps this computer itself away, too.
+  agents-offline:
+    name: ai-studio-agents-offline
+    internal: true
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: ${CODE_OFFLINE_MODE:-isolated}

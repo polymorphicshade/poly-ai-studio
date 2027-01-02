@@ -16,6 +16,7 @@ import pixelArt from "@services/pixel-art/service.json"
 import qwenChat from "@services/qwen-chat/service.json"
 import qwenImage from "@services/qwen-image/service.json"
 import qwenTts from "@services/qwen-tts/service.json"
+import reverse from "@services/reverse/service.json"
 import stableAudio from "@services/stable-audio-3/service.json"
 import stableDiffusion from "@services/stable-diffusion-webui/service.json"
 import talk from "@services/talk/service.json"
@@ -44,6 +45,7 @@ export const tools: Tool[] = [
   { ...edit, Component: lazy(() => import("@services/edit/ui")) },
   { ...blender, Component: lazy(() => import("@services/blender/ui")) },
   { ...code, Component: lazy(() => import("@services/code/ui")) },
+  { ...reverse, Component: lazy(() => import("@services/reverse/ui")) },
   { ...godot, Component: lazy(() => import("@services/godot/ui")) },
   { ...notebook, Component: lazy(() => import("@services/notebook/ui")) },
 ].sort((a, b) => a.order - b.order)

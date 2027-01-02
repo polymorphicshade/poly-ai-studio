@@ -1,0 +1,22 @@
+{
+  "permissions": {
+    "allow": ["mcp__rea", "Read(//targets/**)", "Read(//analysis/**)"],
+    "deny": [
+      "mcp__rea__capture_process_scenario",
+      "mcp__rea__capture_electron_scenario",
+      "mcp__rea__capture_native_ui_scenario",
+      "mcp__rea__trace_native_ui_action",
+      "mcp__rea__observe_native_calls",
+      "mcp__rea__observe_native_ui",
+      "mcp__rea__start_gdb_session",
+      "mcp__rea__gdb_console",
+      "mcp__rea__start_rizin_debug_session",
+      "mcp__rea__rizin_debug_command",
+      "mcp__rea__execute_rizin_command",
+      "mcp__rea__cutter_command",
+      "mcp__rea__start_build_computer",
+      "mcp__rea__act_on_build_computer",
+      "mcp__rea__start_build_capture"
+    ]
+  }
+}

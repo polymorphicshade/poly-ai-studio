@@ -113,6 +113,8 @@ def test_the_notebook(chat):
     ("POST", "/api/draw/../code/instances/1/input"),
     ("POST", "/api/draw/%2e%2e/code/instances/1/input"),
     ("POST", "/api/code/instances/1%2Finput"),
+    ("POST", "/api/reverse/projects"),
+    ("POST", "/api/reverse/projects/1/agent"),
     ("PUT", "/api/godot/games/1/link"),
     ("PATCH", "/api/settings"),
     ("POST", "/api/files/delete"),

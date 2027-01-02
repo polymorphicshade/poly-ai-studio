@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { clipboardText, freeName, SETUP, summary, terminalUrl } from "./api"
+import { clipboardText, freeName, isOffline, SETUP, summary, terminalUrl } from "./api"
 
 describe("Code", () => {
   it("names new instances", () => {
@@ -12,6 +12,13 @@ describe("Code", () => {
     expect(summary({ ...SETUP, model: "owner/name-GGUF:Q4_K_M" })).toBe("Claude Code · name-GGUF:Q4_K_M")
     expect(summary({ ...SETUP, provider: "own" })).toBe("Claude Code")
     expect(summary({ ...SETUP, cli: "shell" })).toBe("Shell")
+  })
+  it("knows who can be offline", () => {
+    const offline = { ...SETUP, offline: true }
+    expect(isOffline(SETUP)).toBe(false)
+    expect(isOffline(offline)).toBe(true)
+    expect(isOffline({ ...offline, provider: "own" })).toBe(false)
+    expect(isOffline({ ...offline, provider: "own", cli: "shell" })).toBe(true)
   })
   it("finds the terminal, also over HTTPS", () => {
     expect(terminalUrl({ protocol: "https:", host: "studio.lan:8443" }, "x", 80, 24)).toBe("wss://studio.lan:8443/api/code/instances/x/terminal?cols=80&rows=24")

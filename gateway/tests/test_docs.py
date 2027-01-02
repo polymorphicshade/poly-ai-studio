@@ -14,14 +14,14 @@ def refs(node):
 
 
 def test_one_document_for_everything(world, client):
-    world.stop("qwen-chat", "character", "assistant", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "pixel-art", "draw", "framepack", "wan", "animation", "face", "talk", "edit", "blender", "code", "godot", "notebook")
+    world.stop("qwen-chat", "character", "assistant", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "pixel-art", "draw", "framepack", "wan", "animation", "face", "talk", "edit", "blender", "code", "reverse", "godot", "notebook")
     doc = client.get("/openapi.json").json()
     paths = doc["paths"]
     for path in ("/api/status", "/api/chatterbox/tts/turbo", "/api/qwen-tts/tts/design", "/api/qwen-image/generate",
                  "/api/stable-audio/audio/inpaint", "/api/ace-step/music/generate", "/api/ace-step/write",
                  "/api/framepack/generate", "/api/framepack/presets/{generation_type}/{name}", "/api/qwen-chat/chats",
                  "/api/character/chats/{chat_id}/messages", "/api/assistant/assistants/{assistant_id}/messages", "/api/wan/animate", "/api/animation/projects/{project_id}/run",
-                 "/api/face/projects/{project_id}/run", "/api/talk/faces/{face_id}/clips", "/api/edit/projects/{project_id}/changes", "/api/blender/projects/{project_id}/run", "/api/code/instances/{instance_id}/input", "/api/godot/games/{game_id}/builds",
+                 "/api/face/projects/{project_id}/run", "/api/talk/faces/{face_id}/clips", "/api/edit/projects/{project_id}/changes", "/api/blender/projects/{project_id}/run", "/api/code/instances/{instance_id}/input", "/api/reverse/projects/{project_id}/findings", "/api/godot/games/{game_id}/builds",
                  "/api/draw/drawings/{drawing_id}/run", "/api/pixel-art/tools/{tool}/run", "/api/notebook/pages/{name}", "/v1/messages"):
         assert path in paths, path
     assert not [p for p in paths if not p.startswith(("/api/", "/v1/"))]

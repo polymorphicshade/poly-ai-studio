@@ -7,13 +7,14 @@ import { Empty } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
 import { attempt, request, send } from "@/lib/api"
-import { attach, FILES, type Instance, instanceUrl, summary } from "./api"
+import { attach, FILES, type Instance, instanceUrl, isElsewhere, isOffline, summary } from "./api"
 import { Terminal } from "./terminal"
 
-/** An agent at work. The Godot tab shows those of its games with this, too. */
+/** An agent at work. The Godot and the Reverse Engineer tab show theirs with this, too. */
 export function InstanceView({ instance, refresh, onSettings }: { instance: Instance; refresh: () => Promise<void>; onSettings: () => void }) {
   const [busy, setBusy] = useState<"start" | "stop" | "delete" | null>(null)
   const { state } = instance
+  const elsewhere = isElsewhere(instance) // where it has its name, and is deleted
   const act = async (what: "start" | "stop" | "delete") => {
     setBusy(what)
     await attempt(async () => {
@@ -38,7 +39,7 @@ export function InstanceView({ instance, refresh, onSettings }: { instance: Inst
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div className="bg-card flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-3 py-1.5">
-        {instance.game ? (
+        {elsewhere ? (
           <span className="text-muted-foreground truncate text-xs">{summary(instance.setup)}</span>
         ) : (
           <>
@@ -49,12 +50,13 @@ export function InstanceView({ instance, refresh, onSettings }: { instance: Inst
           </>
         )}
         {instance.setup.auto_approve && instance.setup.cli !== "shell" && <span className="text-warning text-xs">Works without asking</span>}
+        {isOffline(instance.setup) && <span className="text-muted-foreground text-xs">Offline</span>}
         <div className="ml-auto flex items-center gap-0.5">
           {busy && <Loader2 className="text-muted-foreground mr-1 size-4 animate-spin" />}
           {state !== "stopped" && tool("Start it again", RotateCw, restart)}
           {state !== "stopped" && tool("Stop", Square, () => act("stop"))}
-          {tool(instance.game ? "Settings of this agent" : "Settings of this instance", Settings, onSettings)}
-          {!instance.game && tool("Delete", Trash2, remove)}
+          {tool(elsewhere ? "Settings of this agent" : "Settings of this instance", Settings, onSettings)}
+          {!elsewhere && tool("Delete", Trash2, remove)}
         </div>
       </div>
       {state === "stopped" ? (
