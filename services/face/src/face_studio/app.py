@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, File, HTTPException, Query, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import ValidationError
@@ -29,7 +29,7 @@ Wan makes the face anew, close up, with the expression and the light of the vide
 picture of the face. Their turns on the GPU are taken care of.
 
 In short: create a project, `PUT` its video, `POST` a face, and start a run. `/try` does it for two seconds, to see how it looks."""
-FACE_SIZE = 2048
+FACE_SIZE, WHOLE_SIZE = 2048, 8192  # pixels on the longer side: of a picture of a face, and of one with faces in it
 MAX_IMAGE, MAX_VIDEO = 50 * 2**20, 4 * 2**30
 PNG = {200: {"content": {"image/png": {}}}}
 MP4 = {200: {"content": {"video/mp4": {}}}}
@@ -42,11 +42,11 @@ def _png(image: Image.Image) -> tuple[bytes, tuple[int, int]]:
     return out.getvalue(), image.size
 
 
-def _picture(data: bytes) -> tuple[bytes, tuple[int, int]]:
+def _picture(data: bytes, largest: int = FACE_SIZE) -> tuple[bytes, tuple[int, int]]:
     """As PNG. What is transparent becomes grey."""
     try:
         image = ImageOps.exif_transpose(Image.open(io.BytesIO(data)))
-        image.thumbnail((FACE_SIZE, FACE_SIZE))
+        image.thumbnail((largest, largest))
         if "A" in image.getbands() or "transparency" in image.info:
             image = image.convert("RGBA")
             image = Image.alpha_composite(Image.new("RGBA", image.size, "#d9d9d9"), image)
@@ -261,6 +261,27 @@ def create_app(config: Config, transport: httpx.AsyncBaseTransport | None = None
         store.add_face(project, data, size, "video", at=project["people"]["at"])
         return shown(project)
 
+    @app.post("/api/projects/{project_id}/faces/extract", tags=["faces"], status_code=202, summary="Cut the faces out of a picture or out of the video")
+    async def extract(project_id: str, image: UploadFile | None = File(None, description="A picture with one or more people in it"),
+                      face: str | None = Form(None, description="Or the ID of one of the project's pictures"),
+                      at: float | None = Form(None, ge=0, description="Or a moment of the video, in seconds"),
+                      cutout: bool = Form(False, description="Also take away the background. Needs Qwen Image"),
+                      wait: bool = Form(False, description="Answer when it is done")):
+        """Every face in it becomes one of the project's ``faces``, from left to right, as large as it is there, and a PNG file in the outputs folder. Get them with
+        ``/faces/{face_id}``, and with ``?cutout=true`` without the background. If there is one face, it is used from now on."""
+        if sum(x is not None for x in (image, face, at)) != 1:
+            raise HTTPException(422, "Give one of image, face and at")
+        picture, about = None, {}
+        if image is not None:
+            picture, _ = await asyncio.to_thread(_picture, await _read(image), WHOLE_SIZE)
+            about = {"name": Path(image.filename or "").name}
+        project = store.get(project_id)
+        if face is not None:
+            known = store.face(project, face)
+            picture, about = store.face_file(project, known["id"]).read_bytes(), {k: known[k] for k in ("name", "at") if k in known}
+        runs.extract(project, picture, at, cutout, **about)
+        return await answer(project, wait)
+
     @app.post("/api/projects/{project_id}/faces/make", tags=["faces"], status_code=202, summary="Make a picture of a face, or change one, with words")
     async def make_face(project_id: str, how: MakeFace):
         """Qwen Image does it. For example "Seen from the front, neutral expression, even light" for a picture that is none of that."""
@@ -269,9 +290,14 @@ def create_app(config: Config, transport: httpx.AsyncBaseTransport | None = None
         return await answer(project, how.wait)
 
     @app.get("/api/projects/{project_id}/faces/{face_id}", tags=["faces"], response_class=FileResponse, responses=PNG, summary="A picture of a face")
-    async def get_face(project_id: str, face_id: str):
+    async def get_face(project_id: str, face_id: str, cutout: bool = Query(False, description="Without its background, if it was extracted that way"),
+                       download: bool = Query(False, description="Save it instead of showing it")):
         project = store.get(project_id)
-        return FileResponse(store.face_file(project, store.face(project, face_id)["id"]), media_type="image/png", headers=FOREVER)
+        face = store.face(project, face_id)
+        if cutout and not face.get("cutout"):
+            raise NotFound("This picture wasn't cut out")
+        file = (store.cutout_file if cutout else store.face_file)(project, face["id"])
+        return FileResponse(file, media_type="image/png", headers=FOREVER, filename=face.get("file") or f"face-{face['id']}.png", content_disposition_type="attachment" if download else "inline")
 
     @app.delete("/api/projects/{project_id}/faces/{face_id}", tags=["faces"], summary="Delete a picture of a face")
     async def delete_face(project_id: str, face_id: str):

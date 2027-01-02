@@ -65,3 +65,23 @@ def test_limits():
         with pytest.raises(AttachmentError) as e:
             check(files, sees)
         assert e.value.status == status
+
+
+def test_the_largest_file():
+    """The gateway says it with each request."""
+    from fastapi import FastAPI, File, UploadFile
+    from fastapi.responses import JSONResponse
+    from fastapi.testclient import TestClient
+
+    app = FastAPI()
+    app.add_exception_handler(AttachmentError, lambda _, e: JSONResponse({"detail": str(e)}, e.status))
+
+    @app.post("/")
+    async def take(largest: attachments.Largest, files: list[UploadFile] = File([])):
+        return [f.name for f in await attachments.read_uploads(files, largest=largest)]
+
+    with TestClient(app) as client:
+        files = [("files", ("a.txt", b"x" * 2**20)), ("files", ("b.txt", b"x"))]
+        assert client.post("/", files=files).json() == client.post("/", files=files, headers={"X-Largest-Attachment": str(2**20)}).json() == ["a.txt", "b.txt"]
+        r = client.post("/", files=files, headers={"X-Largest-Attachment": str(2**20 - 1)})
+        assert r.status_code == 413 and "a.txt" in r.json()["detail"]

@@ -1,0 +1,24 @@
+{
+  "id": "n8n",
+  "name": "n8n",
+  "group": "Utilities",
+  "order": 130,
+  "description": "Workflows in n8n that do things by themselves, built by you, by a model or by other programs, with AI Studio as one of the nodes",
+  "url": "http://n8n:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/n8n": "/api"
+  },
+  "gpu": "(?!)",
+  "embed": {"setting": "N8N_WEB", "port": 7863, "https_port": 8449, "url": "http://n8n-server:5678"},
+  "jobs": [
+    {"path": "/api/workflows/([^/]+)/ask", "follow": "/api/workflows/{1}/chat", "at": "run", "cancel": "POST /api/workflows/{1}/stop", "adopt": true}
+  ],
+  "off_limits": "(POST|PUT|PATCH) .*|GET /api/(runs|credentials).*"
+}

@@ -4,8 +4,8 @@ import { useCallback, useEffect, useState } from "react"
 import { Notice, Segmented } from "@/components/fields"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { attempt, getJson, message, send } from "@/lib/api"
-import { API, type Difference, diffLines, pageUrl, type Version } from "./api"
+import { attempt, message } from "@/lib/api"
+import { API, type Difference, diffLines, getJson, pageUrl, send, type Version } from "./api"
 
 const MANY = 100
 const when = (time: number) => new Date(time * 1000).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })

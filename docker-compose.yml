@@ -36,6 +36,7 @@ services:
       context: .
       dockerfile: gateway/Dockerfile
     image: ai-studio-gateway
+    networks: [default, workflows]
     ports:
       - "${PORT:-8080}:8080"
       - "${WEBUI_PORT:-7860}:7860"
@@ -45,6 +46,8 @@ services:
       - "${DRAW_WEB_HTTPS_PORT:-8447}:8447"
       - "${PIXEL_ART_WEB_PORT:-7862}:7862"
       - "${PIXEL_ART_WEB_HTTPS_PORT:-8448}:8448"
+      - "${N8N_WEB_PORT:-7863}:7863"
+      - "${N8N_WEB_HTTPS_PORT:-8449}:8449"
     environment:
       AUTH: ${AUTH:-}
       HTTPS: ${HTTPS:-1}
@@ -62,6 +65,10 @@ services:
       PIXEL_ART_WEB_PORT: ${PIXEL_ART_WEB_PORT:-7862}
       PIXEL_ART_WEB_HTTPS_PORT: ${PIXEL_ART_WEB_HTTPS_PORT:-8448}
       PIXEL_ART_WEB_URL: ${PIXEL_ART_WEB_URL:-}
+      # And n8n
+      N8N_WEB_PORT: ${N8N_WEB_PORT:-7863}
+      N8N_WEB_HTTPS_PORT: ${N8N_WEB_HTTPS_PORT:-8449}
+      N8N_WEB_URL: ${N8N_WEB_URL:-}
       KEEP_AUDIO: ${KEEP_AUDIO:-1}
     volumes:
       # For the file manager. The folders for your own models are where they are by default, wherever they really are.
@@ -559,6 +566,45 @@ services:
     volumes:
       - ${CONFIG_DIR:-./data/config}/notebook:/data/notebook
 
+  # ------------------------------------------------------------------------------------------------------- utilities
+  # Lets a model and other programs build workflows in n8n. Has no models: they are asked through the gateway.
+  n8n:
+    <<: *container
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      n8n-server:
+        condition: service_started
+    build:
+      context: ./services/n8n
+      additional_contexts:
+        common: ./services/common   # code that several services share
+    image: ai-studio-n8n
+    environment:
+      GATEWAY_URL: http://gateway:8090   # where the models are
+      N8N_SERVER_URL: http://n8n-server:5678
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/n8n/chats:/data/chats
+    networks: [workflows]
+
+  # n8n itself. Browsers reach it through the gateway, which asks for the password. Workflows can do anything in this container, as root: run
+  # programs, install packages, read every file and the environment. Of this machine, they only see the two folders below.
+  n8n-server:
+    <<: *container
+    build: ./services/n8n/server
+    image: ai-studio-n8n-server
+    user: "0:0"
+    environment:
+      N8N_WEB_URL: ${N8N_WEB_URL:-}
+      GENERIC_TIMEZONE: ${N8N_TIMEZONE:-UTC}
+    extra_hosts:
+      - host.docker.internal:host-gateway   # so workflows can name this machine
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/n8n/home:/home/node/.n8n
+      - ${OUTPUTS_DIR:-./data/outputs}/n8n:/data/outputs
+    networks: [workflows]
+    stop_grace_period: 30s   # to end the workflows that run
+
   # Runs once before the others: makes the folders above and gives the ones Docker made as root to uid 1000, the user
   # every service runs as. Folders that belong to someone else are left alone.
   init:
@@ -582,18 +628,18 @@ services:
             models/qwen-image models/stable-diffusion models/pixel-art models/framepack models/wan models/talk models/edit \
             models/framepack-loras models/wan-loras models/my-chat-models \
             outputs/character outputs/assistant outputs/chatterbox outputs/qwen-tts outputs/stable-audio outputs/ace-step \
-            outputs/qwen-image outputs/stable-diffusion outputs/pixel-art outputs/framepack outputs/wan outputs/animation outputs/face outputs/talk outputs/edit \
+            outputs/qwen-image outputs/stable-diffusion outputs/pixel-art outputs/framepack outputs/wan outputs/animation outputs/face outputs/talk outputs/edit outputs/n8n \
             config/gateway/tls config/qwen-chat config/character config/assistant config/chatterbox/library config/chatterbox/prompts config/qwen-tts \
             config/stable-diffusion/models config/stable-diffusion/outputs config/stable-diffusion \
             config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack \
             config/wan config/animation config/face config/talk config/edit config/blender config/blender-desktop config/code \
-            config/pixel-art config/draw/chats config/draw/excalidash config/notebook \
+            config/pixel-art config/draw/chats config/draw/excalidash config/notebook config/n8n/chats config/n8n/home \
             code/homes code/work code/games code/reverse
         do
             mkdir -p "$$dir"
             [ "$$(stat -c %u "$$dir")" != 0 ] || chown -R 1000:1000 "$$dir" || echo "$$dir belongs to root, which can't be changed"
         done
-        for dir in models outputs config config/gateway config/chatterbox config/draw loras wan-loras chat-models code; do
+        for dir in models outputs config config/gateway config/chatterbox config/draw config/n8n loras wan-loras chat-models code; do
             [ "$$(stat -c %u "$$dir")" != 0 ] || chown 1000:1000 "$$dir" || true
         done
 
@@ -603,6 +649,7 @@ volumes:
   stable-diffusion-packages:   # Python packages, with those the WebUI's extensions add (filled from the image at first)
 
 networks:
+  workflows:   # n8n is here with the gateway. So workflows reach the other services only through it, and not the one with Docker's socket
   agents:   # the coding agents are here, away from the other services
     name: ai-studio-agents
   # Those that should only reach their model are here: no internet, no local network. "isolated" keeps this computer itself away, too.

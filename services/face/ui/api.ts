@@ -26,7 +26,7 @@ export type Settings = {
   loras: Record<string, number>
   seed: number | null
 }
-export type Stage = "find" | "check" | "picture" | "try" | "whole"
+export type Stage = "find" | "extract" | "check" | "picture" | "try" | "whole"
 export type Run = {
   /** waiting: another project is being worked on */
   state: "idle" | "waiting" | "running"
@@ -37,7 +37,7 @@ export type Run = {
   error: string | null
 }
 export type Video = { version: string; name: string; width: number; height: number; fps: number; duration: number; audio: boolean }
-export type Face = { id: string; width: number; height: number; origin: "upload" | "video" | "made"; name?: string; prompt?: string; seed?: number; at?: number }
+export type Face = { id: string; width: number; height: number; origin: "upload" | "video" | "made" | "extracted"; /** There is one without the background, too */ cutout?: boolean; name?: string; prompt?: string; seed?: number; at?: number }
 /** Someone at one moment of the video. All numbers are shares of the picture; the box is left, top, right and bottom. */
 export type Someone = { x: number; y: number; box: [number, number, number, number] }
 export type Spot = { x: number; y: number; at: number }
@@ -84,12 +84,14 @@ export const load = () => getJson<Row[]>(`${API}/projects`)
 export const projectUrl = (id: string) => `${API}/projects/${id}`
 export const videoUrl = (project: Project, version: string) => `${projectUrl(project.id)}/video?version=${version}`
 export const faceUrl = (project: Project, id: string) => `${projectUrl(project.id)}/faces/${id}`
+export const downloadUrl = (project: Project, face: Face) => `${faceUrl(project, face.id)}?download=true${face.cutout ? "&cutout=true" : ""}`
 export const peopleUrl = (project: Project) => `${projectUrl(project.id)}/people?${project.people?.version}`
 export const checkUrl = (project: Project) => `${projectUrl(project.id)}/check?${project.check?.version}`
 export const resultUrl = (project: Project, result: Result) => `${projectUrl(project.id)}/results/${result.id}`
 
 const DOING: Record<Stage, string> = {
   find: "Looking for the faces",
+  extract: "Extracting the faces",
   check: "Checking what will be made anew",
   picture: "Making the picture of the face",
   try: "Trying it on a short part",

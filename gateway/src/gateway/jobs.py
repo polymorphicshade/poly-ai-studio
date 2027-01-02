@@ -133,6 +133,7 @@ class Jobs:
         self.proxy, self.hub, self.folder = proxy, proxy.hub, folder
         self.jobs: dict[str, Job] = {}
         self._lanes: dict[str, asyncio.Lock] = {}
+        self.paused = False             # everything is about to restart: nothing begins, and it goes on after that
         proxy.jobs = self
         self._load()
 
@@ -153,6 +154,7 @@ class Jobs:
 
     async def start(self) -> None:
         """Goes on with the jobs from before a restart."""
+        self.paused = False
         for job in sorted(self.jobs.values(), key=lambda j: j.created):
             if job.over or job.task:
                 continue
@@ -163,7 +165,8 @@ class Jobs:
                 self._finish(job, "error", "AI Studio was restarted while it was working on this. Start it again.", 503)
 
     async def close(self) -> None:
-        """Stops watching. What waits or runs is picked up again by ``start``."""
+        """Stops watching. What waits or runs is picked up again by ``start``, and what comes until then, too."""
+        self.paused = True
         tasks = [job.task for job in self.jobs.values() if job.task]
         for task in tasks:
             task.cancel()
@@ -247,6 +250,8 @@ class Jobs:
             if job.task:
                 job.task.cancel()
                 await asyncio.wait({job.task})
+            elif not job.over:  # paused
+                self._finish(job, "cancelled")
 
     async def remove(self, jobs: Iterable[Job]) -> int:
         """Takes jobs out of the list, and stops those that aren't finished."""
@@ -267,6 +272,9 @@ class Jobs:
         return service, service.rule(path), path
 
     def _begin(self, job: Job) -> None:
+        if self.paused:
+            job.waits_for = "start"
+            return
         job.task = asyncio.create_task(self._work(job))
         job.task.add_done_callback(lambda task: self._ended(job, task))
 

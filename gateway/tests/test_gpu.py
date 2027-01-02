@@ -3,6 +3,7 @@ import subprocess
 import threading
 
 import httpx
+from fastapi import Request
 from fastapi.testclient import TestClient
 from live import eventually, serve
 
@@ -176,6 +177,33 @@ def test_a_service_uses_the_others(make_world, tmp_path):
         assert inner.get("/api/nothing").status_code == 404
     with TestClient(world.app) as outside:
         assert outside.get("/api/status").status_code == 401
+
+
+def test_workflows_have_the_jobs_too(make_world):
+    """n8n's node sends its work to the inner port as jobs. They are the same ones as outside."""
+    world = make_world(password="secret")
+    with TestClient(create_inner_app(world.hub, world.preferences, jobs=world.app.state.jobs)) as inner:
+        job = inner.post("/api/jobs/chatterbox/tts/turbo", data={"text": "Hi"}, headers={"X-Job-Tag": "n8n"})
+        assert job.status_code == 202 and world.app.state.jobs.jobs[job.json()["id"]].tag == "n8n"
+        assert inner.get("/api/jobs", params={"tag": "n8n"}).json()["total"] == 1 and inner.get("/api/jobs/none").status_code == 404
+        assert inner.post(f"/api/jobs/{job.json()['id']}/cancel").status_code == 200
+
+
+def test_programs_inside_are_nobody(make_world):
+    """Only people see the notebook's private pages, and a workflow that a model has built isn't one of them."""
+    world = make_world()
+    seen = []
+
+    @world.fakes["notebook"].api.get("/api/pages/{name}")
+    def page(name: str, request: Request):
+        seen.append(request.headers.get("x-private-pages"))
+        return {}
+
+    person = {"X-Private-Pages": "show"}
+    with TestClient(world.app) as outside, TestClient(create_inner_app(world.hub, world.preferences)) as inner:
+        outside.get("/api/notebook/pages/Keys", headers=person)
+        inner.get("/api/notebook/pages/Keys", headers=person)
+    assert seen == ["show", None]
 
 
 def test_the_webui_works_without_a_gateway(monkeypatch):

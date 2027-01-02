@@ -78,11 +78,17 @@ def frame(video: Path, time: float, target: Path) -> None:
 
 def head(picture: Path, box: list[float], room: float = 0.2) -> Image.Image:
     """The head out of a frame. ``box``: left, top, right and bottom, as shares."""
+    return head_and_place(picture, box, room)[0]
+
+
+def head_and_place(picture: Path, box: list[float], room: float = 0.2) -> tuple[Image.Image, list[float]]:
+    """Also where the box is in what was cut out, in pixels."""
     image = Image.open(picture).convert("RGB")
     left, top, right, bottom = (v * image.size[i % 2] for i, v in enumerate(box))
     side = max(right - left, bottom - top) * (1 + 2 * room)
     x, y = (left + right - side) / 2, (top + bottom - side) / 2
-    found = image.crop((round(max(0, x)), round(max(0, y)), round(min(image.width, x + side)), round(min(image.height, y + side))))
+    place = round(max(0, x)), round(max(0, y)), round(min(image.width, x + side)), round(min(image.height, y + side))
+    found = image.crop(place)
     if min(found.size) < 16:
         raise ValueError("This face is too small")
-    return found
+    return found, [max(0, left - place[0]), max(0, top - place[1]), min(found.width, right - place[0]), min(found.height, bottom - place[1])]

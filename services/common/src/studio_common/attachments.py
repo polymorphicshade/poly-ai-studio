@@ -11,16 +11,16 @@ import threading
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
 import pypdfium2 as pdfium
-from fastapi import UploadFile
+from fastapi import Depends, Header, UploadFile
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from .agent import image, text
 
 MAX_FILES = 8
-MAX_FILE = 30 * 2**20   # bytes
+MAX_FILE = 100 * 2**20  # bytes, unless the gateway says something else: it is one of AI Studio's settings
 MOST_TEXT = 120_000     # characters in all files together: about half of what the local model holds
 MOST_PICTURES = 8       # that are attached as such
 PICTURE_SIZE = 1280     # pixels on the longer side
@@ -77,20 +77,31 @@ def check(files: Sequence[Attached], sees: bool = True) -> None:
         raise AttachmentError(f"That is too much at once: about {size:,} characters, and {MOST_TEXT:,} fit. Attach only the part that matters", 413)
 
 
+def _largest(x_largest_attachment: Annotated[int | None, Header(ge=1, include_in_schema=False)] = None) -> int:
+    return x_largest_attachment or MAX_FILE
+
+
+Largest = Annotated[int, Depends(_largest)]  # for read_uploads(): how many bytes a file can have
+
+
 def file_name(upload: UploadFile) -> str:
     """Only the name, whatever the browser sent, and nothing that breaks the line it is in."""
     name = Path((upload.filename or "file").replace("\\", "/")).name
     return re.sub(r"[\x00-\x1f\x7f<>\"]", " ", name).strip()[:120] or "file"
 
 
-async def read_uploads(uploads: Sequence[UploadFile], sees: bool = True, most: int = MAX_FILES) -> list[Attached]:
+def too_large(name: str, largest: int) -> str:
+    return f"{name} is too large ({largest // 2**20} MB at most, see AI Studio's settings)"
+
+
+async def read_uploads(uploads: Sequence[UploadFile], sees: bool = True, most: int = MAX_FILES, largest: int = MAX_FILE) -> list[Attached]:
     if len(uploads) > most:
         raise AttachmentError(f"{most} files at most", 422)
     files = []
     for upload in uploads:
-        name, data = file_name(upload), await upload.read(MAX_FILE + 1)
-        if len(data) > MAX_FILE:
-            raise AttachmentError(f"{name} is too large ({MAX_FILE // 2**20} MB at most)", 413)
+        name, data = file_name(upload), await upload.read(largest + 1)
+        if len(data) > largest:
+            raise AttachmentError(too_large(name, largest), 413)
         files.append(await asyncio.to_thread(read_file, name, data))
         check(files, sees)  # before the next one is read
     return files

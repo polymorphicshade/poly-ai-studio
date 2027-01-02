@@ -134,6 +134,12 @@ class Studio:
         job = await self._job(QWEN, "/edit" if source else "/generate", update, {"prompt": prompt, "seed": seed, "preview": "fast", **size}, files)
         await self._save(QWEN, job, "images", to)
 
+    async def outline(self, head: bytes, box: list[float]) -> bytes:
+        """What belongs to the head in a picture of it: white in a picture as large as that. ``box``: where the face is, in pixels."""
+        middle = [(box[0] + box[2]) / 2, (box[1] + box[3]) / 2]
+        data = {"points": json.dumps([middle]), "box": json.dumps(box), "output": "mask"}
+        return (await self._send(QWEN, "POST", f"{PREFIX[QWEN]}/segment", data=data, files=[("image", ("head.png", head, "image/png"))])).content
+
     async def status(self) -> dict[str, bool]:
         """Which of the two are running."""
         rows = (await self._send("AI Studio", "GET", "/api/status")).json().get("services", [])

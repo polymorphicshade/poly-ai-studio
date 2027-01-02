@@ -67,6 +67,26 @@
     }
    }
   },
+  "/api/restart": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Restart all containers of AI Studio",
+    "description": "For the gateway, whose own `POST /api/restart` lets waiting jobs survive it: use that one. The containers of the agents go on.",
+    "operationId": "restart_all_api_restart_post",
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/options": {
    "get": {
     "tags": [

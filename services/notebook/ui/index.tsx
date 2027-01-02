@@ -1,15 +1,16 @@
 import { cn } from "cn"
-import { Eraser, FileText, MessageSquareText, NotebookPen, Plus, Search, TextSelect, Undo2, X } from "lucide-react"
+import { Eraser, FileText, MessageSquareText, NotebookPen, Plus, Search, ShieldCheck, TextSelect, Undo2, X } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
+import { toast } from "sonner"
 import { AgentChat, AskBox, WorkerButton } from "@/components/agent-chat"
 import { ask, confirm } from "@/components/dialogs"
 import { ModelSettingsDialog, type ModelWords } from "@/components/model-settings"
 import { Empty, ServiceGate } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
-import { attempt, form, getJson, request, send } from "@/lib/api"
+import { attempt, form } from "@/lib/api"
 import { useLatest, usePolling, useStored, useVisible } from "@/lib/hooks"
-import { API, type Chat, type Entry, find, type Found, load, type Page, pageUrl, type Row } from "./api"
+import { API, type Chat, type Entry, find, type Found, getJson, load, type Page, pageUrl, remove as erase, type Row, send } from "./api"
 import { Editor, type Handle } from "./editor"
 import { HistoryDialog } from "./history"
 
@@ -122,11 +123,23 @@ function NotebookPage({ first, firstChat }: { first: Row[]; firstChat: Chat }) {
       await show(page.name)
     })
   }
+  const setPrivate = async (on: boolean) => {
+    if (!open || (!on && !(await confirm({ title: `Let AI see ${open}?`, description: "Models can read, find and change it then, and what they read goes to the provider that you chose.", action: "Let it" })))) return
+    await attempt(async () => {
+      await send("PUT", `${pageUrl(open)}/private`, { private: on })
+      setSelected("")
+      await Promise.all([load().then(setRows), put(getJson<Chat>(`${API}/chat`))])
+      if (!on) return
+      toast.success(`AI can't see ${open} any more`, { description: talk.chat.length ? "It isn't told again what was said in the conversation until now, either." : undefined })
+      // Programs that reach AI Studio's own port without a password can do all that a person can.
+      if (!(await getJson<{ password: boolean }>("/api/settings")).password) toast.warning("Set a password for AI Studio, too", { description: "Without one, coding agents and n8n's workflows can open this page like you do. It is in the settings at the top right.", duration: 15_000 })
+    })
+  }
   const remove = async () => {
     if (!open || !(await confirm({ title: `Delete ${open}?`, description: "It stays in the history of all pages: undo its deletion there to get it back.", action: "Delete", destructive: true }))) return
     await editor.current?.flush()
     await attempt(async () => {
-      await request(pageUrl(open), { method: "DELETE" })
+      await erase(pageUrl(open))
       const next = await load()
       const at = rows.findIndex((r) => r.name === open)
       setSelected("")
@@ -152,6 +165,7 @@ function NotebookPage({ first, firstChat }: { first: Row[]; firstChat: Chat }) {
             onSaved={() => void load().then(setRows, () => {})}
             onSelect={setSelected}
             onRename={rename}
+            onPrivate={setPrivate}
             onDelete={remove}
             onHistory={() => setHistory({})}
             extra={
@@ -228,6 +242,7 @@ function Pages({ rows, open, onOpen, onAdd }: { rows: Row[]; open: string | null
       clearTimeout(timer)
     }
   }, [words])
+  const hidden = new Set(rows.filter((r) => r.private).map((r) => r.name))
   const wanted = words.trim().toLowerCase()
   const shown: Found[] = found ?? rows.filter((r) => r.name.toLowerCase().includes(wanted)).map((r) => ({ name: r.name, lines: [], more: 0 }))
   return (
@@ -244,8 +259,11 @@ function Pages({ rows, open, onOpen, onAdd }: { rows: Row[]; open: string | null
       <div className="min-h-0 flex-1 space-y-0.5 overflow-y-auto p-2">
         {shown.map((row) => (
           <button key={row.name} type="button" aria-current={row.name === open} onClick={() => onOpen(row.name)} className={cn("focus-visible:ring-ring/50 block w-full rounded-md px-2.5 py-1.5 text-left text-sm outline-none focus-visible:ring-[3px]", row.name === open ? "bg-accent text-accent-foreground font-medium" : "hover:bg-muted")}>
-            <span className="block truncate" title={row.name}>
-              {row.name}
+            <span className="flex items-center gap-1.5">
+              <span className="min-w-0 flex-1 truncate" title={row.name}>
+                {row.name}
+              </span>
+              {hidden.has(row.name) && <ShieldCheck className="text-muted-foreground size-3.5 shrink-0" aria-label="AI can't see it" />}
             </span>
             {row.lines.slice(0, 2).map((line) => (
               <span key={line.line} className="text-muted-foreground block truncate text-xs font-normal">
@@ -275,9 +293,10 @@ function Panel({ talk, busy, put, rows, open, selected, onSelect, flush, onOpen,
   onChanged: () => Promise<unknown>
 }) {
   const [choosing, setChoosing] = useState(false)
+  const isPrivate = rows.some((r) => r.name === open && r.private)
   const askFor = async (prompt: string, files: File[]) => {
     await flush()
-    await put(send<Chat>("POST", `${API}/run`, form({ prompt, files, page: open, selection: selected.slice(0, 100_000) })))
+    await put(send<Chat>("POST", `${API}/run`, form({ prompt, files, page: open, selection: isPrivate ? "" : selected.slice(0, 100_000) })))
     onSelect("")
   }
   const undo = async (entry: Entry) => {
@@ -332,10 +351,15 @@ function Panel({ talk, busy, put, rows, open, selected, onSelect, flush, onOpen,
       <AskBox
         sees={talk.settings.sees}
         busy={busy}
-        placeholder={open ? `About ${open}, or anything else` : "What should be written?"}
+        placeholder={open && !isPrivate ? `About ${open}, or anything else` : "What should be written?"}
         examples={talk.chat.length ? undefined : EXAMPLES}
         context={
-          selected.trim() && (
+          isPrivate ? (
+            <p className="bg-muted flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs">
+              <ShieldCheck className="text-muted-foreground size-3.5 shrink-0" />
+              AI can't see the open page
+            </p>
+          ) : selected.trim() && (
             <p className="bg-muted flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs">
               <TextSelect className="text-muted-foreground size-3.5 shrink-0" />
               <span className="min-w-0 flex-1 truncate" title={selected.slice(0, 1000)}>

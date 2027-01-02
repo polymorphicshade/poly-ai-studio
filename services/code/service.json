@@ -16,5 +16,6 @@
     "/api/code": "/api"
   },
   "gpu": "(?!)",
+  "restart": "/api/restart",
   "off_limits": "(POST|PUT|PATCH) .*|GET /api/instances/.+/.*"
 }

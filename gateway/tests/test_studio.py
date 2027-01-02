@@ -116,6 +116,12 @@ def test_the_notebook(chat):
     ("POST", "/api/reverse/projects"),
     ("POST", "/api/reverse/projects/1/agent"),
     ("PUT", "/api/godot/games/1/link"),
+    ("POST", "/api/n8n/workflows"),
+    ("POST", "/api/n8n/workflows/1/edit"),
+    ("POST", "/api/n8n/workflows/1/run"),
+    ("POST", "/api/n8n/workflows/1/ask"),
+    ("POST", "/api/n8n/mcp"),
+    ("PUT", "/api/notebook/pages/Plan/private"),
     ("PATCH", "/api/settings"),
     ("POST", "/api/files/delete"),
     ("POST", "/api/framepack/frames/a/delete"),
@@ -128,7 +134,7 @@ def test_what_a_model_can_not_do(chat, method, path):
     assert not chat.world.app.state.jobs.jobs and not any(line.startswith(("run", "unload")) for line in chat.world.log)
 
 
-@pytest.mark.parametrize("path", ["/api/settings", "/api/qwen-chat/settings", "/api/code/instances/1/output", "/api/files/content/../../secret", "/lease/qwen-image", "/api/nothing"])
+@pytest.mark.parametrize("path", ["/api/settings", "/api/qwen-chat/settings", "/api/code/instances/1/output", "/api/n8n/runs/1", "/api/n8n/credentials", "/api/files/content/../../secret", "/lease/qwen-image", "/api/nothing"])
 def test_what_a_model_can_not_read(chat, path):
     chat.refused("studio_read", path=path)
 

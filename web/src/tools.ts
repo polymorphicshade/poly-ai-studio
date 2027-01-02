@@ -11,6 +11,7 @@ import edit from "@services/edit/service.json"
 import face from "@services/face/service.json"
 import framepack from "@services/framepack-studio/service.json"
 import godot from "@services/godot/service.json"
+import n8n from "@services/n8n/service.json"
 import notebook from "@services/notebook/service.json"
 import pixelArt from "@services/pixel-art/service.json"
 import qwenChat from "@services/qwen-chat/service.json"
@@ -48,6 +49,7 @@ export const tools: Tool[] = [
   { ...reverse, Component: lazy(() => import("@services/reverse/ui")) },
   { ...godot, Component: lazy(() => import("@services/godot/ui")) },
   { ...notebook, Component: lazy(() => import("@services/notebook/ui")) },
+  { ...n8n, Component: lazy(() => import("@services/n8n/ui")) },
 ].sort((a, b) => a.order - b.order)
 
 export const groups = [...new Set(tools.map((t) => t.group))]

@@ -10,8 +10,9 @@ import { Switch } from "@/components/ui/switch"
 import { Textarea } from "@/components/ui/textarea"
 import { attempt, form, message, send as call } from "@/lib/api"
 import { EXAMPLE, modelOptions, OTHER, useChatModels } from "@/lib/chat-models"
-import { uid } from "@/lib/format"
+import { bytes, uid } from "@/lib/format"
 import { useVisible } from "@/lib/hooks"
+import { limits } from "@/lib/limits"
 import { API, type Attached } from "./api"
 import type { Chats } from "./chats"
 import { isSend } from "./messages"
@@ -44,6 +45,10 @@ export function useAttachments(api = API) {
       const kind = /\.(mp4|m4v|webm|mov|mkv)$/i.test(file.name) ? "video" : /\.(jpe?g|png|gif|webp|bmp)$/i.test(file.name) ? "image" : "document"
       const item: Pending = { key: uid(), name: file.name, kind, url: URL.createObjectURL(file) }
       const change = (patch: Partial<Pending>) => setItems((now) => now.map((a) => (a.key === item.key ? { ...a, ...patch } : a)))
+      if (file.size > limits.attachment) {
+        setItems((now) => [...now, { ...item, error: `Too large: ${bytes(limits.attachment)} at most, see the settings` }])
+        continue
+      }
       setItems((now) => [...now, item])
       call<Attached>("POST", `${api}/files`, form({ file })).then(({ id, note, kind }) => change({ id, note, kind }), (e) => change({ error: message(e) }))
     }

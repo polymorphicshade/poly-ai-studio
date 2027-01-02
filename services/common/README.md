@@ -5,11 +5,11 @@ Not a service: Python code that several of them share. It is for tools in which 
 | Module | What it does |
 | --- | --- |
 | `studio_common.agent` | The conversation with a model that uses tools: Qwen Chat, or one of Anthropic's or OpenRouter's through AI Studio's gateway |
-| `studio_common.attachments` | Pictures, PDFs and text files that come with a request, as a model can read them |
+| `studio_common.attachments` | Pictures, PDFs and text files that come with a request, as a model can read them. The gateway says with each request how large one can be: it is in AI Studio's settings |
 | `studio_common.chats` | What was asked for and done, with its pictures, in a folder |
 | `studio_common.runs` | Doing the work, one thing after the other, also after the page is closed |
 
-Draw, Pixel Art and Notebook use all of it, Blender the attachments. Their `pyproject.toml` finds it in `../common`, and their images get it as an
+Draw, Pixel Art, Notebook and n8n use all of it, Blender the attachments. Their `pyproject.toml` finds it in `../common`, and their images get it as an
 additional build context in `docker-compose.yml`.
 
 ```sh

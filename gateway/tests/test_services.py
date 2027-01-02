@@ -10,10 +10,10 @@ services = load_services(SERVICES, {"QWEN_CHAT_URL": "http://127.0.0.1:9000/", "
 
 
 def test_the_manifests():
-    assert list(services) == ["qwen-chat", "character", "assistant", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "pixel-art", "draw", "framepack", "wan", "animation", "face", "talk", "edit", "blender", "code", "reverse", "godot", "notebook"]
-    assert [s.group for s in services.values()] == ["Chat", "Chat", "Chat", "Audio", "Audio", "Audio", "Audio", "Image", "Image", "Image", "Image", "Video", "Video", "Video", "Video", "Video", "Video", "3D", "Code", "Code", "Games", "Notebook"]
+    assert list(services) == ["qwen-chat", "character", "assistant", "chatterbox", "qwen-tts", "stable-audio", "ace-step", "qwen-image", "stable-diffusion", "pixel-art", "draw", "framepack", "wan", "animation", "face", "talk", "edit", "blender", "code", "reverse", "godot", "notebook", "n8n"]
+    assert [s.group for s in services.values()] == ["Chat", "Chat", "Chat", "Audio", "Audio", "Audio", "Audio", "Image", "Image", "Image", "Image", "Video", "Video", "Video", "Video", "Video", "Video", "3D", "Code", "Code", "Games", "Notebook", "Utilities"]
     assert services["qwen-chat"].url == "http://127.0.0.1:9000" and services["chatterbox"].url == "http://chatterbox:8000"
-    assert {s.id: (s.embed.setting, s.embed.url) for s in services.values() if s.embed} == {"stable-diffusion": ("WEBUI", ""), "draw": ("DRAW_WEB", "http://draw-web:8080"), "pixel-art": ("PIXEL_ART_WEB", "")}
+    assert {s.id: (s.embed.setting, s.embed.url) for s in services.values() if s.embed} == {"stable-diffusion": ("WEBUI", ""), "draw": ("DRAW_WEB", "http://draw-web:8080"), "pixel-art": ("PIXEL_ART_WEB", ""), "n8n": ("N8N_WEB", "http://n8n-server:5678")}
     assert load_services(SERVICES, {"DRAW_EMBED_URL": "http://127.0.0.1:9001/"})["draw"].embed.url == "http://127.0.0.1:9001"
 
 
@@ -93,6 +93,7 @@ def test_routes(public, service, internal):
     ("reverse", "POST", "/api/projects/x/targets", False),
     ("godot", "POST", "/api/games/x/builds", False),
     ("notebook", "POST", "/api/run", False),
+    ("n8n", "POST", "/api/workflows/x/run", False),
     ("stable-diffusion", "POST", "/sdapi/v1/txt2img", True),
     ("stable-diffusion", "POST", "/sdapi/v1/interrupt", False),
     ("stable-diffusion", "POST", "/run/predict", False),  # the web UI's: it asks for a lease itself

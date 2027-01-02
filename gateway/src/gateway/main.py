@@ -113,7 +113,7 @@ async def serve(settings: Settings) -> None:
         cert, key = certificate(settings.tls_dir, settings.tls_names)
         configs += [uvicorn.Config(app, port=port, ssl_certfile=str(cert), ssl_keyfile=str(key), **common) for app, _, port in apps]
     studio = Studio(hub, ui.state.jobs, Files(settings.outputs_dir, hub.services))
-    configs.append(uvicorn.Config(create_inner_app(hub, preferences, providers, studio), port=settings.lease_port, **common))
+    configs.append(uvicorn.Config(create_inner_app(hub, preferences, providers, studio, ui.state.jobs), port=settings.lease_port, **common))
 
     servers = [Server(config) for config in configs]
 

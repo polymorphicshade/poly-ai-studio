@@ -19,7 +19,7 @@
   "jobs": [
     {"path": "/api/run", "follow": "/api/chat", "at": "run", "cancel": "POST /api/stop", "adopt": true}
   ],
-  "off_limits": "PATCH /api/chat",
+  "off_limits": "PATCH /api/chat|PUT /api/pages/[^/]+/private",
   "tools": [
     {"name": "notebook_search", "call": "GET /api/search", "required": [],
      "description": "Looks in the user's notebook in AI Studio: pages in Markdown that the user writes, such as notes, plans and lists. Gives you the pages that have all of the words, and the lines with them. Use it when the user mentions their notebook or notes, or something that they may have written down.",

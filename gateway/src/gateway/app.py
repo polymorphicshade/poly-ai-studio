@@ -9,15 +9,18 @@ from __future__ import annotations
 
 import asyncio
 import tempfile
+import time
 from dataclasses import replace
 from pathlib import Path
 from typing import Any, AsyncIterator, Mapping, Optional
 
+import httpx
 from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from starlette.middleware import Middleware
 from starlette.routing import Route, WebSocketRoute
 from starlette.websockets import WebSocket
 
@@ -27,7 +30,7 @@ from .docs import SWAGGER, merged_openapi
 from .files import Keeper
 from .files_api import add_file_routes
 from .hub import Hub, ServiceError
-from .jobs import Jobs
+from .jobs import Jobs, reason
 from .jobs_api import add_job_routes
 from .models_api import add_model_routes
 from .preferences import Preferences, add_settings_routes
@@ -38,6 +41,9 @@ from .studio import Studio, studio_routes
 
 METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
 HEARTBEAT = 15  # seconds
+RESTARTS_WITHIN = 900  # seconds: if this process is still there then, the restart didn't work
+STARTED = time.time()
+FOR_PEOPLE = b"x-private-pages"  # see services/notebook: it shows pages that are kept from models
 DESCRIPTION = """Every service of AI Studio behind one address: `/api/<service>/...`, for example `POST /api/chatterbox/tts/turbo`.
 
 Work that takes a while is best sent as a job: `POST /api/jobs/chatterbox/tts/turbo` instead of `POST /api/chatterbox/tts/turbo`, with the same
@@ -54,6 +60,19 @@ without the header ends it.
 Qwen Chat can also be used with programs made for the OpenAI API (`/v1/chat/completions`) or the Anthropic API (`/v1/messages`).
 
 If a password is set, send it with every request: `Authorization: Bearer <password>`."""
+
+
+class NotAPerson:
+    """Requests from inside come from programs, and workflows and models can write these. So they can't say that a person is asking, which
+    would show them the notebook's private pages. People's browsers use the other ports."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send) -> None:
+        if scope["type"] in ("http", "websocket"):
+            scope = {**scope, "headers": [(k, v) for k, v in scope["headers"] if k.lower() != FOR_PEOPLE]}
+        await self.app(scope, receive, send)
 
 
 class Assets(StaticFiles):
@@ -120,7 +139,30 @@ def create_app(hub: Hub, web_dir: Optional[Path] = None, preferences: Optional[P
 
     @app.get("/api/health", tags=["AI Studio"], summary="Whether the gateway itself is up")
     def health():
-        return {"ok": True, "version": __version__}
+        """``started`` is another one after a restart."""
+        return {"ok": True, "version": __version__, "started": STARTED}
+
+    @app.post("/api/restart", tags=["AI Studio"], status_code=202, summary="Restart all containers of AI Studio")
+    async def restart_all():
+        """What is being worked on stops, and is lost unless it was stored. Jobs that wait go on afterwards. Coding agents keep running, and go on once their model is back.
+        It takes a minute or more: ask `/api/health` until `started` is another one, and `/api/status` for the services."""
+        service = next((s for s in hub.services.values() if s.restart), None)
+        if service is None:
+            raise HTTPException(501, "No service can restart the containers")
+        try:
+            response = await hub.client.post(service.url + service.restart, timeout=30)
+        except httpx.HTTPError as e:
+            raise HTTPException(503, f"Only {service.name} can restart the containers, and it isn't running. Use docker compose restart on the computer that AI Studio runs on") from e
+        if not response.is_success:
+            raise HTTPException(response.status_code, reason(response.content, f"{service.name} couldn't do it"))
+        await jobs.close()  # before the services stop, so that nothing is sent to one that isn't there
+
+        async def go_on() -> None:
+            await asyncio.sleep(RESTARTS_WITHIN)
+            await jobs.start()
+
+        app.state.go_on = asyncio.create_task(go_on())  # it ends with this process
+        return response.json()
 
     @app.get("/api/services", tags=["AI Studio"], summary="The services")
     def services():
@@ -200,14 +242,16 @@ def create_embed_app(hub: Hub, service: Service, preferences: Optional[Preferenc
     return GuardMiddleware(Starlette(routes=[Route("/{path:path}", http, methods=METHODS), WebSocketRoute("/{path:path}", websocket)]), preferences)
 
 
-def create_inner_app(hub: Hub, preferences: Optional[Preferences] = None, providers: Optional[Providers] = None, studio: Optional[Studio] = None) -> Starlette:
+def create_inner_app(hub: Hub, preferences: Optional[Preferences] = None, providers: Optional[Providers] = None, studio: Optional[Studio] = None,
+                     jobs: Optional[Jobs] = None) -> Starlette:
     """For the services themselves, without a password, because only they can reach it.
 
     ``GET /lease/<service>`` answers "granted" when the service has the GPU, which it keeps until it hangs up.
     ``/api/<service>/...``, ``/v1/...`` and ``/api/status`` are the same as outside: a service that uses the others' models
     asks here, and each request gets its turn. What comes back isn't kept in the files of the service that made it.
     ``/providers/<id>/v1/...`` is another provider's API, with the key from the settings.
-    ``/studio/tools`` is what models in a chat can do with AI Studio itself (see studio.py)."""
+    ``/studio/tools`` is what models in a chat can do with AI Studio itself (see studio.py).
+    ``/api/jobs/...`` is the same as outside, for n8n's workflows."""
     preferences = preferences or Preferences()
     providers = providers or Providers(preferences)
     forward = _forward(hub, Proxy(hub, preferences))
@@ -252,8 +296,13 @@ def create_inner_app(hub: Hub, preferences: Optional[Preferences] = None, provid
     async def problem(_: Request, e: HTTPException):  # with the reason as JSON, as FastAPI does it
         return JSONResponse({"detail": e.detail}, e.status_code)
 
-    return Starlette(exception_handlers={StarletteHTTPException: problem},
+    line = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
+    if jobs:
+        add_job_routes(line, jobs)
+
+    return Starlette(exception_handlers={StarletteHTTPException: problem}, middleware=[Middleware(NotAPerson)],
                      routes=[Route("/lease/{service}", lease), Route("/api/status", status),
                              Route("/providers/{provider}/{path:path}", providers.forward, methods=["GET", "POST"]),
                              *(studio_routes(studio) if studio else []),
+                             *([Route(path, line) for path in ("/api/jobs", "/api/jobs/{path:path}")] if jobs else []),
                              *(Route(prefix + "/{path:path}", forward, methods=METHODS) for prefix in ("/api", "/v1"))])

@@ -25,7 +25,7 @@ def speak(client, **headers):
 def test_auto_unload(make_world, file):
     world = make_world(settings_file=file)
     with TestClient(world.app) as c:
-        assert c.get("/api/settings").json() == {"auto_unload": True, "password": False, "password_from_env": False, "keys": NO_KEYS}
+        assert c.get("/api/settings").json() == {"auto_unload": True, "attachment_mb": 100, "password": False, "password_from_env": False, "keys": NO_KEYS}
         assert c.patch("/api/settings", json={"auto_unload": False}).json()["auto_unload"] is False
         speak(c)
         assert world.log == ["run chatterbox"]
@@ -54,7 +54,7 @@ def test_settings_survive_a_restart(make_world, file):
     assert "sesame" not in file.read_text()
     with TestClient(make_world(settings_file=file).app) as c:
         assert c.get("/api/settings").status_code == 401
-        assert c.get("/api/settings", headers=bearer("open sesame")).json() == {"auto_unload": False, "password": True, "password_from_env": False, "keys": NO_KEYS}
+        assert c.get("/api/settings", headers=bearer("open sesame")).json() == {"auto_unload": False, "attachment_mb": 100, "password": True, "password_from_env": False, "keys": NO_KEYS}
     # FREE_GPU in .env only counts until the setting is changed.
     assert not Preferences(file, auto_unload=True).auto_unload
     assert not Preferences(file.with_name("other.json"), auto_unload=False).auto_unload
@@ -139,7 +139,7 @@ def test_what_cannot_be_stored_does_not_count(make_world, tmp_path):
     with TestClient(world.app) as c:
         r = c.patch("/api/settings", json={"password": "x", "auto_unload": False})
         assert r.status_code == 500 and "stored" in r.json()["detail"]
-        assert c.get("/api/settings").json() == {"auto_unload": True, "password": False, "password_from_env": False, "keys": NO_KEYS}
+        assert c.get("/api/settings").json() == {"auto_unload": True, "attachment_mb": 100, "password": False, "password_from_env": False, "keys": NO_KEYS}
 
 
 def test_a_shared_game_needs_no_password(make_world):
@@ -149,3 +149,17 @@ def test_a_shared_game_needs_no_password(make_world):
         for path in ("/api/godot/games", "/api/godot/play/0123456789abcdefghij_-AB/..%2f..%2fgames"):
             assert c.get(path).status_code == 401, path
         assert c.post("/api/godot/play/0123456789abcdefghij_-AB/index.html").status_code == 401
+
+
+def test_the_largest_attachment(make_world, file):
+    """Services hold to it, whoever asks them, and nobody else can tell them another one."""
+    world = make_world(settings_file=file)
+    with TestClient(world.app) as c:
+        def told(method="POST"):
+            return c.request(method, "/api/chatterbox/echo/x", headers={"X-Largest-Attachment": "5"}).json()["headers"].get("x-largest-attachment")
+
+        assert told() == str(100 * 2**20) and told("GET") is None
+        assert c.patch("/api/settings", json={"attachment_mb": 7}).json()["attachment_mb"] == 7 and told() == str(7 * 2**20)
+        for wrong in (0, -1, 2001, 1.5):
+            assert c.patch("/api/settings", json={"attachment_mb": wrong}).status_code == 422
+    assert Preferences(file).attachment_mb == 7

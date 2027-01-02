@@ -93,6 +93,59 @@ def test_faces(client, gateway, clip):
     assert client.delete(f"{url}/faces/{now['face']}").json()["face"] == now["faces"][2]["id"] and len(client.get(url).json()["faces"]) == 3
 
 
+def extract(client, url, files=None, **data):
+    r = client.post(f"{url}/faces/extract", data={"wait": "true", **data}, files=files)
+    assert r.status_code == 202, r.text
+    return r.json()
+
+
+def test_extracting_from_a_picture(client, gateway, config):
+    url = client.new()
+    got = extract(client, url, {"image": ("party.png", png((1000, 500)))})
+    assert got["run"]["error"] is None and [f["origin"] for f in got["faces"]] == ["extracted"] * 2 and got["faces"][0]["name"] == "party.png" and "cutout" not in got["faces"][0]
+    assert got["face"] == got["faces"][0]["id"]  # nobody knows which one is meant
+    # 200 x 200 pixels, and a quarter of that around it. The first one is at the top: 50 pixels are all there are above it
+    assert [(f["width"], f["height"]) for f in got["faces"]] == [(300, 300)] * 2
+    assert sorted(f.name for f in config.outputs_dir.iterdir()) == sorted(f["file"] for f in got["faces"]) and not gateway.did("segment")
+    face = f"{url}/faces/{got['faces'][1]['id']}"
+    assert client.get(f"{face}?cutout=true").status_code == 404 and "attachment" in client.get(f"{face}?download=true").headers["content-disposition"]
+    client.delete(face)
+    assert len(list(config.outputs_dir.iterdir())) == 2  # they stay
+
+
+def test_extracting_without_the_background(client, gateway, config, clip):
+    url = client.ready(clip)
+    gateway.faces = FACES[:1]
+    got = extract(client, url, at="1", cutout="true")
+    face = got["faces"][-1]
+    assert got["face"] == face["id"] and face["cutout"] and face["at"] == 1
+    whole, cut = (Image.open(io.BytesIO(client.get(f"{url}/faces/{face['id']}{q}").content)) for q in ("", "?cutout=true"))
+    assert whole.mode == "RGB" and cut.mode == "RGBA" and whole.size == cut.size
+    assert cut.getpixel((3, 20))[3] == 255 and cut.getpixel((cut.width - 3, 20))[3] == 0
+    [file] = config.outputs_dir.iterdir()
+    assert Image.open(file).mode == "RGBA"
+    [asked] = gateway.did("segment")
+    left, top, right, bottom = json.loads(asked["box"][0])
+    assert 0 <= left < right <= whole.width and 0 <= top < bottom <= whole.height and asked["output"] == ["mask"]
+    # One that is there already
+    again = extract(client, url, face=got["faces"][0]["id"], cutout="true")
+    assert again["faces"][-1]["name"] == "me.png" and again["faces"][-1]["cutout"]
+
+
+def test_extracting_what_is_not_there(client, gateway):
+    url = client.new()
+    for wrong in ({}, {"at": "1", "face": "x"}):
+        assert client.post(f"{url}/faces/extract", data=wrong).status_code == 422
+    assert client.post(f"{url}/faces/extract", data={"at": "1"}).status_code == 409 and client.post(f"{url}/faces/extract", data={"face": "x"}).status_code == 404
+    gateway.faces = []
+    got = extract(client, url, {"image": ("a.png", png())})
+    assert "No face was found" in got["run"]["error"] and got["faces"] == []
+    gateway.faces = FACES
+    gateway.down.add("qwen-image")
+    got = extract(client, url, {"image": ("a.png", png())}, cutout="true")
+    assert "not running" in got["run"]["error"] and got["faces"] == []
+
+
 def test_whose_face(client, gateway, clip):
     url = client.ready(clip)
     got = client.do(url, "people", at=99)

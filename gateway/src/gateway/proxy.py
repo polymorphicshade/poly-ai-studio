@@ -30,9 +30,9 @@ SPOOL_BYTES = 16 * 1024 * 1024
 HOP_BY_HOP = {"connection", "keep-alive", "proxy-authenticate", "proxy-authorization", "proxy-connection", "te",
               "trailer", "transfer-encoding", "upgrade"}
 # Cookies and Origin belong to the gateway's address, not the service's; content-length is set from the spooled body.
-NOT_FORWARDED = HOP_BY_HOP | {"host", "cookie", "origin", "referer", "content-length", "expect", "x-free-gpu", "x-share-gpu", "x-job-id"}
+NOT_FORWARDED = HOP_BY_HOP | {"host", "cookie", "origin", "referer", "content-length", "expect", "x-free-gpu", "x-share-gpu", "x-job-id", "x-largest-attachment"}
 # A web UI needs to know the address it is seen at.
-NOT_FORWARDED_TO_UI = HOP_BY_HOP | {"cookie", "content-length", "expect", "x-free-gpu", "x-share-gpu", "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host"}
+NOT_FORWARDED_TO_UI = HOP_BY_HOP | {"cookie", "content-length", "expect", "x-free-gpu", "x-share-gpu", "x-forwarded-for", "x-forwarded-proto", "x-forwarded-host", "x-largest-attachment"}
 OFF = {"0", "false", "no", "off"}
 
 
@@ -131,6 +131,8 @@ class Proxy:
 
         if size or method in ("POST", "PUT", "PATCH"):
             headers = [*headers, ("content-length", str(size))]
+        if method == "POST":  # where files are attached to a message, the service holds to it
+            headers = [*headers, ("x-largest-attachment", str(self.preferences.attachment_mb * 2**20))]
         upstream = self.hub.client.build_request(method, f"{service.url}{path}{query}", headers=headers, content=content() if size else None)
         try:
             if not service.needs_gpu(method, path):

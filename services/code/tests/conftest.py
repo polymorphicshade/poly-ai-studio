@@ -25,6 +25,7 @@ class FakeDocker:
         self.refuse_start = False
         self.old = False  # its containers have no folder for attachments
         self.left = threading.Event()
+        self.project = []  # the containers of AI Studio
 
     # ------------------------------------------------------------------ what it does
 
@@ -38,6 +39,11 @@ class FakeDocker:
             if name == "ai-studio-agents-offline":
                 return 200, {"IPAM": {"Config": [{"Subnet": "172.31.0.0/16"}]}}
             return 200, {"IPAM": {"Config": [{"Subnet": "172.30.0.0/16"}, {"Subnet": "fd00:1::/64"}]}}
+        if path == "/containers/json" and "ai-studio.code" not in query["filters"][0]:
+            assert json.loads(query["filters"][0]) == {"label": ["com.docker.compose.project=studio"], "status": ["running"]}
+            return 200, self.project
+        if path.endswith("/restart"):
+            return (500, {"message": "it is stuck"}) if name == "stuck" else (204, None)
         if path == "/containers/json":
             assert json.loads(query["filters"][0]) == {"label": ["ai-studio.code"]}
             return 200, [{"Labels": c["Labels"], "State": c["state"]} for c in self.containers.values()]

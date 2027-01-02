@@ -46,6 +46,7 @@ class Gateway(httpx.AsyncBaseTransport):
         self.jobs, self.cancelled = {}, []
         self.down, self.fail = set(), {}
         self.hold = set()           # kinds of jobs that don't end until they are taken out
+        self.faces = FACES
         self.found = True           # whether there is a face in the picture of the face
         self.slow = 0               # seconds until a new job is answered
 
@@ -62,6 +63,13 @@ class Gateway(httpx.AsyncBaseTransport):
         if request.method == "POST":
             fields = parts(request, body)
             self.calls.append((service, rest, fields))
+            if rest == "segment":  # it answers with the mask at once: here, the left half
+                with Image.open(io.BytesIO(fields["image"][0])) as image:
+                    mask = Image.new("L", image.size, 0)
+                mask.paste(255, (0, 0, image.width // 2, image.height))
+                out = io.BytesIO()
+                mask.save(out, "PNG")
+                return httpx.Response(200, content=out.getvalue(), headers={"content-type": "image/png"})
             job = {"id": f"job{len(self.calls)}", "kind": rest, "status": "queued", "progress": {"step": 0, "total": 0}, "message": "Waiting in the queue", "error": None, "preview": None, "polls": 0}
             self.jobs[job["id"]] = job
             await asyncio.sleep(self.slow)
@@ -82,7 +90,7 @@ class Gateway(httpx.AsyncBaseTransport):
         else:
             job.update(status="done", preview=None)
             if job["kind"] == "face/find":
-                job["info"] = {"faces": FACES}
+                job["info"] = {"faces": self.faces}
             elif service == "wan":
                 job["info"] = {"frames": 50, "face": {"frames": 40, "made_at": 624, "pixels": 210} | ({} if job["kind"] == "face/check" else {"found": self.found})}
                 job["videos"] = [{"url": f"/api/{service}/jobs/{job_id}/videos/0"}]

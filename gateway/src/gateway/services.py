@@ -12,7 +12,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Mapping, Optional
 
-KNOWN = {"id", "name", "group", "order", "description", "url", "status", "openapi", "routes", "gpu", "light", "embed", "saves", "bundles", "jobs", "open", "own_models", "tools", "off_limits"}
+KNOWN = {"id", "name", "group", "order", "description", "url", "status", "openapi", "routes", "gpu", "light", "embed", "saves", "bundles", "jobs", "open", "own_models", "tools", "off_limits", "restart"}
 
 NEVER = "(?!)"                      # a pattern that nothing matches
 
@@ -93,6 +93,7 @@ class Service:
     embed: Optional[Embed] = None       # it has a web UI of its own, shown inside AI Studio's
     tools: tuple[Shortcut, ...] = ()
     off_limits: str = NEVER             # what models in a chat can't do, e.g. "POST /api/instances.*"; nothing can be deleted anyway
+    restart: str = ""                   # POST path that restarts all containers: only one service can do it
     folder: Optional[Path] = None
 
     @property

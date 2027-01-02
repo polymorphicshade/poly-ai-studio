@@ -5,7 +5,7 @@ This is one of the services of [AI Studio](../../README.md), which has its web U
 Gives someone in a finished video the face of a picture: to repair a face that changes from frame to frame or is blurred, or to make it another person's. It has no models: [Wan](../wan/README.md) makes the face anew in every frame, close up, with the expression and the light of the video. [Qwen Image](../qwen-image/README.md) can make or change the picture of the face. Wan needs to run, Qwen Image only for that.
 
 1. **A video**, your own or one that another tool here has made. Everything but the face stays as it is: the picture around it, the size, the frame rate and the sound.
-2. **A face.** Add pictures and choose one, take the face from the moment of the video where it looks right, or make or change one with words.
+2. **A face.** Add pictures and choose one, take the face from the moment of the video where it looks right, or make or change one with words. **Extract faces** cuts every face out of a picture of several people, or out of the video where it is now.
 3. **A person**, if there are several: look for the faces at one moment and click the one that changes. The person is followed from there.
 4. **Check** shows in seconds, in red, what will be made anew. **Try** does it for a short part.
 5. **Change the face** does it for the whole video, or for the part you chose. Compare it with the original side by side.
@@ -30,6 +30,12 @@ The result can be the project's next video, for example to change someone else's
 - Cuts to another scene confuse it. Do one scene at a time with **From** and **To**, and go on with the result.
 
 Only change the faces of people who agree to it.
+
+## Extracting faces
+
+You can also use this tab only to get faces out of pictures: make a project, and drop a picture at **Extract faces**. Every face in it becomes a picture of its own, in the size it has there, with a bit of room around it. **Without the background** leaves only the head, on nothing. Qwen Image does that part, and needs to run for it. **Cut out the one that is used** does the same to a picture that is there already.
+
+**Download** is next to the face that is used. All extracted faces are also PNG files in `OUTPUTS_DIR/face`, and stay there when you delete the project.
 
 ## API
 
@@ -61,15 +67,16 @@ curl -X PUT $S/projects/<id>/person -H 'Content-Type: application/json' -d '{"x"
 | PUT / DELETE | `…/person` | Whose face changes: `x` and `y` as shares of the picture, and `at` · go by the setting `person` again |
 | POST | `…/faces` | Add a picture of a face. It is used from then on |
 | POST | `…/faces/from-video` | Take one of `people`: `index` |
+| POST | `…/faces/extract` | Cut out every face in an `image`, in one of the project's pictures (`face`) or `at` a moment of the video. `cutout=true` also takes away the background. A form, not JSON |
 | POST | `…/faces/make` | Make one from words: `prompt`, `seed`. With `face`, change that one |
-| GET / DELETE | `…/faces/{face}` | A picture |
+| GET / DELETE | `…/faces/{face}` | A picture. `?cutout=true` without its background, `?download=true` to save it |
 | GET / POST | `…/check` | The video with what will be made anew in red |
 | POST | `…/try` · `…/run` | A short part: `at`, `seconds` · all of it |
 | POST | `…/stop` | Stop |
 | GET / DELETE | `…/results/{result}` | A finished video |
 | POST | `…/results/{result}/use` | Make it the project's video |
 
-`"wait": true` lets `people`, `faces/make`, `check`, `try` and `run` answer when they are done. For one video and one face without a project, `POST /api/wan/face` is shorter.
+`"wait": true` lets `people`, `faces/extract`, `faces/make`, `check`, `try` and `run` answer when they are done. For one video and one face without a project, `POST /api/wan/face` is shorter.
 
 ## Files
 

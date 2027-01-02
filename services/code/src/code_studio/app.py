@@ -16,6 +16,7 @@ from .config import Settings
 from .docker import DockerError, Terminal
 from .instances import LEAVE, Conflict, Instances, NotFound, TooLarge
 from .models import ChangeInstance, Input, NewInstance
+from .restart import Restart
 
 DESCRIPTION = """Runs coding agents, Claude Code and OpenCode, each in a container of its own.
 
@@ -47,10 +48,13 @@ class NotForAgents:
         await refused(scope, receive, send)
 
 
-def create_app(settings: Settings, instances: Instances) -> FastAPI:
+def create_app(settings: Settings, instances: Instances, restart: Restart | None = None) -> FastAPI:
+    restart = restart or Restart(instances.docker)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI):
         yield
+        await restart.close()
         await instances.docker.close()
 
     app = FastAPI(title="Code", version=__version__, description=DESCRIPTION, lifespan=lifespan)
@@ -81,6 +85,11 @@ def create_app(settings: Settings, instances: Instances) -> FastAPI:
     async def unload(wait: bool = False):
         """There is nothing to unload: the models belong to other services."""
         return {"unloaded": [], "vram": None}
+
+    @app.post("/api/restart", tags=["service"], status_code=202, summary="Restart all containers of AI Studio")
+    async def restart_all():
+        """For the gateway, whose own `POST /api/restart` lets waiting jobs survive it: use that one. The containers of the agents go on."""
+        return {"restarting": await restart.begin()}
 
     @app.get("/api/options", tags=["service"], summary="The folders there are, and what is in the way of starting an instance")
     async def options():

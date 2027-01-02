@@ -3,16 +3,16 @@ import { FileText, Paperclip, X } from "lucide-react"
 import { useRef, useState } from "react"
 import { toast } from "sonner"
 import { bytes } from "../lib/format"
+import { limits as allowed } from "../lib/limits"
 import { Thumb } from "./images"
 import { Button } from "./ui/button"
 
 export const MOST_FILES = 8
-const LARGEST = 30 * 2 ** 20
 
 export const isPicture = (file: { type: string }) => file.type.startsWith("image/")
 
 /** Which of these files can be taken along with those that are there already, and why the others can't. */
-export function fitting<T extends { name: string; type: string; size: number }>(now: T[], more: T[], { most = MOST_FILES, largest = LARGEST, sees = true } = {}): { files: T[]; problems: string[] } {
+export function fitting<T extends { name: string; type: string; size: number }>(now: T[], more: T[], { most = MOST_FILES, largest = allowed.attachment, sees = true } = {}): { files: T[]; problems: string[] } {
   const problems: string[] = []
   const large = more.filter((f) => f.size > largest)
   if (large.length) problems.push(`Too large, ${bytes(largest)} at most: ${large.map((f) => f.name).join(", ")}`)

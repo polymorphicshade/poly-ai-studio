@@ -26,6 +26,7 @@ How to work:
 - For a small change, use edit_page. Use write_page for a new page, or when most of a page changes; it needs the whole text, without gaps or "as before".
 - Don't invent facts about the user, dates or figures. Leave a clearly marked gap instead, such as "(date?)".
 - Work that belongs into another page goes there. Look at list_pages and search first: there may be a page for it already. Make new pages only if the user wants them, or if it is clearly better.
+- The user can keep pages from you. You can't see or change them. Never try to get at what is in them in another way.
 - If something is open, choose what suits the page and mention it at the end. Don't ask questions: nobody can answer before you are done.
 - When it is done, answer in one to three sentences: what is different now. Write in the user's language, and the pages in theirs.
 
@@ -116,7 +117,9 @@ class NotebookJob(Job):
             page = self.book.read(self.open) if self.open else None
         except PageError:
             page = None
-        if page:
+        if page and self.book.is_private(page.name):
+            known.append(text(f"The user keeps the page that is open from you: {page.name}. You don't know what is in it, and can't change it. If the request is about it, say so."))
+        elif page:
             self._saw(page)
             known.append(text(f"<open_page name={json.dumps(page.name, ensure_ascii=False)}>\n{numbered(page) or '(It is empty.)'}\n</open_page>"))
             if self.selection.strip():
@@ -126,7 +129,8 @@ class NotebookJob(Job):
         return SYSTEM, TOOLS, known
 
     def _list(self) -> str:
-        names = self.book.names()
+        hidden = self.book.private()
+        names = [n for n in self.book.names() if same(n) not in hidden]
         return "\n".join(f"- {n}" for n in names[:MOST_NAMES]) + (f"\n(… and {len(names) - MOST_NAMES} more: use search)" if len(names) > MOST_NAMES else "") if names else "There are none yet."
 
     def _saw(self, page: Page) -> None:
@@ -141,6 +145,8 @@ class NotebookJob(Job):
         page = re.sub(r"^\[\[(.*)\]\]$", r"\1", page).removesuffix(".md")
         if name in ("read_page", "edit_page", "write_page", "rename_page", "delete_page") and not page:
             raise ToolError("name is missing")
+        if page and self.book.is_private(page):
+            raise ToolError(f"The user keeps {page} from you. You can't see or change it")
         try:
             match name:
                 case "read_page":
@@ -154,7 +160,7 @@ class NotebookJob(Job):
                 case "search":
                     words = str(given.get("words") or "")
                     report(doing=f"Search for {words[:60]}")
-                    found = self.book.search(words, 30)
+                    found = self.book.search(words, 30, self.book.private())
                     report(step={"kind": "do", "text": f"Search for {words[:60]}", "output": ", ".join(f["name"] for f in found) or "Nothing found", "ok": True})
                     return "\n".join(f"{f['name']}\n" + "\n".join(f"  {row['line']}: {row['text']}" for row in f["lines"]) + (f"\n  … and {f['more']} more lines" if f["more"] else "") for f in found) or "Nothing was found."
                 case "write_page" | "edit_page":
@@ -172,6 +178,8 @@ class NotebookJob(Job):
                     for n in (now.name, *others):
                         self._touched(n)
                     report(step={"kind": "do", "text": f"Rename {was.name} to {now.name}", "output": f"Links changed in {', '.join(others)}" if others else "", "ok": True})
+                    hidden = self.book.private()
+                    others = [n for n in others if same(n) not in hidden]
                     return "Done." + (f" The links to it were changed in {', '.join(others)}." if others else "")
                 case "delete_page":
                     was = self.book.read(page)

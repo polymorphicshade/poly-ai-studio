@@ -120,10 +120,21 @@ class Store:
                 return face
         raise NotFound("No such face")
 
-    def add_face(self, project: dict[str, Any], data: bytes, size: tuple[int, int], origin: str, **about: Any) -> dict[str, Any]:
-        """``origin``: upload, video or made. The new one is chosen."""
+    def cutout_file(self, project: dict[str, Any], face_id: str) -> Path:
+        """The same picture without its background."""
+        return self.path(project, "faces", f"{face_id}-cutout.png")
+
+    def add_face(self, project: dict[str, Any], data: bytes, size: tuple[int, int], origin: str, cutout: bytes | None = None, **about: Any) -> dict[str, Any]:
+        """``origin``: upload, video, made or extracted. The new one is chosen. Extracted ones are also in the outputs, and stay there."""
         face = {"id": new_id(), "width": size[0], "height": size[1], "origin": origin, "created": time.time(), **about}
         self.face_file(project, face["id"]).write_bytes(data)
+        if cutout:
+            self.cutout_file(project, face["id"]).write_bytes(cutout)
+            face["cutout"] = True
+        if origin == "extracted":
+            name = re.sub(r"[^\w-]+", "-", project["name"].lower()).strip("-_")[:40] or "picture"
+            face["file"] = f"{time.strftime('%Y%m%d-%H%M%S')}-{name}-face-{face['id'][:4]}.png"
+            (self.outputs / face["file"]).write_bytes(cutout or data)
         project["faces"].append(face)
         project["face"] = face["id"]
         self.save(project)
@@ -132,6 +143,7 @@ class Store:
     def delete_face(self, project: dict[str, Any], face_id: str) -> None:
         project["faces"].remove(self.face(project, face_id))
         self.face_file(project, face_id).unlink(missing_ok=True)
+        self.cutout_file(project, face_id).unlink(missing_ok=True)
         if project["face"] == face_id:
             project["face"] = project["faces"][-1]["id"] if project["faces"] else None
         self.save(project)

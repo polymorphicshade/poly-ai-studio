@@ -13,7 +13,7 @@ ROOT = SERVICES.parent
 TEXT = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
 COMPOSE = yaml.safe_load(TEXT)["services"]
 IMAGES = {"code-agent", "reverse-agent", "godot-agent"}  # only there to be built
-HELPERS = {*IMAGES, "blender-worker", "blender-desktop", "godot-worker", "draw-backend", "draw-web"}  # containers that only their own service knows
+HELPERS = {*IMAGES, "blender-worker", "blender-desktop", "godot-worker", "draw-backend", "draw-web", "n8n-server"}  # containers that only their own service knows
 CODE = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("#"))
 MANIFESTS = {s.id: s for s in load_services(SERVICES, {}).values()}
 FOLDERS = {"MODELS_DIR": "models", "OUTPUTS_DIR": "outputs", "CONFIG_DIR": "config", "CODE_DIR": "code"}
@@ -54,7 +54,7 @@ def test_links_go_through_the_gateway():
         if base := service.get("environment", {}).get("API_BASE_URL"):
             assert MANIFESTS[name].to_internal(base + "/x") == "/api/x"
     assert COMPOSE["stable-diffusion"]["environment"]["GPU_LEASE_URL"] == "http://gateway:8090/lease/stable-diffusion"
-    for name in ("qwen-chat", "character", "assistant", "animation", "face", "talk", "edit", "blender", "code", "reverse", "godot", "draw", "pixel-art", "notebook"):
+    for name in ("qwen-chat", "character", "assistant", "animation", "face", "talk", "edit", "blender", "code", "reverse", "godot", "draw", "pixel-art", "notebook", "n8n"):
         assert COMPOSE[name]["environment"]["GATEWAY_URL"] == "http://gateway:8090"
 
 
@@ -104,9 +104,9 @@ def test_what_models_write_is_locked_in():
     assert exporter["security_opt"] == ["no-new-privileges:true"]
     assert [name for name, service in COMPOSE.items() if "docker.sock" in str(service)] == ["code"]
     assert [name for name, service in COMPOSE.items() if {"agents", "agents-offline"} & set(service.get("networks", []))] == ["code"]
-    assert [name for name, service in COMPOSE.items() if service.get("privileged") or service.get("user")] == ["code"]
+    assert [name for name, service in COMPOSE.items() if service.get("privileged") or service.get("user")] == ["code", "n8n-server"]
     settings = (SERVICES / "code" / "src" / "code_studio" / "config.py").read_text(encoding="utf-8")
-    assert COMPOSE["code-agent"]["image"] in settings and all(f'"{n["name"]}"' in settings for n in yaml.safe_load(TEXT)["networks"].values())
+    assert COMPOSE["code-agent"]["image"] in settings and all(f'"{n["name"]}"' in settings for n in yaml.safe_load(TEXT)["networks"].values() if n)
     offline = yaml.safe_load(TEXT)["networks"]["agents-offline"]
     assert offline["internal"] is True and offline["driver_opts"] == {"com.docker.network.bridge.gateway_mode_ipv4": "${CODE_OFFLINE_MODE:-isolated}"}
     worker_text, prompt = dockerfile("blender-worker"), (SERVICES / "blender" / "src" / "blender_studio" / "agent.py").read_text(encoding="utf-8")
@@ -117,7 +117,7 @@ def test_what_models_write_is_locked_in():
 def test_embedded_uis_have_their_ports():
     embeds = [s.embed for s in MANIFESTS.values() if s.embed]
     published = {p.rsplit(":", 1)[1] for p in COMPOSE["gateway"]["ports"]}
-    assert len(embeds) == 3 and published == {"8080", "8443", *(str(port) for e in embeds for port in (e.port, e.https_port))}
+    assert len(embeds) == 4 and published == {"8080", "8443", *(str(port) for e in embeds for port in (e.port, e.https_port))}
 
 
 def test_excalidash():
@@ -128,6 +128,27 @@ def test_excalidash():
     url = COMPOSE["draw"]["environment"]["DRAW_EXCALIDASH_URL"]
     assert url == "http://draw-backend:8000" and url in (SERVICES / "draw" / "web" / "nginx.conf").read_text(encoding="utf-8") and "EXPOSE 8000" in backend
     assert MANIFESTS["draw"].embed.url == "http://draw-web:8080" and "EXPOSE 8080" in web
+
+
+def test_n8n():
+    """Workflows are root in n8n's container, so there is nothing of this machine in it but two folders of its own. Nobody signs in to it, so only the gateway and its service may reach it."""
+    text, server = dockerfile("n8n-server"), COMPOSE["n8n-server"]
+    assert server["user"] == "0:0" and "privileged" not in server and "cap_add" not in server
+    assert server["volumes"] == ["${CONFIG_DIR:-./data/config}/n8n/home:/home/node/.n8n", "${OUTPUTS_DIR:-./data/outputs}/n8n:/data/outputs"]
+    assert [name for name, service in COMPOSE.items() if "workflows" in service.get("networks", [])] == ["gateway", "n8n", "n8n-server"]
+    assert server["networks"] == COMPOSE["n8n"]["networks"] == ["workflows"]  # out of reach of the other services, above all of the one with Docker's socket
+    url = COMPOSE["n8n"]["environment"]["N8N_SERVER_URL"]
+    assert url == MANIFESTS["n8n"].embed.url == "http://n8n-server:5678" and "EXPOSE 5678" in text
+    version, kind = re.search(r"^FROM n8nio/n8n:([\d.]+)-debian@sha256:\w{64} AS n8n$", text, re.M)[1], MANIFESTS["n8n"].folder / "server" / "nodes" / "AiStudio.node.js"
+    assert version in (MANIFESTS["n8n"].folder / "README.md").read_text(encoding="utf-8") and re.search(r"^FROM node:[\d.]+-trixie-slim@sha256:\w{64}$", text, re.M)
+    assert "AI_STUDIO_URL=http://gateway:8090" in text and "NODES_EXCLUDE=[]" in text and re.search(r"^    N8N_RESTRICT_FILE_ACCESS_TO= ", text, re.M)
+    code = kind.read_text(encoding="utf-8")
+    assert 'name: "aiStudio"' in code and 'NODE = "CUSTOM.aiStudio"' in (MANIFESTS["n8n"].folder / "src" / "n8n_studio" / "work.py").read_text(encoding="utf-8")
+    paths = {f"/api/{path}" for path in re.findall(r'work\(context, "([\w/-]+)"', code) if not path.startswith("v1/")} | set(re.findall(r'ask\([`"](/api/notebook/\w+)', code))
+    assert len(paths) > 6
+    for path in paths:  # what the node asks for is there
+        service, own = next((s, own) for s in MANIFESTS.values() if (own := s.to_internal(path)) is not None)
+        assert any((service.openapi.get("prefix", "") + p).startswith(own) for p in service.snapshot()["paths"]), path
 
 
 def test_shared_code():
@@ -192,8 +213,8 @@ def test_containers(name):
     else:
         assert "deploy" not in service
     assert service["depends_on"]["init"]["condition"] == "service_completed_successfully"
-    assert "HEALTHCHECK" in text and "--uid 1000 app" in text
-    assert "\nUSER app\n" in text or name == "blender-desktop"  # that one finds out its groups first: test_the_picture_of_blender
+    assert "HEALTHCHECK" in text and ("--uid 1000 app" in text or name == "n8n-server")
+    assert "\nUSER app\n" in text or name in ("blender-desktop", "n8n-server")  # one finds out its groups first: test_the_picture_of_blender. The other stays root: test_n8n
     for sources in re.findall(r"^COPY (?!--from)(?:--\S+ )*(.+) \S+$", text, re.M):
         for source in sources.split():
             assert (context(name) / source).exists(), source

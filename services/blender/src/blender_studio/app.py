@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, JSONResponse, Response
 from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import ValidationError
 
-from studio_common.attachments import AttachmentError, read_uploads
+from studio_common.attachments import AttachmentError, Largest, read_uploads, too_large
 
 from . import __version__
 from .agent import Agent
@@ -34,7 +34,7 @@ a Blender that you see and use in the browser: the model then works in the same 
 Every project is a Git repository, and every request that changes the scene is a commit in it, with the scene (`scene.blend`), a picture
 (`preview.png`), a list of its objects (`scene.json`) and the code that was used (`changes.py`)."""
 
-MAX_IMAGE, MAX_IMAGES, MAX_SCENE, MAX_FILES = 30 * 2**20, 4, 500 * 2**20, 4
+MAX_IMAGES, MAX_SCENE, MAX_FILES = 4, 500 * 2**20, 4
 FORMATS = {  # what a version can be downloaded as: type, file name and for whom
     "blend": ("application/x-blender", ".blend", "Blender"),
     "glb": ("model/gltf-binary", ".glb", "Godot, Unreal Engine and web pages (glTF)"),
@@ -70,7 +70,7 @@ async def _read(upload: UploadFile, most: int) -> bytes:
     if not data:
         raise HTTPException(400, "The file is empty")
     if len(data) > most:
-        raise HTTPException(413, f"The file is too large ({most // 2**20} MB at most)")
+        raise HTTPException(413, too_large("The file", most))
     return data
 
 
@@ -187,7 +187,7 @@ def create_app(config: Config, http_client: Any = None) -> FastAPI:
     # ------------------------------------------------------------------ work
 
     @app.post("/api/projects/{project_id}/run", tags=["work"], status_code=202, summary="Ask for something to be built or changed")
-    async def run(project_id: str, prompt: str = Form(..., min_length=1, max_length=20_000, description="What should be there, or be different"),
+    async def run(project_id: str, largest: Largest, prompt: str = Form(..., min_length=1, max_length=20_000, description="What should be there, or be different"),
                   images: list[UploadFile] = File([], description="Up to 4 pictures of what it should look like"),
                   files: list[UploadFile] = File([], description="Up to 4 models to work on, 500 MB together. A .blend takes the place of the scene. GLB, FBX, OBJ, STL, PLY and USDZ are added to it"),
                   documents: list[UploadFile] = File([], description="Up to 8 other files to go by: PDFs and text files of any kind, such as notes or a list of sizes")):
@@ -200,10 +200,10 @@ def create_app(config: Config, http_client: Any = None) -> FastAPI:
         if len(files) > MAX_FILES:
             raise HTTPException(422, f"{MAX_FILES} files at most")
         given = await _models(files)
-        pictures = [await asyncio.to_thread(_picture, await _read(i, MAX_IMAGE)) for i in images]
+        pictures = [await asyncio.to_thread(_picture, await _read(i, largest)) for i in images]
         project = store.get(project_id)
         runs.must_be_idle(project_id)
-        read = await read_uploads(documents, project["settings"].get("sees", True))
+        read = await read_uploads(documents, project["settings"].get("sees", True), largest=largest)
         runs.ask(project, prompt.strip(), pictures, given, read)
         return await shown(project)
 

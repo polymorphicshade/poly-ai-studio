@@ -10,8 +10,9 @@ import { ClipInput, fetchFile } from "@/components/video"
 import { VideosDialog } from "@/components/videos-dialog"
 import { attempt, form, getJson } from "@/lib/api"
 import { seconds } from "@/lib/format"
+import { useStored } from "@/lib/hooks"
 import { API, checkUrl, doing, type Project, type Settings, verdict, videoUrl } from "./api"
-import { Faces, MakeFace } from "./faces"
+import { ExtractFaces, Faces, MakeFace } from "./faces"
 import { People } from "./people"
 import { useProject } from "./project"
 import { Results } from "./results"
@@ -31,6 +32,7 @@ export function Studio({ id, picker, onChange }: { id: string; picker: React.Rea
   const [adding, setAdding] = useState(false)
   const [choosing, setChoosing] = useState(false)
   const [trySeconds, setTrySeconds] = useState<number | null>(2)
+  const [cutout, setCutout] = useStored("face.cutout", false)
   const needs = useOnce<Record<string, boolean>>(`${API}/needs`)
   const models = useOnce<Models>("/api/wan/models")
   const loras = useOnce<Data["loras"]>("/api/wan/loras")
@@ -45,6 +47,7 @@ export function Studio({ id, picker, onChange }: { id: string; picker: React.Rea
   if (!project) return <Loader2 className="text-muted-foreground m-auto mt-20 size-6 animate-spin" />
 
   const { settings: s, video, check, spot, run } = project
+  const canCut = needs?.["qwen-image"] !== false
   const set = <K extends keyof Settings>(name: K) => (value: Settings[K]) => change({ [name]: value })
   const setVideo = async (name: string, get: () => Promise<File>) => {
     setChoosing(false)
@@ -85,6 +88,9 @@ export function Studio({ id, picker, onChange }: { id: string; picker: React.Rea
                 <Button type="button" variant="outline" size="sm" disabled={busy} title="Where the video is now: to choose a person, or to take a picture of a face" onClick={() => start("/people", { at: now() })}>
                   <Users /> Find the faces here
                 </Button>
+                <Button type="button" variant="outline" size="sm" disabled={busy} title="Where the video is now: every face becomes a picture that you can use or download" onClick={() => attempt(() => act("POST", "/faces/extract", form({ at: now(), cutout: cutout && canCut })))}>
+                  <ScanFace /> Extract the faces here
+                </Button>
                 <Button type="button" variant="outline" size="sm" disabled={busy || !project.face} title="From where the video is now" onClick={() => start("/try", { at: now(), seconds: Math.min(10, Math.max(0.5, trySeconds ?? 2)) })}>
                   <FlaskConical /> Try it here
                 </Button>
@@ -100,7 +106,8 @@ export function Studio({ id, picker, onChange }: { id: string; picker: React.Rea
         />
       )}
       <Faces project={project} act={act} busy={busy} adding={adding} onAdd={(files) => void addFaces(files)} />
-      <MakeFace project={project} act={act} busy={busy} running={needs?.["qwen-image"] !== false} />
+      <ExtractFaces project={project} act={act} busy={busy} running={canCut} cutout={cutout} onCutout={setCutout} />
+      <MakeFace project={project} act={act} busy={busy} running={canCut} />
       {spot ? (
         <Field label="Whose face">
           <div className="flex items-center gap-2 rounded-lg border px-3 py-1.5 text-xs">

@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 
 from studio_common.agent import Agent, Settings
-from studio_common.attachments import AttachmentError, read_uploads
+from studio_common.attachments import AttachmentError, Largest, read_uploads
 from studio_common.chats import Chat, NotFound
 from studio_common.runs import Busy, Runs
 
@@ -136,7 +136,7 @@ def create_app(config: Config, http_client: Any = None, transport: Any = None) -
     # ------------------------------------------------------------------ work
 
     @app.post("/api/drawings/{drawing_id}/run", tags=["work"], status_code=202, summary="Ask for something to be drawn or changed")
-    async def run(drawing_id: str, prompt: str = Form(..., min_length=1, max_length=20_000, description="What should be there, or be different"),
+    async def run(drawing_id: str, largest: Largest, prompt: str = Form(..., min_length=1, max_length=20_000, description="What should be there, or be different"),
                   files: list[UploadFile] = File([], description="Up to 8 files to go by: pictures, PDFs and text files of any kind")):
         """The work goes on by itself: ask for the drawing to follow it. Whoever has the drawing open sees every change at once."""
         if not prompt.strip():
@@ -144,7 +144,7 @@ def create_app(config: Config, http_client: Any = None, transport: Any = None) -
         runs.must_be_idle(drawing_id)
         await dash.get(drawing_id)
         chat = chat_of(drawing_id)
-        given = await read_uploads(files, chat.settings.sees)
+        given = await read_uploads(files, chat.settings.sees, largest=largest)
         runs.ask(drawing_id, chat, prompt.strip(), given, DrawingJob(dash, chat, undo_of(drawing_id), drawing_id))
         return await shown(drawing_id)
 

@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { BookOpen, Box, CodeXml, Cpu, File, Gamepad2, Loader2, type LucideIcon, AudioLines, Clapperboard, Image, MessageSquareText, Moon, NotebookPen, Settings, Sun, Unplug } from "lucide-react"
+import { BookOpen, Box, CodeXml, Cpu, File, Gamepad2, Loader2, type LucideIcon, AudioLines, Clapperboard, Image, MessageSquareText, Moon, NotebookPen, RotateCw, Settings, Sun, Unplug, Wrench } from "lucide-react"
 import { useTheme } from "next-themes"
 import { Component, Suspense, useEffect, useState } from "react"
 import { toast } from "sonner"
@@ -10,12 +10,13 @@ import { SettingsDialog } from "./components/settings"
 import { Button } from "./components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip"
-import { attempt, message, send } from "./lib/api"
+import { attempt, getJson, message, send } from "./lib/api"
 import { readStored, Visible, writeStored } from "./lib/hooks"
+import { loadLimits } from "./lib/limits"
 import { type ServiceStatus, StatusProvider, useStatus } from "./lib/status"
 import { groups, type Tool, tools } from "./tools"
 
-const ICONS: Record<string, LucideIcon> = { Chat: MessageSquareText, Audio: AudioLines, Image, Video: Clapperboard, "3D": Box, Code: CodeXml, Games: Gamepad2, Notebook: NotebookPen }
+const ICONS: Record<string, LucideIcon> = { Chat: MessageSquareText, Audio: AudioLines, Image, Video: Clapperboard, "3D": Box, Code: CodeXml, Games: Gamepad2, Notebook: NotebookPen, Utilities: Wrench }
 
 const fromHash = () => tools.find((t) => t.id === location.hash.slice(1).split("/")[0])
 
@@ -33,6 +34,7 @@ function Shell() {
   const [opened, setOpened] = useState(() => new Set([current.id]))
   const [lastOf, setLastOf] = useState<Record<string, string>>({ [current.group]: current.id })
 
+  useEffect(() => void loadLimits(), [])
   useEffect(() => {
     const onHash = () => {
       const tool = fromHash()
@@ -86,6 +88,7 @@ function Shell() {
           <GpuMeter />
           <JobsButton />
           <UnloadButton />
+          <RestartButton />
           <Tooltip>
             <TooltipTrigger asChild>
               <Button asChild variant="ghost" size="icon">
@@ -297,6 +300,57 @@ function UnloadButton() {
   return (
     <Button variant="outline" size="sm" disabled={busy} onClick={() => unload(false)} title="Take every model off the GPU. They load again when they are needed.">
       {busy ? <Loader2 className="animate-spin" /> : <Unplug />} <span className="max-sm:sr-only">Unload models</span>
+    </Button>
+  )
+}
+
+const LONGEST_RESTART = 10 * 60_000
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
+
+function RestartButton() {
+  const { status, refresh } = useStatus()
+  const [busy, setBusy] = useState(false)
+
+  const restart = async () => {
+    const ok = await confirm({
+      title: "Restart all containers?",
+      description: "Whatever is being worked on stops, and what it has made so far may be lost. Jobs that wait go on afterwards. Coding agents keep running, and open web pages reconnect. It takes a minute or more.",
+      action: "Restart",
+      destructive: true,
+    })
+    if (!ok) return
+    setBusy(true)
+    const before = new Set(status?.services.filter((s) => s.state !== "offline").map((s) => s.id))
+    const until = Date.now() + LONGEST_RESTART
+    try {
+      const { started } = await getJson<{ started: number }>("/api/health")
+      await send("POST", "/api/restart")
+      toast.info("The containers are restarting")
+      // The gateway is the last one but one. It is another one when it says so.
+      for (;;) {
+        await pause(2000)
+        const now = await getJson<{ started: number }>("/api/health").catch(() => null)
+        if (now && now.started !== started) break
+        if (Date.now() > until) throw new Error("The restart takes longer than it should. docker compose ps shows what is going on")
+      }
+      let missing: string[] = []
+      do {
+        await pause(2000)
+        const now = await getJson<{ services: ServiceStatus[] }>("/api/status").catch(() => null)
+        if (now) missing = now.services.filter((s) => before.has(s.id) && s.state === "offline").map((s) => tools.find((t) => t.id === s.id)?.name ?? s.id)
+      } while (missing.length && Date.now() < until)
+      if (missing.length) toast.warning(`Not running again: ${missing.join(", ")}`)
+      else toast.success("All containers have restarted")
+    } catch (e) {
+      toast.error(message(e))
+    } finally {
+      await refresh()
+      setBusy(false)
+    }
+  }
+  return (
+    <Button variant="outline" size="sm" disabled={busy} onClick={restart} title="Restart every container of AI Studio">
+      {busy ? <Loader2 className="animate-spin" /> : <RotateCw />} <span className="max-sm:sr-only">{busy ? "Restarting…" : "Restart"}</span>
     </Button>
   )
 }

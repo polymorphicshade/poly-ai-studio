@@ -1,16 +1,18 @@
 import { cn } from "cn"
-import { ImagePlus, Loader2, Wand2, X } from "lucide-react"
+import { Download, ImagePlus, Loader2, ScanFace, Scissors, Wand2, X } from "lucide-react"
 import { useState } from "react"
 import { confirm } from "@/components/dialogs"
-import { Field, Notice, Section, Segmented, TextArea } from "@/components/fields"
+import { Field, Hint, Notice, Section, Segmented, TextArea } from "@/components/fields"
 import { FileArea, Picture } from "@/components/images"
 import { Button } from "@/components/ui/button"
-import { attempt } from "@/lib/api"
+import { Checkbox } from "@/components/ui/checkbox"
+import { Label } from "@/components/ui/label"
+import { attempt, form } from "@/lib/api"
 import { seconds } from "@/lib/format"
-import { type Face, faceUrl, type Project } from "./api"
+import { downloadUrl, type Face, faceUrl, type Project } from "./api"
 import type { Act } from "./project"
 
-const about = (face: Face) => (face.origin === "video" ? `From the video, at ${seconds(face.at)}` : face.origin === "made" ? `Made: ${face.prompt}` : face.name || "Your picture")
+const about = (face: Face) => (face.origin === "extracted" ? `Extracted from ${face.at != null ? `the video, at ${seconds(face.at)}` : face.name || "a picture"}${face.cutout ? ", without the background" : ""}` : face.origin === "video" ? `From the video, at ${seconds(face.at)}` : face.origin === "made" ? `Made: ${face.prompt}` : face.name || "Your picture")
 
 /** The pictures of faces. One of them is used. */
 export function Faces({ project, act, busy, adding, onAdd }: { project: Project; act: Act; busy: boolean; adding: boolean; onAdd: (files: File[]) => void }) {
@@ -30,6 +32,11 @@ export function Faces({ project, act, busy, adding, onAdd }: { project: Project;
               {about(current)}
             </p>
             <p>{`${current.width} × ${current.height}`}</p>
+            <Button asChild variant="outline" size="xs">
+              <a href={downloadUrl(project, current)}>
+                <Download /> Download
+              </a>
+            </Button>
           </div>
         </div>
       )}
@@ -60,6 +67,33 @@ function RemoveButton({ onClick }: { onClick: () => void }) {
     <Button type="button" variant="secondary" size="icon" className="absolute top-1 right-1 size-5 opacity-80 hover:opacity-100" aria-label="Delete this picture" title="Delete this picture" onClick={onClick}>
       <X />
     </Button>
+  )
+}
+
+/** Cuts faces out of a picture of people: to use them here, or to take them somewhere else. */
+export function ExtractFaces({ project, act, busy, running, cutout, onCutout }: { project: Project; act: Act; busy: boolean; running: boolean; cutout: boolean; onCutout: (on: boolean) => void }) {
+  const [sending, setSending] = useState(false)
+  const extract = async (image: File) => {
+    setSending(true)
+    await attempt(() => act("POST", "/faces/extract", form({ image, cutout })))
+    setSending(false)
+  }
+  return (
+    <Section title="Extract faces" note="Out of a picture or the video">
+      <FileArea label="Extract the faces from a picture" onFiles={([image]) => !busy && void extract(image)}>
+        {sending ? <Loader2 className="size-5 animate-spin" /> : <ScanFace className="size-5" />} Drop a picture with people in it, or click to choose one
+      </FileArea>
+      <div className="flex items-center gap-2">
+        <Checkbox id="face-cutout" checked={cutout} disabled={!running} onCheckedChange={(on) => onCutout(on === true)} />
+        <Label htmlFor="face-cutout">Without the background</Label>
+      </div>
+      {project.face && (
+        <Button type="button" variant="outline" size="sm" className="justify-self-start" disabled={busy || !running} onClick={() => attempt(() => act("POST", "/faces/extract", form({ face: project.face, cutout: true })))}>
+          <Scissors /> Cut out the one that is used
+        </Button>
+      )}
+      <Hint>{running ? "Every face in it becomes a picture above, and a PNG file in the outputs folder. For one in the video, use Extract the faces here, below the video." : "Qwen Image is not running. It is needed to take away the background."}</Hint>
+    </Section>
   )
 }
 

@@ -2,6 +2,7 @@ import { Eye, EyeOff, Loader2 } from "lucide-react"
 import { useEffect, useState } from "react"
 import { toast } from "sonner"
 import { attempt, getJson, message, send } from "../lib/api"
+import { setLimits } from "../lib/limits"
 import { confirm } from "./dialogs"
 import { Field, Hint, Notice, useFieldId } from "./fields"
 import { Badge } from "./ui/badge"
@@ -11,7 +12,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import { Input } from "./ui/input"
 import { Label } from "./ui/label"
 
-type Settings = { auto_unload: boolean; password: boolean; password_from_env: boolean; keys: Keys }
+type Settings = { auto_unload: boolean; attachment_mb: number; password: boolean; password_from_env: boolean; keys: Keys }
 /** Whether there is one: the keys themselves never come back from the server. */
 type Keys = { anthropic: boolean; openrouter: boolean }
 
@@ -41,8 +42,11 @@ function Form() {
   useEffect(() => {
     getJson<Settings>("/api/settings").then(setSettings, (e) => setError(message(e)))
   }, [])
+  useEffect(() => {
+    if (settings) setLimits(settings)
+  }, [settings])
 
-  const change = async (patch: { auto_unload?: boolean; password?: string; keys?: Partial<Record<keyof Keys, string>> }) => {
+  const change = async (patch: { auto_unload?: boolean; attachment_mb?: number; password?: string; keys?: Partial<Record<keyof Keys, string>> }) => {
     setBusy(true)
     const ok = await attempt(async () => setSettings(await send<Settings>("PATCH", "/api/settings", patch)))
     setBusy(false)
@@ -66,6 +70,9 @@ function Form() {
         </div>
       </div>
       <div className="border-t pt-5">
+        <AttachmentSetting now={settings.attachment_mb} busy={busy} change={(attachment_mb) => change({ attachment_mb })} />
+      </div>
+      <div className="border-t pt-5">
         <PasswordSetting settings={settings} busy={busy} change={(password) => change({ password })} />
       </div>
       <div className="grid gap-3 border-t pt-5">
@@ -78,6 +85,35 @@ function Form() {
         ))}
       </div>
     </div>
+  )
+}
+
+const MOST_MB = 2000
+
+function AttachmentSetting({ now, busy, change }: { now: number; busy: boolean; change: (mb: number) => Promise<boolean> }) {
+  const [text, setText] = useState(String(now))
+  const mb = Number(text)
+  const good = Number.isInteger(mb) && mb >= 1 && mb <= MOST_MB
+  const save = async () => {
+    if (await change(mb)) toast.success(`Files of up to ${mb} MB can be attached now`)
+  }
+  return (
+    <form
+      onSubmit={(e) => {
+        e.preventDefault()
+        if (good && mb !== now) void save()
+      }}
+    >
+      <Field label="Largest attachment in a chat" hint={`1 to ${MOST_MB} MB for each file, in every chat. The file is uploaded to this machine, and very large ones need room in its memory. How much of a file's text a model can read stays the same.`}>
+        <div className="flex items-center gap-2">
+          <Input type="number" inputMode="numeric" min={1} max={MOST_MB} step={1} className="w-28" aria-invalid={!good} value={text} onChange={(e) => setText(e.target.value)} />
+          <span className="text-muted-foreground text-sm">MB</span>
+          <Button type="submit" disabled={busy || !good || mb === now}>
+            Change
+          </Button>
+        </div>
+      </Field>
+    </form>
   )
 }
 

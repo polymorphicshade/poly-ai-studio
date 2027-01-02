@@ -13,7 +13,7 @@ from typing import Any, AsyncIterator, Literal, Optional
 from urllib.parse import quote
 
 import httpx
-from fastapi import Body, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import Body, FastAPI, File, Header, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, Response, StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.background import BackgroundTask
@@ -416,7 +416,8 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
     @app.post("/api/files", tags=["attachments"], summary="Upload a file to attach to a message",
               description="PDFs and text files are turned into text. Scanned pages go to the model as pictures.")
     async def upload(file: UploadFile = File(description="An image (JPEG, PNG, GIF, WebP, BMP), a video (MP4, WebM, MOV, MKV), a PDF or "
-                                                         "any text file (code, CSV, Markdown, ...)")):
+                                                         "any text file (code, CSV, Markdown, ...)"),
+                     x_largest_attachment: Optional[int] = Header(None, include_in_schema=False)):  # from the gateway: it is one of its settings
         name = PurePath((file.filename or "file").replace("\\", "/")).name[:200]
         ext = PurePath(name).suffix.lower()
         if ext not in MEDIA:
@@ -428,6 +429,8 @@ def create_app(settings: Optional[Settings] = None, engine: Optional[Engine] = N
             with open(path, "wb") as f:
                 while chunk := await file.read(4 * 1024 * 1024):
                     size += len(chunk)
+                    if x_largest_attachment and size > x_largest_attachment:
+                        raise HTTPException(413, f"{name} is too large ({x_largest_attachment // 2**20} MB at most, see AI Studio's settings)")
                     await asyncio.to_thread(f.write, chunk)
             if not size:
                 raise HTTPException(400, "The file is empty")

@@ -1,0 +1,1449 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "n8n",
+  "description": "Builds and runs workflows in n8n, which can use AI Studio's models in a node of their own.\n\nPeople build workflows on n8n's page. A language model builds in the same ones: Qwen Chat, or one of Anthropic's or OpenRouter's with a key in the\nsettings of AI Studio. Other programs use this API, and models of other programs the same tools over MCP, at `/api/n8n/mcp`.\n\n`workflow` is n8n's own JSON everywhere: `nodes` and `connections`, as its page exports them.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Health",
+    "description": "``problem`` says why n8n can't be used right now, if so.",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Unload",
+    "description": "There is nothing to unload: the models belong to other services.",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Wait"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/workflows": {
+   "get": {
+    "tags": [
+     "workflows"
+    ],
+    "summary": "All workflows, the one last changed first",
+    "description": "Without the archived ones. ``on``: its triggers work. ``state``: whether AI Studio's model works on it.",
+    "operationId": "workflows_api_workflows_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "workflows"
+    ],
+    "summary": "Create a workflow, empty or with nodes",
+    "description": "``notes`` says what is wrong or missing in it.",
+    "operationId": "create_api_workflows_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/NewWorkflow"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/workflows/{workflow_id}": {
+   "get": {
+    "tags": [
+     "workflows"
+    ],
+    "summary": "A workflow with its nodes",
+    "operationId": "get_api_workflows__workflow_id__get",
+    "parameters": [
+     {
+      "name": "workflow_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Workflow Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "workflows"
+    ],
+    "summary": "Change the name, or replace the nodes",
+    "description": "To change single nodes, use ``edit``. A workflow that is on goes on with the version from before until it is published again.",
+    "operationId": "patch_api_workflows__workflow_id__patch",
+    "parameters": [
+     {
+      "name": "workflow_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Workflow Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeWorkflow"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "workflows"
+    ],
+    "summary": "Archive a workflow",
+    "description": "It is switched off. People can get it back in n8n, or delete it there. What was asked for is deleted.",
+    "operationId": "delete_api_workflows__workflow_id__delete",
+    "parameters": [
+     {
+      "name": "workflow_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Workflow Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/workflows/{workflow_id}/edit": {
+   "post": {
+    "tags": [
+     "workflows"
+    ],
+    "summary": "Add, change, join and delete single nodes",
+    "description": "New nodes get a place and the newest version by themselves. ``problems`` says what couldn't be done, and ``notes`` what is still wrong or missing.",
+    "operationId": "edit_api_workflows__workflow_id__edit_post",
+    "parameters": [
+     {
+      "name": "workflow_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Workflow Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Edit"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/workflows/{workflow_id}/publish": {
+   "post": {
+    "tags": [
+     "workflows"
+    ],
+    "summary": "Switch a workflow on or off",
+    "description": "On: its schedule, webhook and other triggers work by themselves, with the version that there is now.",
+    "operationId": "publish_api_workflows__workflow_id__publish_post",
+    "parameters": [
+     {
+      "name": "workflow_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Workflow Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Switch"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/workflows/{workflow_id}/run": {
+   "post": {
+    "tags": [
+     "runs"
+    ],
+    "summary": "Run a workflow once, now",
+    "description": "As it is now, also if it is off. The answer has what came out of every node, as ``GET /api/runs/{run}`` does.",
+    "operationId": "run_api_workflows__workflow_id__run_post",
+    "parameters": [
+     {
+      "name": "workflow_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Workflow Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Start"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/runs": {
+   "get": {
+    "tags": [
+     "runs"
+    ],
+    "summary": "The latest runs, the newest first",
+    "description": "Also those that triggers began: ``by`` says what did.",
+    "operationId": "list_runs_api_runs_get",
+    "parameters": [
+     {
+      "name": "workflow",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "Only of this one",
+       "title": "Workflow"
+      },
+      "description": "Only of this one"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 100,
+       "minimum": 1,
+       "default": 20,
+       "title": "Limit"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/runs/{run_id}": {
+   "get": {
+    "tags": [
+     "runs"
+    ],
+    "summary": "What came out of every node in a run",
+    "description": "``status`` is ``new``, ``running``, ``waiting``, ``success``, ``error``, ``canceled`` or ``crashed``. Up to five items of each output are shown, and ``items`` says how many there were.",
+    "operationId": "get_run_api_runs__run_id__get",
+    "parameters": [
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run Id"
+      }
+     },
+     {
+      "name": "node",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       },
+       "description": "Only of these, by name",
+       "default": [],
+       "title": "Node"
+      },
+      "description": "Only of these, by name"
+     },
+     {
+      "name": "most",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 5000000,
+       "minimum": 1000,
+       "description": "Characters in all. What is longer is cut",
+       "default": 200000,
+       "title": "Most"
+      },
+      "description": "Characters in all. What is longer is cut"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/runs/{run_id}/stop": {
+   "post": {
+    "tags": [
+     "runs"
+    ],
+    "summary": "Stop a run",
+    "operationId": "stop_run_api_runs__run_id__stop_post",
+    "parameters": [
+     {
+      "name": "run_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Run Id"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/nodes": {
+   "get": {
+    "tags": [
+     "nodes"
+    ],
+    "summary": "Find nodes",
+    "operationId": "nodes_api_nodes_get",
+    "parameters": [
+     {
+      "name": "q",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "maxLength": 200,
+       "description": "One to four words, such as google sheets. Empty: all nodes",
+       "default": "",
+       "title": "Q"
+      },
+      "description": "One to four words, such as google sheets. Empty: all nodes"
+     },
+     {
+      "name": "limit",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "integer",
+       "maximum": 2000,
+       "minimum": 1,
+       "default": 20,
+       "title": "Limit"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/nodes/{node_type}": {
+   "get": {
+    "tags": [
+     "nodes"
+    ],
+    "summary": "What can be set in a node",
+    "description": "``text`` is for models and people, and ``description`` is n8n's own.",
+    "operationId": "node_api_nodes__node_type__get",
+    "parameters": [
+     {
+      "name": "node_type",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Node Type"
+      }
+     },
+     {
+      "name": "version",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "number"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "title": "Version"
+      }
+     },
+     {
+      "name": "parameters",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "string",
+       "description": "What is decided already, as JSON, such as `{\"resource\": \"message\", \"operation\": \"post\"}`. Then `text` has only what belongs to it",
+       "default": "",
+       "title": "Parameters"
+      },
+      "description": "What is decided already, as JSON, such as `{\"resource\": \"message\", \"operation\": \"post\"}`. Then `text` has only what belongs to it"
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/credentials": {
+   "get": {
+    "tags": [
+     "nodes"
+    ],
+    "summary": "What the credentials are called",
+    "description": "Nobody gets to know what is in them. They are added in n8n.",
+    "operationId": "credentials_api_credentials_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/workflows/{workflow_id}/chat": {
+   "get": {
+    "tags": [
+     "model"
+    ],
+    "summary": "What the model was asked for, and what it did",
+    "description": "``run`` says what it is doing now. ``settings`` says which model it is: ``PATCH`` the workflow's ``chat`` to change that.",
+    "operationId": "chat_api_workflows__workflow_id__chat_get",
+    "parameters": [
+     {
+      "name": "workflow_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Workflow Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "model"
+    ],
+    "summary": "Forget what was said",
+    "description": "The workflow stays as it is. The model begins with what is in it.",
+    "operationId": "clear_api_workflows__workflow_id__chat_delete",
+    "parameters": [
+     {
+      "name": "workflow_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Workflow Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/workflows/{workflow_id}/ask": {
+   "post": {
+    "tags": [
+     "model"
+    ],
+    "summary": "Ask the model to build or change something",
+    "description": "The work goes on by itself: ask for the chat to follow it. Whoever has the workflow open in n8n sees every change.",
+    "operationId": "ask_api_workflows__workflow_id__ask_post",
+    "parameters": [
+     {
+      "name": "workflow_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Workflow Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_ask_api_workflows__workflow_id__ask_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/workflows/{workflow_id}/stop": {
+   "post": {
+    "tags": [
+     "model"
+    ],
+    "summary": "Stop the model. What it did so far stays",
+    "operationId": "stop_api_workflows__workflow_id__stop_post",
+    "parameters": [
+     {
+      "name": "workflow_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Workflow Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/workflows/{workflow_id}/undo/{undo_id}": {
+   "post": {
+    "tags": [
+     "model"
+    ],
+    "summary": "Take back what a request changed",
+    "description": "The workflows become what they were before it, and on or off as before. What was changed since then goes, too: n8n has it in the workflow's history.\n``undo_id`` is ``undo`` of an answer in the chat.",
+    "operationId": "undo_api_workflows__workflow_id__undo__undo_id__post",
+    "parameters": [
+     {
+      "name": "workflow_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Workflow Id"
+      }
+     },
+     {
+      "name": "undo_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Undo Id"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/workflows/{workflow_id}/images/{name}": {
+   "get": {
+    "tags": [
+     "model"
+    ],
+    "summary": "A picture in the chat",
+    "operationId": "picture_api_workflows__workflow_id__images__name__get",
+    "parameters": [
+     {
+      "name": "workflow_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Workflow Id"
+      }
+     },
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/jpeg": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/mcp": {
+   "post": {
+    "tags": [
+     "mcp"
+    ],
+    "summary": "The Model Context Protocol, for other programs' models",
+    "description": "Streamable HTTP without sessions: one JSON-RPC message in each request, answered with JSON. The tools find nodes, and read, change, run and publish workflows.",
+    "operationId": "mcp_message_api_mcp_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_ask_api_workflows__workflow_id__ask_post": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Prompt",
+      "description": "What should happen, or be different"
+     },
+     "files": {
+      "items": {
+       "type": "string",
+       "format": "binary",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Files",
+      "description": "Up to 8 files to go by: pictures, PDFs and text files of any kind",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "prompt"
+    ],
+    "title": "Body_ask_api_workflows__workflow_id__ask_post"
+   },
+   "ChangeWorkflow": {
+    "properties": {
+     "name": {
+      "anyOf": [
+       {
+        "type": "string",
+        "maxLength": 128,
+        "minLength": 1
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Name"
+     },
+     "nodes": {
+      "anyOf": [
+       {
+        "items": {
+         "additionalProperties": true,
+         "type": "object"
+        },
+        "type": "array"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Nodes",
+      "description": "All of them, with `connections`"
+     },
+     "connections": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Connections"
+     },
+     "settings": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Settings",
+      "description": "The workflow's settings in n8n"
+     },
+     "chat": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Chat",
+      "description": "Settings of the model that works on it. Only those that change"
+     }
+    },
+    "type": "object",
+    "title": "ChangeWorkflow",
+    "description": "What is left out stays."
+   },
+   "Edit": {
+    "properties": {
+     "put": {
+      "items": {
+       "$ref": "#/components/schemas/Put"
+      },
+      "type": "array",
+      "title": "Put",
+      "description": "Nodes to add or change, by `name`"
+     },
+     "connect": {
+      "items": {
+       "$ref": "#/components/schemas/Link"
+      },
+      "type": "array",
+      "title": "Connect"
+     },
+     "disconnect": {
+      "items": {
+       "$ref": "#/components/schemas/Link"
+      },
+      "type": "array",
+      "title": "Disconnect"
+     },
+     "delete": {
+      "items": {
+       "type": "string"
+      },
+      "type": "array",
+      "title": "Delete",
+      "description": "Names of nodes"
+     },
+     "name": {
+      "type": "string",
+      "maxLength": 128,
+      "title": "Name",
+      "default": ""
+     },
+     "settings": {
+      "anyOf": [
+       {
+        "additionalProperties": true,
+        "type": "object"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Settings"
+     }
+    },
+    "type": "object",
+    "title": "Edit",
+    "description": "Changes to a part of a workflow. First nodes are deleted, then others are added or changed, and then they are joined."
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "Link": {
+    "properties": {
+     "from": {
+      "type": "string",
+      "description": "The name of the node that gives something"
+     },
+     "to": {
+      "type": "string",
+      "description": "The name of the node that gets it. For a chat model, a memory or a tool, that is the AI Agent"
+     },
+     "output": {
+      "type": "integer",
+      "description": "Which output, from 0 on. An If has 0 for true and 1 for false"
+     },
+     "input": {
+      "type": "integer",
+      "description": "Which input, from 0 on. A Merge has several"
+     },
+     "type": {
+      "type": "string",
+      "description": "Such as main, ai_languageModel, ai_tool or ai_memory. It is found by itself"
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "required": [
+     "from",
+     "to"
+    ],
+    "title": "Link"
+   },
+   "NewWorkflow": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "maxLength": 128,
+      "minLength": 1,
+      "title": "Name"
+     },
+     "nodes": {
+      "items": {
+       "additionalProperties": true,
+       "type": "object"
+      },
+      "type": "array",
+      "title": "Nodes",
+      "description": "Each with `name`, `type`, `typeVersion`, `parameters`, `position` and maybe `credentials`"
+     },
+     "connections": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Connections",
+      "description": "`{\"From\": {\"main\": [[{\"node\": \"To\", \"type\": \"main\", \"index\": 0}]]}}`"
+     },
+     "settings": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Settings"
+     },
+     "chat": {
+      "$ref": "#/components/schemas/Settings",
+      "description": "Which model works on it, when one is asked to"
+     }
+    },
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "NewWorkflow"
+   },
+   "Put": {
+    "properties": {
+     "name": {
+      "type": "string",
+      "description": "What it is called in the workflow, such as Send the summary. If there is a node with this name, it is changed, and what you leave out stays as it is. If not, it is a new one"
+     },
+     "new_name": {
+      "type": "string",
+      "description": "To call it something else. Expressions that name it are changed, too"
+     },
+     "type": {
+      "type": "string",
+      "description": "As find_nodes gives it, such as n8n-nodes-base.httpRequest. Needed for new ones"
+     },
+     "version": {
+      "type": "number",
+      "description": "The newest one unless you say something else"
+     },
+     "parameters": {
+      "type": "object",
+      "description": "As read_node describes them. Those you leave out stay as they are, and null takes one away. An expression is a text that begins with =, such as ={{ $json.title }}"
+     },
+     "credentials": {
+      "type": "object",
+      "description": "Types and names from list_credentials, such as {\"telegramApi\": \"My bot\"}"
+     },
+     "position": {
+      "items": {
+       "type": "number"
+      },
+      "type": "array",
+      "description": "[x, y]. Leave it out for new ones: they get a good place by themselves"
+     },
+     "disabled": {
+      "type": "boolean"
+     },
+     "notes": {
+      "type": "string"
+     },
+     "on_error": {
+      "type": "string",
+      "enum": [
+       "stopWorkflow",
+       "continueRegularOutput",
+       "continueErrorOutput"
+      ],
+      "description": "What happens when it fails. continueErrorOutput gives it a second output for failures"
+     },
+     "retry": {
+      "type": "boolean",
+      "description": "Try again when it fails"
+     }
+    },
+    "additionalProperties": true,
+    "type": "object",
+    "required": [
+     "name"
+    ],
+    "title": "Put"
+   },
+   "Settings": {
+    "properties": {
+     "provider": {
+      "type": "string",
+      "enum": [
+       "local",
+       "anthropic",
+       "openrouter"
+      ],
+      "title": "Provider",
+      "description": "local: Qwen Chat. anthropic and openrouter: with the key in AI Studio's settings",
+      "default": "local"
+     },
+     "model": {
+      "type": "string",
+      "maxLength": 500,
+      "title": "Model",
+      "description": "The provider's name of the model. Needed for openrouter; empty: the usual one. For local: anything that `CHAT_MODEL` can be, or a `model` from `GET /api/qwen-chat/models`",
+      "default": ""
+     },
+     "effort": {
+      "type": "string",
+      "enum": [
+       "low",
+       "medium",
+       "high",
+       "xhigh",
+       "max"
+      ],
+      "title": "Effort",
+      "description": "How much the model thinks. Not passed on to openrouter",
+      "default": "medium"
+     },
+     "sees": {
+      "type": "boolean",
+      "title": "Sees",
+      "description": "Whether the model can see pictures",
+      "default": true
+     },
+     "steps": {
+      "type": "integer",
+      "maximum": 200.0,
+      "minimum": 1.0,
+      "title": "Steps",
+      "description": "After how many answers of the model a request ends, finished or not",
+      "default": 40
+     }
+    },
+    "additionalProperties": false,
+    "type": "object",
+    "title": "Settings",
+    "description": "Who does the work."
+   },
+   "Start": {
+    "properties": {
+     "trigger": {
+      "type": "string",
+      "title": "Trigger",
+      "description": "The name of the trigger to begin with. Not needed if there is one, or a manual one",
+      "default": ""
+     },
+     "input": {
+      "title": "Input",
+      "description": "What the trigger gives to the next node: an object, or a list of them. For a webhook it is the body, and for a chat it can be a text. Without it, triggers that wait for something from outside can't begin"
+     },
+     "wait": {
+      "type": "number",
+      "maximum": 900.0,
+      "minimum": 0.0,
+      "title": "Wait",
+      "description": "How many seconds to wait for the end. After that, `status` is still `running`: ask for the run later",
+      "default": 60
+     }
+    },
+    "type": "object",
+    "title": "Start"
+   },
+   "Switch": {
+    "properties": {
+     "on": {
+      "type": "boolean",
+      "title": "On"
+     }
+    },
+    "type": "object",
+    "required": [
+     "on"
+    ],
+    "title": "Switch"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

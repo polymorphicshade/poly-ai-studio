@@ -39,7 +39,7 @@ It can also open AI Studio's own port like everyone else in your network. That i
 
 **Offline** (`"offline": true`, and a switch in the Reverse Engineer tab) puts an agent into another network, from which it only reaches this service, and through it its model. An agent that signs in by itself can't be offline. What the others read still goes to their provider, and some providers let their models search the web. Keeping the agent away from this computer's own ports, too, takes Docker 28 or newer: see `CODE_OFFLINE_MODE` in `.env.example`.
 
-This service itself has Docker's socket, because it has to start containers. Anyone who takes it over controls the whole computer. If you don't use the Code, the Reverse Engineer and the Godot tab, remove `code`, `code-agent`, `reverse`, `reverse-agent`, `godot`, `godot-worker` and `godot-agent` from `docker-compose.yml`.
+This service itself has Docker's socket, because it has to start containers. It also restarts AI Studio's own containers with it, when you press **Restart**: `POST /api/restart`. The agents' containers go on meanwhile. Anyone who takes it over controls the whole computer. If you don't use the Code, the Reverse Engineer and the Godot tab, remove `code`, `code-agent`, `reverse`, `reverse-agent`, `godot`, `godot-worker` and `godot-agent` from `docker-compose.yml`.
 
 Stop the instances before `docker compose down`: otherwise they keep running, and Docker can't remove their network. They start again by themselves after a restart of the computer.
 
@@ -64,6 +64,7 @@ curl -X POST $S/instances/<id>/stop
 | POST | `…/input` | Type `text`, then Enter (`"enter": false` leaves that out). `attachments` are names of attached files to tell it about. Or press a `key` such as `Escape` or `C-c` |
 | GET / POST | `…/attachments` | The files it was given · give it `files` |
 | DELETE | `…/attachments/{name}` | Delete one |
+| POST | `/api/restart` | Restart all containers of AI Studio, this one last. From outside, use the gateway's `/api/restart` |
 | WebSocket | `…/terminal?cols=120&rows=32` | The terminal: binary messages both ways, and `{"cols": 100, "rows": 30}` as text when its size changes |
 
 ## Development
@@ -73,4 +74,4 @@ uv run pytest                 # with a stand-in for Docker
 DOCKER_HOST=unix:///var/run/docker.sock uv run code serve --port 8105
 ```
 
-Layout: `src/code_studio/` contains `instances.py` (the list and the containers), `docker.py` (Docker's API), `relay.py` (the way to the models), `rea.py` (the tools for reverse engineering), `models.py` and `app.py` (FastAPI). `agent/` has the images of the agents, one of them with Godot and one with REA and Ghidra: tmux keeps the terminal, `session` starts the agent in it.
+Layout: `src/code_studio/` contains `instances.py` (the list and the containers), `docker.py` (Docker's API), `relay.py` (the way to the models), `rea.py` (the tools for reverse engineering), `restart.py` (restarts AI Studio's containers), `models.py` and `app.py` (FastAPI). `agent/` has the images of the agents, one of them with Godot and one with REA and Ghidra: tmux keeps the terminal, `session` starts the agent in it.

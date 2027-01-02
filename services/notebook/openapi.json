@@ -2,7 +2,7 @@
  "openapi": "3.1.0",
  "info": {
   "title": "Notebook",
-  "description": "A notebook: pages in Markdown that link to each other. People write in them, and so does a language model that is asked to: Qwen Chat, or one of\nAnthropic's or OpenRouter's with a key in the settings of AI Studio.\n\nThe pages are files in a Git repository, and every version of them is a commit.",
+  "description": "A notebook: pages in Markdown that link to each other. People write in them, and so does a language model that is asked to: Qwen Chat, or one of\nAnthropic's or OpenRouter's with a key in the settings of AI Studio.\n\nThe pages are files in a Git repository, and every version of them is a commit.\n\nA page can be kept from models. Then it is left out or refused wherever something is asked for without the header `X-Private-Pages: show`, which the web UI sends\nand a model can't.",
   "version": "0.1.0"
  },
  "paths": {
@@ -73,14 +73,44 @@
      "pages"
     ],
     "summary": "All pages, by name",
-    "description": "``version`` is different whenever a page is.",
+    "description": "``version`` is different whenever a page is. ``private``: it is kept from models.",
     "operationId": "pages_api_pages_get",
+    "parameters": [
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
+     }
+    ],
     "responses": {
      "200": {
       "description": "Successful Response",
       "content": {
        "application/json": {
         "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
        }
       }
      }
@@ -92,15 +122,35 @@
     ],
     "summary": "Add a page",
     "operationId": "create_api_pages_post",
+    "parameters": [
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
+     }
+    ],
     "requestBody": {
+     "required": true,
      "content": {
       "application/json": {
        "schema": {
         "$ref": "#/components/schemas/NewPage"
        }
       }
-     },
-     "required": true
+     }
     },
     "responses": {
      "201": {
@@ -141,6 +191,24 @@
        "type": "string",
        "title": "Name"
       }
+     },
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
      }
     ],
     "responses": {
@@ -180,6 +248,24 @@
        "type": "string",
        "title": "Name"
       }
+     },
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
      }
     ],
     "requestBody": {
@@ -229,11 +315,98 @@
        "type": "string",
        "title": "Name"
       }
+     },
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
      }
     ],
     "responses": {
      "204": {
       "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/pages/{name}/private": {
+   "put": {
+    "tags": [
+     "pages"
+    ],
+    "summary": "Keep a page from models, or not any more",
+    "description": "Models can't read, find, change or delete it then, neither here nor in other parts of AI Studio, and its earlier versions neither. They aren't told\nagain what was said in the conversation until now, because parts of the page can be in it. Only a person can change this: it needs the header.",
+    "operationId": "set_private_api_pages__name__private_put",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     },
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Private"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
      },
      "422": {
       "description": "Validation Error",
@@ -265,6 +438,24 @@
        "type": "string",
        "title": "Name"
       }
+     },
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
      }
     ],
     "requestBody": {
@@ -359,8 +550,66 @@
        "title": "Q"
       },
       "description": "Empty: all pages, without lines"
+     },
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
      }
     ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/transcribe": {
+   "post": {
+    "tags": [
+     "speech"
+    ],
+    "summary": "Speech to text, to write it into a page",
+    "description": "With Chatterbox or Qwen TTS, whichever is loaded. It stays on this machine, and nothing is written into a page.",
+    "operationId": "transcribe_api_transcribe_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_transcribe_api_transcribe_post"
+       }
+      }
+     },
+     "required": true
+    },
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -432,6 +681,24 @@
        "default": 100,
        "title": "Most"
       }
+     },
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
      }
     ],
     "responses": {
@@ -490,6 +757,24 @@
        "title": "Page"
       },
       "description": "Also gives `text`: this page as it was then"
+     },
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
      }
     ],
     "responses": {
@@ -531,6 +816,24 @@
        "type": "string",
        "title": "Version"
       }
+     },
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
      }
     ],
     "responses": {
@@ -572,6 +875,24 @@
        "type": "string",
        "title": "Name"
       }
+     },
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
      }
     ],
     "requestBody": {
@@ -614,12 +935,99 @@
     "summary": "What was asked for, and what is being done",
     "description": "``version`` of an answer is the one in the history with what it changed, and ``pages`` are the pages.",
     "operationId": "get_chat_api_chat_get",
+    "parameters": [
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
+     }
+    ],
     "responses": {
      "200": {
       "description": "Successful Response",
       "content": {
        "application/json": {
         "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "work"
+    ],
+    "summary": "Choose who does the work",
+    "operationId": "change_settings_api_chat_patch",
+    "parameters": [
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/ChangeSettings"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
        }
       }
      }
@@ -632,33 +1040,26 @@
     "summary": "Forget what was said",
     "description": "The pages stay as they are.",
     "operationId": "clear_api_chat_delete",
-    "responses": {
-     "200": {
-      "description": "Successful Response",
-      "content": {
-       "application/json": {
-        "schema": {}
-       }
-      }
+    "parameters": [
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
      }
-    }
-   },
-   "patch": {
-    "tags": [
-     "work"
     ],
-    "summary": "Choose who does the work",
-    "operationId": "change_settings_api_chat_patch",
-    "requestBody": {
-     "content": {
-      "application/json": {
-       "schema": {
-        "$ref": "#/components/schemas/ChangeSettings"
-       }
-      }
-     },
-     "required": true
-    },
     "responses": {
      "200": {
       "description": "Successful Response",
@@ -689,15 +1090,35 @@
     "summary": "Ask for something to be written, changed or looked up",
     "description": "The work goes on by itself: ask for the chat to follow it.",
     "operationId": "run_api_run_post",
+    "parameters": [
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
+     }
+    ],
     "requestBody": {
+     "required": true,
      "content": {
       "multipart/form-data": {
        "schema": {
         "$ref": "#/components/schemas/Body_run_api_run_post"
        }
       }
-     },
-     "required": true
+     }
     },
     "responses": {
      "202": {
@@ -728,12 +1149,42 @@
     ],
     "summary": "Stop the work. What was written so far stays",
     "operationId": "stop_api_stop_post",
+    "parameters": [
+     {
+      "name": "X-Private-Pages",
+      "in": "header",
+      "required": false,
+      "schema": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "null"
+        }
+       ],
+       "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there",
+       "title": "X-Private-Pages"
+      },
+      "description": "`show`: a person is asking. Without it, pages that are kept from models aren't there"
+     }
+    ],
     "responses": {
      "200": {
       "description": "Successful Response",
       "content": {
        "application/json": {
         "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
        }
       }
      }
@@ -821,6 +1272,28 @@
     ],
     "title": "Body_run_api_run_post"
    },
+   "Body_transcribe_api_transcribe_post": {
+    "properties": {
+     "audio": {
+      "type": "string",
+      "format": "binary",
+      "contentMediaType": "application/octet-stream",
+      "title": "Audio",
+      "description": "WAV, MP3, FLAC or OGG"
+     },
+     "tidy": {
+      "type": "boolean",
+      "title": "Tidy",
+      "description": "Leave out what isn't meant to be written: um, uh, and words that were said twice while looking for the next one",
+      "default": false
+     }
+    },
+    "type": "object",
+    "required": [
+     "audio"
+    ],
+    "title": "Body_transcribe_api_transcribe_post"
+   },
    "ChangeSettings": {
     "properties": {
      "settings": {
@@ -898,6 +1371,20 @@
      "base"
     ],
     "title": "PageText"
+   },
+   "Private": {
+    "properties": {
+     "private": {
+      "type": "boolean",
+      "title": "Private",
+      "description": "true: no model can read, find or change the page"
+     }
+    },
+    "type": "object",
+    "required": [
+     "private"
+    ],
+    "title": "Private"
    },
    "Restore": {
     "properties": {

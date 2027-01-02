@@ -1,13 +1,14 @@
 import { cn } from "cn"
-import { FileQuestion, History, Link2, Loader2, Pencil, Trash2 } from "lucide-react"
+import { FileQuestion, History, Link2, Loader2, Pencil, Shield, ShieldCheck, Sparkles, Trash2 } from "lucide-react"
 import { useCallback, useDeferredValue, useEffect, useImperativeHandle, useRef, useState } from "react"
+import { DictationButton, useDictation } from "@/components/dictation"
 import { Notice, Segmented } from "@/components/fields"
 import { Empty } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
-import { ApiError, attempt, getJson, message, send } from "@/lib/api"
+import { ApiError, attempt, message } from "@/lib/api"
 import { useLatest, useStored } from "@/lib/hooks"
-import { API, linkTo, type Page, pageUrl, type Row, withTask } from "./api"
+import { API, getJson, linkTo, type Page, pageUrl, type Row, send, withSaid, withTask } from "./api"
 import { type Open, PageView } from "./view"
 
 const PAUSE = 800 // ms without a change, after which it is saved
@@ -146,7 +147,7 @@ function useDraft(name: string, onSaved: () => void) {
 type Mode = "edit" | "split" | "view"
 
 /** One page. It is another component for each: what is written in one never gets into another. */
-export function Editor({ name, rows, jump, busy, ref, onOpen, onCreate, onSaved, onSelect, onRename, onDelete, onHistory, extra }: {
+export function Editor({ name, rows, jump, busy, ref, onOpen, onCreate, onSaved, onSelect, onRename, onPrivate, onDelete, onHistory, extra }: {
   name: string
   rows: Row[]
   jump: { heading: string } | null
@@ -157,6 +158,7 @@ export function Editor({ name, rows, jump, busy, ref, onOpen, onCreate, onSaved,
   onSaved: () => void
   onSelect: (text: string) => void
   onRename: () => void
+  onPrivate: (on: boolean) => void
   onDelete: () => void
   onHistory: () => void
   extra: React.ReactNode
@@ -165,6 +167,21 @@ export function Editor({ name, rows, jump, busy, ref, onOpen, onCreate, onSaved,
   const [mode, setMode] = useStored<Mode>("notebook.mode", "split")
   const box = useRef<HTMLTextAreaElement>(null)
   useImperativeHandle(ref, () => ({ flush, refresh }), [flush, refresh])
+  // What was said goes to where the cursor is. If the page isn't shown as text, or not shown any more, it goes to its end.
+  const insert = useLatest((said: string) => {
+    if (!draft) return
+    const area = box.current
+    const [start, end] = area ? [area.selectionStart, area.selectionEnd] : [draft.text.length, draft.text.length]
+    const [text, cursor] = withSaid(draft.text, start, end, said)
+    write(text)
+    if (area)
+      requestAnimationFrame(() => {
+        area.focus()
+        area.setSelectionRange(cursor, cursor)
+      })
+  })
+  const [tidy, setTidy] = useStored("notebook.tidy", true)
+  const dictation = useDictation({ api: `${API}/transcribe`, fields: { tidy }, onText: (said) => insert.current(said) })
   const now = draft?.text ?? ""
   const shown = useDeferredValue(now) || now // writing stays quick, however long the page is
   const names = rows.map((r) => r.name).join("\n")
@@ -191,7 +208,8 @@ export function Editor({ name, rows, jump, busy, ref, onOpen, onCreate, onSaved,
       area.setSelectionRange(start + made.length, start + made.length)
     })
   }
-  const state = conflict ? "Not saved" : draft.text === draft.saved ? "Saved" : error ? "Not saved" : "Saving…"
+  const isPrivate = rows.find((r) => r.name === draft.name)?.private ?? false
+  const state = dictation.state ?? (conflict ? "Not saved" : draft.text === draft.saved ? "Saved" : error ? "Not saved" : "Saving…")
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="bg-card flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2">
@@ -203,6 +221,10 @@ export function Editor({ name, rows, jump, busy, ref, onOpen, onCreate, onSaved,
         </span>
         <Segmented aria-label="View" value={mode} onChange={setMode} options={[{ value: "edit", label: "Edit" }, { value: "split", label: "Split" }, { value: "view", label: "View" }]} />
         <div className="flex">
+          <DictationButton dictation={dictation} className={cn("h-8", !dictation.since && "w-8 rounded-md")} />
+          <Button type="button" variant={tidy ? "secondary" : "ghost"} size="icon-sm" aria-label="Clean up what I say" aria-pressed={tidy} title={tidy ? "What you say is cleaned up: without um, uh and words said twice" : "What you say is written as it was said. Clean it up?"} onClick={() => setTidy(!tidy)}>
+            <Sparkles />
+          </Button>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button type="button" variant="ghost" size="icon-sm" aria-label="Link to a page" title="Link to a page" disabled={mode === "view" || rows.length < 2}>
@@ -222,6 +244,9 @@ export function Editor({ name, rows, jump, busy, ref, onOpen, onCreate, onSaved,
           </Button>
           <Button type="button" variant="ghost" size="icon-sm" aria-label="Rename the page" title="Rename" disabled={busy} onClick={onRename}>
             <Pencil />
+          </Button>
+          <Button type="button" variant={isPrivate ? "secondary" : "ghost"} size="icon-sm" aria-label="Keep this page from AI" aria-pressed={isPrivate} title={isPrivate ? "AI can't see this page. Let it?" : "AI can see this page. Keep it from it?"} disabled={busy} onClick={() => onPrivate(!isPrivate)}>
+            {isPrivate ? <ShieldCheck /> : <Shield />}
           </Button>
           <Button type="button" variant="ghost" size="icon-sm" aria-label="Delete the page" title="Delete" disabled={busy} onClick={onDelete}>
             <Trash2 />
@@ -250,6 +275,7 @@ export function Editor({ name, rows, jump, busy, ref, onOpen, onCreate, onSaved,
           </button>
         </Notice>
       )}
+      {dictation.error && <Notice className="rounded-none border-x-0 border-t-0">{dictation.error}</Notice>}
       <div className={cn("grid min-h-0 flex-1", mode === "split" && "max-md:grid-rows-2 md:grid-cols-2")}>
         {mode !== "view" && (
           <textarea

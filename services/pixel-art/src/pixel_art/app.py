@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field, StringConstraints
 
 from studio_common.agent import Agent, Settings
-from studio_common.attachments import AttachmentError, read_uploads
+from studio_common.attachments import AttachmentError, Largest, read_uploads
 from studio_common.chats import Chat, NotFound
 from studio_common.runs import Busy, Runs
 
@@ -284,14 +284,14 @@ def create_app(config: Config, http_client: Any = None, client: httpx.AsyncClien
         runs.forget(project_id)
 
     @app.post("/api/projects/{project_id}/run", tags=["projects"], status_code=202, summary="Ask a model for something")
-    async def ask(project_id: str, prompt: str = Form(..., min_length=1, max_length=20_000, description="What to make or change"),
+    async def ask(project_id: str, largest: Largest, prompt: str = Form(..., min_length=1, max_length=20_000, description="What to make or change"),
                   files: list[UploadFile] = File([], description="Up to 8 files: pictures to work with, PDFs and text files of any kind")):
         """The work goes on by itself: ask for the project to follow it. The model knows what is open on SpriteKiln's page, and what it makes appears there."""
         if not prompt.strip():
             raise HTTPException(422, "Write what you want")
         project = project_of(project_id)
         runs.must_be_idle(project_id)
-        attached = await read_uploads(files, project.chat.settings.sees)
+        attached = await read_uploads(files, project.chat.settings.sees, largest=largest)
         given = []
         for upload, read in zip(files, attached):
             if read.is_picture:  # the model sees a JPEG of it, and the tools get the file itself

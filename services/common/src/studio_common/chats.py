@@ -58,9 +58,9 @@ class Chat:
         return self.add("user", prompt, images=pictures, files=[f.name for f in files if not f.is_picture])
 
     def earlier(self, without: dict[str, Any]) -> list[dict[str, Any]]:
-        """What was said before, for the model."""
+        """What was said before, for the model. Without what it must not be told again, which is ``forgotten``."""
         lines = []
-        for entry in [e for e in self.entries if e is not without][-2 * EARLIER:]:
+        for entry in [e for e in self.entries if e is not without and not e.get("forgotten")][-2 * EARLIER:]:
             said = " ".join((entry["text"] or entry.get("error") or "").split())[:1500]
             had = [*entry.get("files", []), *(["pictures"] if entry.get("images") and entry["role"] == "user" else [])]
             lines.append(f"{'User' if entry['role'] == 'user' else 'You'}: {said}" + (f" (with {', '.join(had)}, which you can't see any more)" if had else ""))

@@ -1,10 +1,17 @@
 import type { AgentEntry, AgentRun, AgentSettings } from "@/lib/agent"
-import { getJson } from "@/lib/api"
+import { getJson as anyJson, request as anyRequest, send as sendAny } from "@/lib/api"
 import { outsideCode } from "@/lib/math"
 
 export const API = "/api/notebook"
 
-export type Row = { name: string; version: string; updated: number }
+// Says that a person is asking. Without it, the service leaves out the pages that are kept from models.
+const SHOW = { headers: { "X-Private-Pages": "show" } }
+export const getJson = <T>(path: string) => anyJson<T>(path, SHOW)
+export const send = <T = unknown>(method: string, path: string, body?: unknown) => sendAny<T>(method, path, body, SHOW)
+export const remove = (path: string) => anyRequest(path, { ...SHOW, method: "DELETE" })
+
+/** ``private``: models can't see it. */
+export type Row = { name: string; version: string; updated: number; private: boolean }
 export type Page = Row & { text: string; linked_from: string[] }
 export type Found = { name: string; lines: { line: number; text: string }[]; more: number }
 export type Change = { name: string; change: "added" | "deleted" | "renamed" | "changed"; before?: string }
@@ -88,3 +95,11 @@ export function diffLines(diff: string): Line[] {
 
 /** A link to a page, as it is written. */
 export const linkTo = (name: string, words = "") => (words.trim() && !/[[\]\n|]/.test(words) ? `[[${name}|${words.trim()}]]` : `[[${name}]]`)
+
+/** A text with something that was said in place of a part of it, with the spaces that it needs, and where the cursor goes. */
+export function withSaid(text: string, start: number, end: number, said: string): [string, number] {
+  const before = text.slice(0, start)
+  const after = text.slice(end)
+  const made = (/\S$/.test(before) ? " " : "") + said.trim() + (/^[\p{L}\p{N}]/u.test(after) ? " " : "")
+  return [before + made + after, before.length + made.length]
+}

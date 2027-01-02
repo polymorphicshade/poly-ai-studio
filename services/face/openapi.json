@@ -655,6 +655,56 @@
     }
    }
   },
+  "/api/projects/{project_id}/faces/extract": {
+   "post": {
+    "tags": [
+     "faces"
+    ],
+    "summary": "Cut the faces out of a picture or out of the video",
+    "description": "Every face in it becomes one of the project's ``faces``, from left to right, as large as it is there, and a PNG file in the outputs folder. Get them with\n``/faces/{face_id}``, and with ``?cutout=true`` without the background. If there is one face, it is used from now on.",
+    "operationId": "extract_api_projects__project_id__faces_extract_post",
+    "parameters": [
+     {
+      "name": "project_id",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Project Id"
+      }
+     }
+    ],
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_extract_api_projects__project_id__faces_extract_post"
+       }
+      }
+     }
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
   "/api/projects/{project_id}/faces/make": {
    "post": {
     "tags": [
@@ -731,6 +781,30 @@
        "type": "string",
        "title": "Face Id"
       }
+     },
+     {
+      "name": "cutout",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Without its background, if it was extracted that way",
+       "default": false,
+       "title": "Cutout"
+      },
+      "description": "Without its background, if it was extracted that way"
+     },
+     {
+      "name": "download",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "description": "Save it instead of showing it",
+       "default": false,
+       "title": "Download"
+      },
+      "description": "Save it instead of showing it"
      }
     ],
     "responses": {
@@ -1192,6 +1266,7 @@
     "properties": {
      "image": {
       "type": "string",
+      "format": "binary",
       "contentMediaType": "application/octet-stream",
       "title": "Image",
       "description": "Best sharp, from the front, with even light, and only one person in it"
@@ -1203,10 +1278,68 @@
     ],
     "title": "Body_add_face_api_projects__project_id__faces_post"
    },
+   "Body_extract_api_projects__project_id__faces_extract_post": {
+    "properties": {
+     "image": {
+      "anyOf": [
+       {
+        "type": "string",
+        "format": "binary",
+        "contentMediaType": "application/octet-stream"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Image",
+      "description": "A picture with one or more people in it"
+     },
+     "face": {
+      "anyOf": [
+       {
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "Face",
+      "description": "Or the ID of one of the project's pictures"
+     },
+     "at": {
+      "anyOf": [
+       {
+        "type": "number",
+        "minimum": 0.0
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "title": "At",
+      "description": "Or a moment of the video, in seconds"
+     },
+     "cutout": {
+      "type": "boolean",
+      "title": "Cutout",
+      "description": "Also take away the background. Needs Qwen Image",
+      "default": false
+     },
+     "wait": {
+      "type": "boolean",
+      "title": "Wait",
+      "description": "Answer when it is done",
+      "default": false
+     }
+    },
+    "type": "object",
+    "title": "Body_extract_api_projects__project_id__faces_extract_post"
+   },
    "Body_set_video_api_projects__project_id__video_put": {
     "properties": {
      "file": {
       "type": "string",
+      "format": "binary",
       "contentMediaType": "application/octet-stream",
       "title": "File",
       "description": "MP4, WebM, MOV, MKV, AVI or GIF"

@@ -17,6 +17,6 @@
   },
   "gpu": "(?!)",
   "jobs": [
-    {"path": "/api/projects/([^/]+)/(run|try|check|people|faces/make)", "follow": "/api/projects/{1}", "at": "run", "cancel": "POST /api/projects/{1}/stop", "adopt": true}
+    {"path": "/api/projects/([^/]+)/(run|try|check|people|faces/(?:make|extract))", "follow": "/api/projects/{1}", "at": "run", "cancel": "POST /api/projects/{1}/stop", "adopt": true}
   ]
 }

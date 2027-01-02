@@ -6,10 +6,12 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import os
 import re
 import time
 import unicodedata
+from collections.abc import Collection
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -23,6 +25,7 @@ MOST_DIFF = 200_000     # characters that are shown
 MESSAGE = 20_000        # characters
 QUIET, LONGEST = 120, 900  # seconds without a change, and since the first one, after which what was written becomes a commit
 
+EMPTY = hashlib.sha256(b"").hexdigest()[:16]  # the version of every page without anything in it
 MODEL = "model@localhost"  # says in a commit that a model did it
 HEX = re.compile(r"[0-9a-f]{7,64}")
 FORBIDDEN = re.compile(r'[\x00-\x1f\x7f/\\:*?"<>|#^\[\]]')
@@ -36,6 +39,7 @@ This is a page of your notebook. It is written in **Markdown**, and saved while 
 - The **+** adds a page. Link to one with two square brackets: [[Ideas]]. That page doesn't exist yet, so a click makes it.
 - Ask the model on the right to write something, put it in order, or look something up in your pages. It works on the page that is open, unless you say something else. Select a part of the text first if you mean only that.
 - **History** has every version of every page.
+- The **shield** at the top keeps a page from models: use it for passwords, keys and whatever else is nobody's business.
 
 | Write | to get |
 |---|---|
@@ -135,6 +139,12 @@ class Notebook:
         self.held: set[str] = set()    # files that a model has changed, until its work is a commit
         self._first = self._last = 0.0  # when somebody wrote what isn't a commit yet
         self._seen: dict[str, tuple[tuple[int, int], str, list[str]]] = {}  # file: when and how large, its version, its links
+        self._private_file = folder.parent / "private.json"  # not in the repository, which may be pushed somewhere
+        try:
+            # An error here stops the service: without this list, models could read what they must not.
+            self._private: dict[str, str] = json.loads(self._private_file.read_text("utf-8"))  # page: its version when it was seen last
+        except FileNotFoundError:
+            self._private = {}
 
     # ------------------------------------------------------------------ Git
 
@@ -260,11 +270,13 @@ class Notebook:
                 pass
         return out
 
-    def search(self, words: str, most: int = 100) -> list[dict[str, Any]]:
-        """Pages with all of the words, those first that have them in their name, with the first lines that have one."""
+    def search(self, words: str, most: int = 100, without: Collection[str] = ()) -> list[dict[str, Any]]:
+        """Pages with all of the words, those first that have them in their name, with the first lines that have one. ``without``: private()."""
         wanted = words.casefold().split()
         found: list[tuple[int, dict[str, Any]]] = []
         for name in self.names() if wanted else []:
+            if same(name) in without:
+                continue
             try:
                 text = self._load(name).text
             except PageError:
@@ -275,6 +287,51 @@ class Notebook:
             lines = [{"line": i, "text": line.strip()[:300]} for i, line in enumerate(text.split("\n"), 1) if any(word in line.casefold() for word in wanted)]
             found.append((0 if all(word in name.casefold() for word in wanted) else 1, {"name": name, "lines": lines[:5], "more": max(0, len(lines) - 5)}))
         return [row for _, row in sorted(found, key=lambda f: f[0])][:most]
+
+    # ------------------------------------------------------------------ pages that are kept from models
+
+    def private(self) -> set[str]:
+        """The pages that no model may see, as same() has their names. A deleted one stays here, because it can come back. One that got another name
+        in another program is known by what is in it."""
+        if not self._private:
+            return set()
+        there = {same(name): name for name in self.names()}
+        now: dict[str, str] = {}
+        for name, version in self._private.items():
+            found = there.get(same(name))
+            try:
+                now[found or name] = self._known(found)[0] if found else version
+                if not found and version != EMPTY:
+                    now |= {other: version for other in there.values() if self._known(other)[0] == version}
+            except FileNotFoundError:  # just now
+                now[name] = version
+        self._keep_private(now)
+        return {same(name) for name in now}
+
+    def is_private(self, name: str) -> bool:
+        return same(name) in self.private()
+
+    def _keep_private(self, now: dict[str, str]) -> None:
+        if now == self._private:
+            return
+        part = self._private_file.with_suffix(".part")
+        part.write_text(json.dumps(now, ensure_ascii=False, indent=1), "utf-8")
+        os.replace(part, self._private_file)
+        self._private = now
+
+    async def set_private(self, name: str, private: bool) -> Page:
+        async with self.lock:
+            page = self.read(name)
+            self.private()
+            # Not private any more: then neither is a deleted one that it would be taken for.
+            others = {n: v for n, v in self._private.items() if same(n) != same(page.name) and (private or v != page.version or self.find(n))}
+            self._keep_private(others | ({page.name: page.version} if private else {}))
+            return page
+
+    def _also_private(self, name: str, other: str) -> None:
+        """What was in one of them is in the other now, or will be."""
+        if self.is_private(name) and not self.is_private(other):
+            self._keep_private(self._private | {other: ""})
 
     def _store(self, file: str, text: str) -> None:
         """The whole file or nothing."""
@@ -323,6 +380,8 @@ class Notebook:
                 return page, []
             if not by_model:
                 await self._commit()
+            if self.is_private(page.name):  # before there is such a file
+                self._keep_private({n: v for n, v in self._private.items() if same(n) != same(page.name)} | {page.name: page.version, new: page.version})
             os.rename(self.folder / f"{page.name}.md", self.folder / f"{new}.md")
             changed = []
             for other in self.names():
@@ -335,6 +394,8 @@ class Notebook:
                 self._written(True, *files)
             else:
                 await self._commit(f"Rename {page.name} to {new}")
+            if same(new) != same(page.name):  # a new page can have the old name
+                self._keep_private({n: v for n, v in self._private.items() if same(n) != same(page.name)})
             return self.read(new), [n for n in changed if n != new]
 
     async def delete(self, name: str, by_model: bool = False) -> None:
@@ -394,6 +455,7 @@ class Notebook:
         async with self.lock:
             await self._commit()
             name = self.find(name) or clean(name)
+            self._also_private(before, name)
             self._store(f"{name}.md", text)
             await self._commit(f"Bring back {name} as it was", f"Version {entry['id'][:10]}: {entry['title']}")
             return self.read(name)
@@ -405,6 +467,9 @@ class Notebook:
             await self._commit()
             if not (await self._git("rev-list", "--parents", "-n", "1", entry["id"])).split()[1:]:
                 raise PageError("This is how the notebook began, and can't be taken back", 409)
+            for change in entry["pages"]:
+                if "before" in change:
+                    self._also_private(change["name"], change["before"])
             try:
                 await self._git("revert", "--no-commit", entry["id"])
             except PageError as e:

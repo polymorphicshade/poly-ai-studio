@@ -98,6 +98,14 @@ def test_attachments(client, chat, settings):
     assert client.get(f"/api/files/{image['id']}").status_code == 404 and not list((settings.data_dir / "files").iterdir())
 
 
+def test_the_largest_file(client, settings):
+    """AI Studio's gateway says it with the request."""
+    limit = {"X-Largest-Attachment": "4"}
+    assert client.post("/api/files", files={"file": ("a.txt", b"1234")}, headers=limit).is_success
+    r = client.post("/api/files", files={"file": ("b.txt", b"12345")}, headers=limit)
+    assert r.status_code == 413 and "b.txt" in r.json()["detail"] and len(list((settings.data_dir / "files").iterdir())) == 1
+
+
 def test_uploads_for_other_programs(client, settings):
     """A program with chats of its own keeps what it uploaded, and passes it on by itself."""
     image = client.post("/api/files", files={"file": ("cat.png", PNG, "image/png")}).json()

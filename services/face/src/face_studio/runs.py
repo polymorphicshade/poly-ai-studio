@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import io
 import json
 import logging
 import shutil
@@ -13,7 +14,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from PIL import Image
+from PIL import Image, ImageChops, ImageFilter
 
 from . import video
 from .models import Settings
@@ -21,6 +22,8 @@ from .store import NotFound, Store, new_id, new_seed
 from .studio import Studio, StudioError
 
 log = logging.getLogger("uvicorn.error")
+FIND_SIZE = 2048    # pixels on the longer side of the picture in which faces are looked for
+ROOM = 0.25         # around a face that is extracted, as a share of it
 # What decides which part of the video is made anew
 AREA = ("person", "smooth", "margin", "area", "share")
 NAMES = {"area": "face_area", "margin": "face_margin", "share": "face_share", "colour": "face_colour", "model": "variant"}  # what Wan calls them
@@ -37,7 +40,7 @@ class Busy(Exception):
 @dataclass
 class Run:
     state: str = "idle"              # idle, waiting (for another project) or running
-    stage: str | None = None         # find, check, picture, try or whole
+    stage: str | None = None         # find, extract, check, picture, try or whole
     message: str = ""
     step: int = 0                    # of the job in the other service
     total: int = 0
@@ -97,6 +100,26 @@ def picture_prompt(prompt: str, change: bool) -> str:
     if change:
         return f"{prompt.rstrip('.')}. It stays the same person: keep the facial structure, eyes, nose, mouth and skin, and everything else that isn't mentioned."
     return f"{prompt.rstrip('.')}. A portrait of one person from the front, looking into the camera. The head fills most of the picture. Even, soft light, sharp details, a plain grey background."
+
+
+def as_png(image: Image.Image) -> bytes:
+    out = io.BytesIO()
+    image.save(out, "PNG")
+    return out.getvalue()
+
+
+def cut_out(head: Image.Image, outline: bytes) -> Image.Image:
+    """The head on nothing, with a soft edge."""
+    with Image.open(io.BytesIO(outline)) as found:
+        mask = found.convert("L")
+    if mask.size != head.size:
+        mask = mask.resize(head.size)
+    if not mask.getbbox():
+        raise StudioError("The face couldn't be told from its background")
+    soft = ImageChops.darker(mask, mask.filter(ImageFilter.GaussianBlur(1)))  # never further out than the outline
+    image = head.convert("RGBA")
+    image.putalpha(soft)
+    return image
 
 
 # ---------------------------------------------------------------------- the work
@@ -187,6 +210,54 @@ class Runs:
             self.store.save(project)
 
         self._begin(project, "find", work)
+
+    def extract(self, project: dict[str, Any], picture: bytes | None, at: float | None, cutout: bool, **about: Any) -> None:
+        """Every face in a picture, or at a moment of the video, becomes a picture of its own. ``picture``: as PNG. ``cutout``: also without its background."""
+        source = None
+        if picture is None:
+            self._need(project)
+            at = round(min(at or 0, video.last_time(project["video"])), 3)
+            about["at"] = at
+            source = self.store.video_file(project, project["video"]["version"])
+
+        async def work(run: Run, temp: Path) -> None:
+            whole, small = temp / "whole.png", temp / "small.png"
+
+            def prepare() -> None:
+                if source:
+                    video.frame(source, at, whole)
+                else:
+                    whole.write_bytes(picture)
+                with Image.open(whole) as image:  # the faces are found in a smaller one, and cut out of this one
+                    image.thumbnail((FIND_SIZE, FIND_SIZE))
+                    image.convert("RGB").save(small)
+
+            await asyncio.to_thread(prepare)
+            found = await self.studio.find(small, run.update)
+            if not found:
+                raise Missing("No face was found in this picture. It has to be seen well enough, and not only from behind")
+            made: list[tuple[bytes, tuple[int, int], bytes | None]] = []
+            for i, face in enumerate(found, 1):
+                run.update({"progress": {"step": i - 1, "total": len(found)}, "message": f"Face {i} of {len(found)}"})
+                try:
+                    head, box = await asyncio.to_thread(video.head_and_place, whole, face["box"], ROOM)
+                except ValueError:  # somebody far away
+                    continue
+                data, cut = await asyncio.to_thread(as_png, head), None
+                if cutout:
+                    outline = await self.studio.outline(data, box)
+                    cut = await asyncio.to_thread(lambda head=head, outline=outline: as_png(cut_out(head, outline)))
+                made.append((data, head.size, cut))
+            if not made:
+                raise Missing("The faces in this picture are too small")
+            self.store.get(project["id"])
+            before = project["face"]
+            added = [self.store.add_face(project, data, size, "extracted", cut, **about) for data, size, cut in made]
+            if len(added) > 1:  # nobody knows yet which one is meant
+                project["face"] = before or added[0]["id"]
+                self.store.save(project)
+
+        self._begin(project, "extract", work)
 
     def check(self, project: dict[str, Any]) -> None:
         self._need(project)
