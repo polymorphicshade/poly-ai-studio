@@ -13,7 +13,7 @@ ROOT = SERVICES.parent
 TEXT = (ROOT / "docker-compose.yml").read_text(encoding="utf-8")
 COMPOSE = yaml.safe_load(TEXT)["services"]
 IMAGES = {"code-agent", "reverse-agent", "godot-agent"}  # only there to be built
-HELPERS = {*IMAGES, "blender-worker", "blender-desktop", "godot-worker", "draw-backend", "draw-web", "n8n-server"}  # containers that only their own service knows
+HELPERS = {*IMAGES, "blender-worker", "blender-desktop", "godot-worker", "draw-backend", "draw-web", "n8n-server", "browser-chromium"}  # containers that only their own service knows
 CODE = "\n".join(line for line in TEXT.splitlines() if not line.lstrip().startswith("#"))
 MANIFESTS = {s.id: s for s in load_services(SERVICES, {}).values()}
 FOLDERS = {"MODELS_DIR": "models", "OUTPUTS_DIR": "outputs", "CONFIG_DIR": "config", "CODE_DIR": "code"}
@@ -54,7 +54,7 @@ def test_links_go_through_the_gateway():
         if base := service.get("environment", {}).get("API_BASE_URL"):
             assert MANIFESTS[name].to_internal(base + "/x") == "/api/x"
     assert COMPOSE["stable-diffusion"]["environment"]["GPU_LEASE_URL"] == "http://gateway:8090/lease/stable-diffusion"
-    for name in ("qwen-chat", "character", "assistant", "animation", "face", "talk", "edit", "blender", "code", "reverse", "godot", "draw", "pixel-art", "notebook", "n8n"):
+    for name in ("qwen-chat", "character", "assistant", "animation", "face", "talk", "edit", "blender", "code", "reverse", "godot", "draw", "pixel-art", "notebook", "n8n", "browser"):
         assert COMPOSE[name]["environment"]["GATEWAY_URL"] == "http://gateway:8090"
 
 
@@ -74,7 +74,7 @@ def test_settings_reach_their_service():
         if name == "init":
             continue
         folder = context(name) if name != "gateway" else ROOT / "gateway" / "src"
-        code = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in [*folder.rglob("*.py")] if ".venv" not in p.parts) + dockerfile(name)
+        code = "\n".join(p.read_text(encoding="utf-8", errors="replace") for p in [*folder.rglob("*.py"), *folder.rglob("*.sh")] if ".venv" not in p.parts) + dockerfile(name)
         # The gateway makes the names of these from the manifests.
         embeds = {f"{s.embed.setting}_{what}" for s in MANIFESTS.values() if s.embed for what in ("PORT", "HTTPS_PORT", "URL")} if name == "gateway" else set()
         assert embeds <= set(service.get("environment", {}))
@@ -204,6 +204,30 @@ def test_the_picture_of_blender():
     assert COMPOSE["blender-desktop"]["cap_add"] == ["SETUID", "SETGID"] and "display" in str(COMPOSE["blender-desktop"]["deploy"])
 
 
+def test_browser():
+    """It shows pages from everywhere, and a model steers it. So it reaches nothing of AI Studio, and keeps its sandbox."""
+    chromium, text, folder = COMPOSE["browser-chromium"], dockerfile("browser-chromium"), SERVICES / "browser"
+    assert [name for name, service in COMPOSE.items() if "browsing" in service.get("networks", [])] == ["browser-chromium"] and chromium["networks"] == ["browsing"]
+    assert chromium["cap_drop"] == ["ALL"] and chromium["cap_add"] == ["SETUID", "SETGID", "NET_ADMIN"] and "privileged" not in chromium
+    assert chromium["volumes"] == ["${CONFIG_DIR:-./data/config}/browser/profile:/data/profile", "${OUTPUTS_DIR:-./data/outputs}/browser:/data/downloads", "browser-socket:/run/browser"]
+    assert "${OUTPUTS_DIR:-./data/outputs}/browser:/data/files" in COMPOSE["browser"]["volumes"] and "networks" not in COMPOSE["browser"]
+    rules = json.loads((ROOT / chromium["security_opt"][1].removeprefix("seccomp:")).read_text(encoding="utf-8"))
+    assert chromium["security_opt"][0] == "no-new-privileges:true" and rules["defaultAction"] == "SCMP_ACT_ERRNO" and rules["syscalls"][-1]["names"] == ["clone", "unshare", "setns", "chroot"]
+    start, control = ((folder / "chromium" / name).read_text(encoding="utf-8") for name in ("entrypoint.sh", "control.py"))
+    assert "setpriv --reuid=1000 --regid=1000 --clear-groups --no-new-privs" in start and "--unix-socket=/run/browser/stream.sock" in start and "--port" not in start
+    assert all(net in start for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "fc00::/7", "fe80::/10")) and start.index("reject") < start.index("exec setpriv")
+    assert '"--remote-debugging-address=127.0.0.1"' in control and control.count("--no-sandbox") == 1
+    versions = re.compile(r"selkies/releases/download/([\d.]+)/")
+    assert versions.findall(text) == versions.findall(dockerfile("browser")) != [] and len(re.findall(r"sha256sum -c", text)) == 2
+    for name, value in {"FILE_TRANSFERS": "none", "COMMAND_ENABLED": "false", "MICROPHONE_ENABLED": "false", "WEBCAM_ENABLED": "false", "PRINTING_ENABLED": "false", "ENABLE_SHARING": "false"}.items():
+        assert re.search(rf"SELKIES_{name}={value}\b", text), name
+    policies = json.loads((folder / "chromium" / "policies.json").read_text(encoding="utf-8"))
+    settings = (folder / "src" / "browser_studio" / "config.py").read_text(encoding="utf-8")
+    assert policies["DownloadDirectory"] == "/data/downloads" and '"/data/downloads"' in settings
+    page = (folder / "src" / "browser_studio" / "page.js").read_text(encoding="utf-8")
+    assert '<meta name="application-name" content="AI Studio" />' in (ROOT / "web" / "index.html").read_text(encoding="utf-8") and page.count('meta[name="application-name"][content="AI Studio"]') == 2
+
+
 @pytest.mark.parametrize("name", [n for n in COMPOSE if n != "init" and n not in IMAGES])
 def test_containers(name):
     service, text = COMPOSE[name], dockerfile(name)
@@ -214,7 +238,7 @@ def test_containers(name):
         assert "deploy" not in service
     assert service["depends_on"]["init"]["condition"] == "service_completed_successfully"
     assert "HEALTHCHECK" in text and ("--uid 1000 app" in text or name == "n8n-server")
-    assert "\nUSER app\n" in text or name in ("blender-desktop", "n8n-server")  # one finds out its groups first: test_the_picture_of_blender. The other stays root: test_n8n
+    assert "\nUSER app\n" in text or name in ("blender-desktop", "browser-chromium", "n8n-server")  # the first two do something as root before: test_the_picture_of_blender and test_browser. The other stays root: test_n8n
     for sources in re.findall(r"^COPY (?!--from)(?:--\S+ )*(.+) \S+$", text, re.M):
         for source in sources.split():
             assert (context(name) / source).exists(), source

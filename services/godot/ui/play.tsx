@@ -43,7 +43,7 @@ export function Play({ game, options, version, onVersion, refresh, onTell }: { g
 
   return (
     <div className="grid h-full min-h-0 grid-cols-1 overflow-y-auto lg:grid-cols-[1fr_19rem] lg:overflow-hidden">
-      <div className="flex min-h-0 min-w-0 flex-col max-lg:h-[75dvh]">
+      <div className="flex min-h-0 min-w-0 flex-col max-lg:h-[65dvh]">
         <div className="bg-card flex flex-wrap items-center gap-2 border-b px-3 py-1.5">
           <Picker aria-label="What to play" className="w-64 max-w-full" size="sm" value={version ?? NOW} onChange={(v) => onVersion(v === NOW ? null : v)} options={[{ value: NOW, label: "The game as it is now" }, ...game.versions.map((v) => ({ value: v.id, label: v.title }))]} />
           <Button size="sm" disabled={!!build && isBusy(build)} onClick={() => attempt(async () => {

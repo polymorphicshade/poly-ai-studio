@@ -22,12 +22,29 @@ export function Terminal({ id }: { id: string }) {
 
   useEffect(() => {
     if (!visible || !box.current) return
-    const term = new Xterm({ theme: THEME, fontSize: 13, fontFamily: 'ui-monospace, "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace', scrollback: 0, macOptionClickForcesSelection: true })
+    const phone = matchMedia("(pointer: coarse)").matches
+    const term = new Xterm({ theme: THEME, fontSize: phone ? 11 : 13, fontFamily: 'ui-monospace, "Cascadia Mono", "JetBrains Mono", Menlo, Consolas, monospace', scrollback: 0, macOptionClickForcesSelection: true })
     const fit = new FitAddon()
     term.loadAddon(fit)
     term.open(box.current)
     fit.fit()
-    term.focus()
+    if (!phone) term.focus() // there, it would open the keyboard
+
+    // A finger scrolls like the wheel does: tmux has what was said before.
+    const area = box.current
+    let last = 0
+    const touch = (e: TouchEvent) => {
+      const at = e.touches[0]
+      if (e.touches.length !== 1) return
+      if (e.type === "touchstart") last = at.clientY
+      else if (Math.abs(last - at.clientY) >= 16) {
+        e.preventDefault()
+        area.querySelector(".xterm-screen")?.dispatchEvent(new WheelEvent("wheel", { deltaY: last - at.clientY, clientX: at.clientX, clientY: at.clientY, bubbles: true, cancelable: true }))
+        last = at.clientY
+      }
+    }
+    area.addEventListener("touchstart", touch, { passive: true })
+    area.addEventListener("touchmove", touch, { passive: false })
 
     let socket: WebSocket | undefined
     let timer: ReturnType<typeof setTimeout>
@@ -69,6 +86,8 @@ export function Terminal({ id }: { id: string }) {
       closed = true
       clearTimeout(timer)
       watch.disconnect()
+      area.removeEventListener("touchstart", touch)
+      area.removeEventListener("touchmove", touch)
       socket?.close()
       term.dispose()
       setConnected(false)
@@ -77,7 +96,7 @@ export function Terminal({ id }: { id: string }) {
 
   return (
     <div className="relative min-h-0 flex-1 p-2" style={{ background: THEME.background }}>
-      <div ref={box} className="size-full overflow-hidden" />
+      <div ref={box} className="size-full touch-none overflow-hidden" />
       {!connected && (
         <p role="status" className="bg-card absolute top-3 right-4 flex items-center gap-2 rounded-md border px-2.5 py-1 text-xs">
           <Loader2 className="size-3.5 animate-spin" /> Connecting to the terminal

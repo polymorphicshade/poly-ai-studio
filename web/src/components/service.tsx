@@ -1,9 +1,11 @@
+import { cn } from "cn"
 import { Loader2, PlugZap } from "lucide-react"
-import { createContext, useCallback, useContext, useEffect, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { message } from "../lib/api"
 import { useServiceStatus, useStatus } from "../lib/status"
 import { tools } from "../tools"
 import { Notice } from "./fields"
+import { PaneSwitch, PANES, pane } from "./panes"
 import { Button } from "./ui/button"
 
 /** The service that the page waits for: see useGpuWait. */
@@ -80,28 +82,47 @@ export function useGpuWait(): string | null {
   return others?.length ? `Waiting for ${others.join(" and ")} to finish with the GPU` : "Waiting for the GPU"
 }
 
-/** Settings on the left, results on the right; below each other on a narrow screen. */
-export function ToolLayout({ settings, actions, results, onSubmit, wideResults }: { settings: React.ReactNode; actions: React.ReactNode; results: React.ReactNode; onSubmit: () => void; wideResults?: boolean }) {
+/** For buttons in the results that change the settings: a narrow screen shows these then. */
+export const CHANGES_SETTINGS = { "data-changes-settings": "" }
+
+/** Settings on the left, results on the right. A narrow screen has one of them at a time, and the results once something was started. ``resultsName``: if there is more than results. */
+export function ToolLayout({ settings, actions, results, onSubmit, wideResults, resultsName = "Results" }: { settings: React.ReactNode; actions: React.ReactNode; results: React.ReactNode; onSubmit: () => void; wideResults?: boolean; resultsName?: string }) {
+  const [shown, setShown] = useState<"settings" | "results">("settings")
+  const form = useRef<HTMLFormElement>(null)
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  useEffect(() => () => clearTimeout(timer.current), [])
+  const submit = () => {
+    onSubmit()
+    clearTimeout(timer.current)
+    // What is missing is said next to the settings.
+    timer.current = setTimeout(() => !form.current?.querySelector('[role="alert"]') && setShown("results"), 600)
+  }
   return (
-    <div className={`grid h-full grid-cols-1 content-start overflow-y-auto lg:content-stretch lg:overflow-hidden ${wideResults ? "lg:grid-cols-[minmax(24rem,30rem)_1fr]" : "lg:grid-cols-[minmax(26rem,38rem)_1fr]"}`}>
+    <div className={cn(PANES, wideResults ? "lg:grid-cols-[minmax(24rem,30rem)_1fr]" : "lg:grid-cols-[minmax(26rem,38rem)_1fr]")}>
+      <PaneSwitch value={shown} onChange={setShown} options={[{ value: "settings", label: "Settings" }, { value: "results", label: resultsName }]} />
       <form
-        className="flex min-w-0 flex-col lg:min-h-0 lg:border-r"
+        ref={form}
+        className={pane(shown === "settings", "flex flex-col max-lg:overflow-y-auto lg:border-r")}
         onSubmit={(e) => {
           e.preventDefault()
-          onSubmit()
+          submit()
         }}
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
             e.preventDefault()
-            onSubmit()
+            submit()
           }
         }}
       >
         {/* A list with "fill-height" gets what the other settings leave of the height, instead of scrolling in a small box. */}
-        <div className="group/settings relative flex-1 space-y-5 p-4 lg:min-h-0 lg:overflow-y-auto lg:has-[>.fill-height]:flex lg:has-[>.fill-height]:flex-col lg:has-[>.fill-height]:*:not-[.fill-height]:shrink-0">{settings}</div>
-        <div className="bg-card space-y-2 border-t p-4">{actions}</div>
+        <div className="group/settings relative space-y-5 p-4 max-lg:shrink-0 max-lg:grow lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:has-[>.fill-height]:flex lg:has-[>.fill-height]:flex-col lg:has-[>.fill-height]:*:not-[.fill-height]:shrink-0">{settings}</div>
+        {/* Always there on a phone that is held upright, but not when its keyboard leaves little room. */}
+        <div className="bg-card z-10 space-y-2 border-t p-4 max-lg:shrink-0 max-lg:py-3 max-lg:[@media(min-height:34rem)]:sticky max-lg:[@media(min-height:34rem)]:bottom-0">{actions}</div>
       </form>
-      <div className="min-w-0 border-t p-4 lg:min-h-0 lg:overflow-y-auto lg:border-t-0">{results}</div>
+      {/* biome-ignore lint: the buttons in it do the work, this only follows them */}
+      <div className={pane(shown === "results", "overflow-y-auto p-4")} onClick={(e) => (e.target as Element).closest("[data-changes-settings]") && setShown("settings")}>
+        {results}
+      </div>
     </div>
   )
 }

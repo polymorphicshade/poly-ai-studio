@@ -90,7 +90,13 @@
   #root {
     height: 100%;
   }
+  /* The height that is really there: a phone's browser shows and hides its bars. */
+  #root {
+    height: 100dvh;
+  }
   body {
+    overflow-x: clip;
+    overscroll-behavior: none; /* pulling down would reload the page while a list is scrolled */
     @apply bg-background text-foreground font-sans text-sm antialiased;
     scrollbar-color: var(--input) transparent;
   }
@@ -106,5 +112,12 @@
   /* Behind images with see-through parts */
   .checkerboard {
     background: repeating-conic-gradient(color-mix(in oklab, var(--foreground) 14%, transparent) 0% 25%, transparent 0% 50%) 0 0 / 20px 20px;
+  }
+}
+
+/* Phones zoom into a box with smaller letters when it is tapped, and stay there. Outside of the layers, so that it counts more than the classes. */
+@media (pointer: coarse) {
+  :is(input:not([type="checkbox"], [type="radio"], [type="range"]), textarea, select):not(.xterm *) {
+    font-size: 16px;
   }
 }

@@ -57,9 +57,6 @@ export const versionUrl = (project: string, version: string) => `${projectUrl(pr
 /** What there is to see of Blender for a project: it, a way to open it, another project, or the reason why browsers don't show it. */
 export const desktopView = ({ running, project }: Desktop, id: string, secure: boolean) => (!secure ? "insecure" : running && project === id ? "open" : running && project ? "other" : "closed")
 
-/** The same page over https. */
-export const secureUrl = ({ hostname, hash }: { hostname: string; hash: string }, port: number) => `https://${hostname}${port === 443 ? "" : `:${port}`}/${hash}`
-
 const ending = (name: string) => name.slice(name.lastIndexOf(".") + 1).toLowerCase()
 export const isBlend = ({ name }: { name: string }) => ending(name) === "blend"
 

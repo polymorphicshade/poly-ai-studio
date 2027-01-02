@@ -160,6 +160,7 @@ export function Studio({ id, picker, onChange }: { id: string; picker: React.Rea
   return (
     <>
       <ToolLayout
+        resultsName="Steps and videos"
         settings={settings}
         onSubmit={() => !busy && void start("video")}
         actions={actions}

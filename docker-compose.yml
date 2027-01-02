@@ -605,6 +605,58 @@ services:
     networks: [workflows]
     stop_grace_period: 30s   # to end the workflows that run
 
+  # Shows a browser, and lets a model and other programs work in it. Has no models: they are asked through the gateway.
+  browser:
+    <<: *container
+    depends_on:
+      init:
+        condition: service_completed_successfully
+      browser-chromium:
+        condition: service_started
+    build:
+      context: ./services/browser
+      additional_contexts:
+        common: ./services/common   # code that several services share
+    image: ai-studio-browser
+    environment:
+      GATEWAY_URL: http://gateway:8090   # where the models are
+      BROWSER_IDLE_MINUTES: ${BROWSER_IDLE_MINUTES:-30}
+      # Where browsers have to open AI Studio to see this one: they only show video like this over https
+      HTTPS: ${HTTPS:-1}
+      HTTPS_PORT: ${HTTPS_PORT:-8443}
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/browser/chat:/data/chat
+      - ${OUTPUTS_DIR:-./data/outputs}/browser:/data/files   # what was downloaded
+      - browser-socket:/run/browser
+
+  # The browser itself. It shows pages from everywhere, so it is in a network of its own, away from the other services, and closes the way into
+  # the local network when it starts. Of this machine, it only sees the two folders below. It doesn't use the GPU.
+  browser-chromium:
+    <<: *container
+    build: ./services/browser/chromium
+    image: ai-studio-browser-chromium
+    cap_drop: [ALL]
+    cap_add: [SETUID, SETGID, NET_ADMIN]   # to close the local network, and then to become user 1000, who has none of them
+    security_opt:
+      - no-new-privileges:true
+      - seccomp:./services/browser/chromium/seccomp.json   # Docker's own rules, and what Chromium's sandbox needs
+    pids_limit: 4096
+    mem_limit: ${BROWSER_MEMORY:-4g}
+    shm_size: 1gb
+    tmpfs: ["/tmp", "/run/user/1000:uid=1000,gid=1000,mode=700"]
+    stop_grace_period: 30s   # to store the open tabs
+    environment:
+      BROWSER_LOCAL_ADDRESSES: ${BROWSER_LOCAL_ADDRESSES:-}
+      BROWSER_SANDBOX: ${BROWSER_SANDBOX:-1}
+      SELKIES_WAYLAND: ${BROWSER_WAYLAND:-true}
+      SELKIES_FRAMERATE: ${BROWSER_FPS:-30},8-${BROWSER_FPS:-30}   # to begin with, and what browsers can ask for
+      SELKIES_VIDEO_BITRATE: ${BROWSER_BITRATE:-8000}
+    volumes:
+      - ${CONFIG_DIR:-./data/config}/browser/profile:/data/profile   # tabs, logins and add-ons
+      - ${OUTPUTS_DIR:-./data/outputs}/browser:/data/downloads
+      - browser-socket:/run/browser
+    networks: [browsing]
+
   # Runs once before the others: makes the folders above and gives the ones Docker made as root to uid 1000, the user
   # every service runs as. Folders that belong to someone else are left alone.
   init:
@@ -628,28 +680,30 @@ services:
             models/qwen-image models/stable-diffusion models/pixel-art models/framepack models/wan models/talk models/edit \
             models/framepack-loras models/wan-loras models/my-chat-models \
             outputs/character outputs/assistant outputs/chatterbox outputs/qwen-tts outputs/stable-audio outputs/ace-step \
-            outputs/qwen-image outputs/stable-diffusion outputs/pixel-art outputs/framepack outputs/wan outputs/animation outputs/face outputs/talk outputs/edit outputs/n8n \
+            outputs/qwen-image outputs/stable-diffusion outputs/pixel-art outputs/framepack outputs/wan outputs/animation outputs/face outputs/talk outputs/edit outputs/n8n outputs/browser \
             config/gateway/tls config/qwen-chat config/character config/assistant config/chatterbox/library config/chatterbox/prompts config/qwen-tts \
             config/stable-diffusion/models config/stable-diffusion/outputs config/stable-diffusion \
             config/framepack/cache config/framepack/outputs config/framepack/loras config/framepack \
             config/wan config/animation config/face config/talk config/edit config/blender config/blender-desktop config/code \
-            config/pixel-art config/draw/chats config/draw/excalidash config/notebook config/n8n/chats config/n8n/home \
+            config/pixel-art config/draw/chats config/draw/excalidash config/notebook config/n8n/chats config/n8n/home config/browser/chat config/browser/profile \
             code/homes code/work code/games code/reverse
         do
             mkdir -p "$$dir"
             [ "$$(stat -c %u "$$dir")" != 0 ] || chown -R 1000:1000 "$$dir" || echo "$$dir belongs to root, which can't be changed"
         done
-        for dir in models outputs config config/gateway config/chatterbox config/draw config/n8n loras wan-loras chat-models code; do
+        for dir in models outputs config config/gateway config/chatterbox config/draw config/n8n config/browser loras wan-loras chat-models code; do
             [ "$$(stat -c %u "$$dir")" != 0 ] || chown 1000:1000 "$$dir" || true
         done
 
 volumes:
   blender-socket:
+  browser-socket:
   godot-socket:
   stable-diffusion-packages:   # Python packages, with those the WebUI's extensions add (filled from the image at first)
 
 networks:
   workflows:   # n8n is here with the gateway. So workflows reach the other services only through it, and not the one with Docker's socket
+  browsing:   # the browser is here, alone
   agents:   # the coding agents are here, away from the other services
     name: ai-studio-agents
   # Those that should only reach their model are here: no internet, no local network. "isolated" keeps this computer itself away, too.

@@ -1,0 +1,39 @@
+[project]
+name = "ai-studio-browser"
+version = "0.1.0"
+description = "A browser that people see and use in AI Studio, and in which a model and other programs can work, too."
+requires-python = ">=3.12"
+dependencies = [
+    "ai-studio-common",
+    "fastapi>=0.115",
+    "httpx>=0.27",
+    "uvicorn>=0.30",
+    "pillow>=10",
+    "pydantic>=2.7",
+    "python-multipart>=0.0.9",
+    "websockets>=15",
+]
+
+[project.scripts]
+browser-studio = "browser_studio.cli:main"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/browser_studio"]
+
+[tool.uv]
+python-preference = "managed"
+
+# The conversation with the model, the files that people attach, and the picture of a program in another container.
+[tool.uv.sources]
+ai-studio-common = { path = "../common", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "../common/tests"]  # the stand-in for the models

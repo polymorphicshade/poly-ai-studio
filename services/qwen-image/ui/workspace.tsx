@@ -358,6 +358,7 @@ export function Workspace({ storageKey, report, openWith, initial }: WorkspacePr
     <>
       <ToolLayout
         wideResults
+        resultsName={usesEditor || is("controlnet") ? "Picture and results" : undefined}
         settings={settings}
         onSubmit={submit}
         actions={<SubmitBar label={mode.run} queue={queue} error={error} />}

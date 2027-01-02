@@ -3,7 +3,7 @@ import { useEffect, useState } from "react"
 import { AudioInput } from "@/components/audio-input"
 import { Facts, SubmitBar } from "@/components/common"
 import { Field, Hint, NumberInput, Notice, Segmented, SelectField, SliderField, TextArea } from "@/components/fields"
-import { ToolLayout } from "@/components/service"
+import { CHANGES_SETTINGS, ToolLayout } from "@/components/service"
 import { GenerationOptions, type Speech, speechOf, SpeechResults, timing } from "@/components/speech"
 import { Button } from "@/components/ui/button"
 import { fetchFile } from "@/components/video"
@@ -106,7 +106,7 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
           empty="Your sounds appear here. New work can be added while a request runs: it waits in line."
           details={({ result }) => <Facts items={[...timing(result!.meta), info.models.find((m) => m.id === result!.meta.model)?.label, `${result!.meta.steps} steps`, `seed ${result!.meta.seed}`]} />}
           actions={(entry) => entry.result?.audio && (
-            <Button variant="outline" size="sm" onClick={() => useAsSource(entry)} title="Transform, repair or extend this result">
+            <Button {...CHANGES_SETTINGS} variant="outline" size="sm" onClick={() => useAsSource(entry)} title="Transform, repair or extend this result">
               <Repeat2 /> Use as recording
             </Button>
           )}

@@ -43,7 +43,7 @@ export function InstanceView({ instance, refresh, onSettings }: { instance: Inst
           <span className="text-muted-foreground truncate text-xs">{summary(instance.setup)}</span>
         ) : (
           <>
-            <h1 className="truncate font-medium">{instance.name}</h1>
+            <h1 className="truncate font-medium max-md:hidden">{instance.name}</h1>
             <span className="text-muted-foreground flex min-w-0 items-center gap-1.5 text-xs" title="The folder it works in">
               <FolderCode className="size-3.5 shrink-0" /> <span className="truncate">{instance.work}</span>
             </span>
@@ -106,7 +106,7 @@ function Prompt({ id, attached }: { id: string; attached: ReturnType<typeof useA
   }
   return (
     <form
-      className="bg-card flex flex-wrap items-end gap-2 border-t p-2"
+      className="bg-card flex flex-wrap items-end gap-2 border-t p-2 max-sm:gap-1.5"
       onSubmit={(e) => {
         e.preventDefault()
         void submit()
@@ -121,7 +121,7 @@ function Prompt({ id, attached }: { id: string; attached: ReturnType<typeof useA
       <Textarea
         aria-label="Prompt"
         placeholder="Write here or in the terminal. Enter sends, Shift+Enter starts a new line"
-        className="max-h-40 min-h-9 min-w-48 flex-1 resize-none py-1.5"
+        className="max-h-40 min-h-9 min-w-32 flex-1 resize-none py-1.5"
         rows={1}
         value={text}
         onChange={(e) => setText(e.target.value)}
@@ -134,7 +134,7 @@ function Prompt({ id, attached }: { id: string; attached: ReturnType<typeof useA
       <Button type="submit" disabled={(!text.trim() && !files.length) || sending}>
         {sending ? <Loader2 className="animate-spin" /> : <CornerDownLeft />} Send
       </Button>
-      <div className="flex gap-1">
+      <div className="flex max-w-full gap-1 overflow-x-auto">
         {[["Esc", "Escape"], ["Tab", "Tab"], ["⇧Tab", "BTab"], ["↑", "Up"], ["↓", "Down"], ["⏎", "Enter"], ["Ctrl+C", "C-c"]].map(([label, key]) => (
           <Button key={key} type="button" variant="outline" size="sm" className="h-9 px-2 font-mono text-xs" aria-label={`Press ${key}`} onClick={() => type({ key })}>
             {label}

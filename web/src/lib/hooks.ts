@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
+import { createContext, useCallback, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react"
 
 /** Whether the tab (and workspace) a component is in can be seen. Hidden ones stay mounted, so their work goes on. */
 export const Visible = createContext(true)
@@ -58,6 +58,19 @@ export function useObjectUrl(blob: Blob | null | undefined): string | undefined 
     return () => URL.revokeObjectURL(made)
   }, [blob])
   return url
+}
+
+/** Whether the page is too narrow for two columns, as on a phone or a tablet that is held upright: below "lg" in the classes. */
+export function useNarrow() {
+  const query = "(max-width: 1023.98px)"
+  return useSyncExternalStore(
+    (changed) => {
+      const media = matchMedia(query)
+      media.addEventListener("change", changed)
+      return () => media.removeEventListener("change", changed)
+    },
+    () => matchMedia(query).matches,
+  )
 }
 
 /** The newest value, for callbacks that outlive a render. */

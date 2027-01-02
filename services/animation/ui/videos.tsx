@@ -1,6 +1,7 @@
 import { Clapperboard, Download, Trash2 } from "lucide-react"
 import { Facts } from "@/components/common"
 import { confirm } from "@/components/dialogs"
+import { CHANGES_SETTINGS } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { attempt } from "@/lib/api"
 import { plural, seconds } from "@/lib/format"
@@ -25,7 +26,7 @@ export function Videos({ project, act, onSeed }: { project: Project; act: Act; o
                   <Download /> Download
                 </a>
               </Button>
-              <Button type="button" variant="ghost" size="sm" onClick={() => onSeed(video.seed)}>
+              <Button {...CHANGES_SETTINGS} type="button" variant="ghost" size="sm" onClick={() => onSeed(video.seed)}>
                 Use its seed
               </Button>
               <Button type="button" variant="ghost" size="icon" className="ml-auto size-8" aria-label="Delete this video" title="Delete this video" onClick={async () => {

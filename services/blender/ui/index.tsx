@@ -3,6 +3,7 @@ import { Bot, Box, Loader2, Pencil, Plus, Trash2 } from "lucide-react"
 import { useState } from "react"
 import { ask, confirm } from "@/components/dialogs"
 import { Notice, Picker, Segmented } from "@/components/fields"
+import { PaneSwitch, PANES, pane } from "@/components/panes"
 import { ServiceGate } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { attempt, getJson, request, send } from "@/lib/api"
@@ -79,14 +80,16 @@ function Studio({ id, options, picker }: { id: string; options: Options; picker:
   const { project, act, busy } = useProject(id)
   const [picked, setPicked] = useState<string | null>(null) // null: the newest, whichever that is
   const [choosing, setChoosing] = useState(false)
+  const [part, setPart] = useState<"chat" | "scene">("chat") // on a narrow screen
   const [view, setView] = useState<"blender" | "versions" | null>(null)
   const shown = view ?? (matchMedia("(min-width: 1024px)").matches ? "blender" : "versions")
   const { desktop, refresh } = useDesktop(shown === "blender")
   if (!project) return <Loader2 className="text-muted-foreground m-auto mt-20 size-6 animate-spin" />
   const tabs = <Segmented aria-label="View" className="w-fit" value={shown} onChange={setView} options={[{ value: "blender", label: "Blender" }, { value: "versions", label: "Versions" }]} />
   return (
-    <div className={cn("grid h-full grid-cols-1 overflow-y-auto lg:overflow-hidden", shown === "blender" ? "lg:grid-cols-[22rem_1fr]" : "lg:grid-cols-[minmax(22rem,28rem)_1fr]")}>
-      <div className="flex min-h-0 min-w-0 flex-col max-lg:h-[85dvh] lg:border-r">
+    <div className={cn(PANES, shown === "blender" ? "lg:grid-cols-[22rem_1fr]" : "lg:grid-cols-[minmax(22rem,28rem)_1fr]")}>
+      <PaneSwitch value={part} onChange={setPart} options={[{ value: "chat", label: "Chat" }, { value: "scene", label: "Scene" }]} />
+      <div className={pane(part === "chat", "flex flex-col lg:border-r")}>
         <div className="space-y-2 border-b p-3">
           {picker}
           <Button type="button" variant="ghost" size="sm" className="text-muted-foreground max-w-full" title="Choose who builds it" onClick={() => setChoosing(true)}>
@@ -97,10 +100,11 @@ function Studio({ id, options, picker }: { id: string; options: Options; picker:
         <Chat project={project} onVersion={(version) => {
           setPicked(version)
           setView("versions")
+          setPart("scene")
         }} />
         <Composer project={project} reads={options.reads} act={act} busy={busy} />
       </div>
-      <div className={cn("min-h-0 min-w-0 max-lg:border-t", shown === "blender" && "max-lg:h-[85dvh]")}>
+      <div className={pane(part === "scene")}>
         {shown === "blender" ? (
           <DesktopView project={project} desktop={desktop} refresh={refresh} act={act} busy={busy} tabs={tabs} />
         ) : (

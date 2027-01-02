@@ -4,6 +4,7 @@ import { Facts } from "@/components/common"
 import { Compare } from "@/components/compare"
 import { confirm } from "@/components/dialogs"
 import { Notice } from "@/components/fields"
+import { CHANGES_SETTINGS } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { attempt } from "@/lib/api"
 import { plural, seconds } from "@/lib/format"
@@ -60,11 +61,11 @@ function Card({ project, result, act, busy, onSettings }: { project: Project; re
           </a>
         </Button>
         {whole && (
-          <Button type="button" variant="outline" size="sm" disabled={busy} title="Go on with it, for example to change the face of someone else" onClick={use}>
+          <Button {...CHANGES_SETTINGS} type="button" variant="outline" size="sm" disabled={busy} title="Go on with it, for example to change the face of someone else" onClick={use}>
             Use it as the video
           </Button>
         )}
-        <Button type="button" variant="ghost" size="sm" title="With its face and its seed" onClick={settings}>
+        <Button {...CHANGES_SETTINGS} type="button" variant="ghost" size="sm" title="With its face and its seed" onClick={settings}>
           Use its settings
         </Button>
         <Facts items={[`${result.width} × ${result.height}`, seconds(result.seconds), result.seen != null && `new face in ${plural(result.seen, "frame")}`, `seed ${result.seed}`]} />

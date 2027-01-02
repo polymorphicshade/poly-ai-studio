@@ -3,7 +3,7 @@ import { Elapsed } from "@/components/audio-input"
 import { Facts } from "@/components/common"
 import { Notice } from "@/components/fields"
 import { Picture } from "@/components/images"
-import { Empty } from "@/components/service"
+import { CHANGES_SETTINGS, Empty } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Progress } from "@/components/ui/progress"
@@ -102,12 +102,12 @@ function Result({ shot: { url, name }, job, text, onRemove, onWork, onUse, onSee
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent>
-              <DropdownMenuItem onSelect={() => take(onUse)}>As input here</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => take((file) => onWork("edit", file))}>Edit it</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => take((file) => onWork("isolate", file))}>Isolate a subject</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => take((file) => onWork("upscale", file))}>Upscale it</DropdownMenuItem>
+              <DropdownMenuItem {...CHANGES_SETTINGS} onSelect={() => take(onUse)}>As input here</DropdownMenuItem>
+              <DropdownMenuItem {...CHANGES_SETTINGS} onSelect={() => take((file) => onWork("edit", file))}>Edit it</DropdownMenuItem>
+              <DropdownMenuItem {...CHANGES_SETTINGS} onSelect={() => take((file) => onWork("isolate", file))}>Isolate a subject</DropdownMenuItem>
+              <DropdownMenuItem {...CHANGES_SETTINGS} onSelect={() => take((file) => onWork("upscale", file))}>Upscale it</DropdownMenuItem>
               <DropdownMenuItem onSelect={() => take(onNewWorkspace)}>Edit it in a new workspace</DropdownMenuItem>
-              {job.seed >= 0 && <DropdownMenuItem onSelect={() => onSeed(job.seed)}>Use its seed</DropdownMenuItem>}
+              {job.seed >= 0 && <DropdownMenuItem {...CHANGES_SETTINGS} onSelect={() => onSeed(job.seed)}>Use its seed</DropdownMenuItem>}
               {control && (
                 <DropdownMenuItem asChild>
                   <a href={control} target="_blank" rel="noreferrer">

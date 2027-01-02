@@ -5,8 +5,9 @@ import { Notice } from "@/components/fields"
 import { Empty } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { attempt, getJson, request } from "@/lib/api"
+import { secureUrl } from "@/lib/embed"
 import { usePolling, useVisible } from "@/lib/hooks"
-import { API, type Desktop, desktopView, type Project, projectUrl, secureUrl } from "./api"
+import { API, type Desktop, desktopView, type Project, projectUrl } from "./api"
 import type { Act } from "./project"
 
 /** The Blender that people see: whether it runs, and what is open in it. */

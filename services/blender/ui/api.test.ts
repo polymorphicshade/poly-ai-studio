@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { type Desktop, desktopView, secureUrl, type Settings, short, shownVersion, sorted, withModels, worker } from "./api"
+import { type Desktop, desktopView, type Settings, short, shownVersion, sorted, withModels, worker } from "./api"
 
 const settings: Settings = { provider: "local", model: "", effort: "medium", sees: true, steps: 40 }
 const version = (id: string) => ({ id, time: 0, title: id, text: "" })
@@ -19,8 +19,6 @@ describe("Blender", () => {
     expect(desktopView(desktop, "b", true)).toBe("other")
     expect(desktopView({ ...desktop, running: false }, "a", true)).toBe("closed")
     expect(desktopView(desktop, "a", false)).toBe("insecure")
-    expect(secureUrl({ hostname: "192.168.1.5", hash: "#blender/a" }, 8443)).toBe("https://192.168.1.5:8443/#blender/a")
-    expect(secureUrl({ hostname: "studio.lan", hash: "" }, 443)).toBe("https://studio.lan/")
   })
   it("tells models from pictures", () => {
     const file = (name: string, type = "") => ({ name, type })

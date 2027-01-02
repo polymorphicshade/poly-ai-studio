@@ -1,5 +1,5 @@
 import { cn } from "cn"
-import { BookOpen, Box, CodeXml, Cpu, File, Gamepad2, Loader2, type LucideIcon, AudioLines, Clapperboard, Image, MessageSquareText, Moon, NotebookPen, RotateCw, Settings, Sun, Unplug, Wrench } from "lucide-react"
+import { BookOpen, Box, CodeXml, Cpu, File, Gamepad2, Loader2, type LucideIcon, AudioLines, Clapperboard, EllipsisVertical, Image, Menu, MessageSquareText, Moon, NotebookPen, RotateCw, Settings, Sun, Unplug, Wrench } from "lucide-react"
 import { useTheme } from "next-themes"
 import { Component, Suspense, useEffect, useState } from "react"
 import { toast } from "sonner"
@@ -8,10 +8,12 @@ import { FilesDialog } from "./components/files"
 import { JobsButton } from "./components/jobs"
 import { SettingsDialog } from "./components/settings"
 import { Button } from "./components/ui/button"
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./components/ui/dropdown-menu"
 import { Popover, PopoverContent, PopoverTrigger } from "./components/ui/popover"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "./components/ui/sheet"
 import { Tooltip, TooltipContent, TooltipTrigger } from "./components/ui/tooltip"
 import { attempt, getJson, message, send } from "./lib/api"
-import { readStored, Visible, writeStored } from "./lib/hooks"
+import { readStored, useNarrow, Visible, writeStored } from "./lib/hooks"
 import { loadLimits } from "./lib/limits"
 import { type ServiceStatus, StatusProvider, useStatus } from "./lib/status"
 import { groups, type Tool, tools } from "./tools"
@@ -56,73 +58,81 @@ function Shell() {
   }
   const siblings = tools.filter((t) => t.group === current.group)
 
+  const narrow = useNarrow()
+
   return (
     <div className="flex h-full flex-col">
-      <header className="bg-card flex flex-wrap items-center gap-x-6 gap-y-2 border-b px-4 py-2">
-        <a href={`#${tools[0].id}`} className="flex items-center gap-2.5 font-semibold tracking-tight">
-          <img src="/favicon.svg" alt="" className="size-7" />
-          <span className="text-base">AI Studio</span>
-        </a>
-        <nav aria-label="Categories" className="flex gap-1">
-          {groups.map((group) => {
-            const Icon = ICONS[group] ?? Image
-            const active = group === current.group
-            return (
+      {narrow ? (
+        <NarrowHeader current={current} onOpen={open} />
+      ) : (
+        <>
+          <header className="bg-card flex flex-wrap items-center gap-x-6 gap-y-2 border-b px-4 py-2">
+            <a href={`#${tools[0].id}`} className="flex items-center gap-2.5 font-semibold tracking-tight">
+              <img src="/favicon.svg" alt="" className="size-7" />
+              <span className="text-base">AI Studio</span>
+            </a>
+            <nav aria-label="Categories" className="flex gap-1">
+              {groups.map((group) => {
+                const Icon = ICONS[group] ?? Image
+                const active = group === current.group
+                return (
+                  <button
+                    key={group}
+                    type="button"
+                    aria-current={active ? "page" : undefined}
+                    onClick={() => open(tools.find((t) => t.id === lastOf[group]) ?? tools.find((t) => t.group === group)!)}
+                    className={cn(
+                      "focus-visible:ring-ring/50 flex items-center gap-2 rounded-md px-3 max-sm:px-2 py-1.5 font-medium outline-none transition-colors focus-visible:ring-[3px]",
+                      active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <Icon className={cn("size-4 max-sm:hidden", active && "text-primary")} />
+                    {group}
+                  </button>
+                )
+              })}
+            </nav>
+            <div className="ml-auto flex items-center gap-1">
+              <GpuMeter />
+              <JobsButton />
+              <UnloadButton />
+              <RestartButton />
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button asChild variant="ghost" size="icon">
+                    <a href="/docs" target="_blank" rel="noreferrer" aria-label="API documentation">
+                      <BookOpen />
+                    </a>
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>API documentation</TooltipContent>
+              </Tooltip>
+              <FilesButton />
+              <SettingsButton />
+              <ThemeButton />
+            </div>
+          </header>
+
+          <nav aria-label={`${current.group} tools`} className="bg-card flex gap-1 border-b px-4">
+            {siblings.map((tool) => (
               <button
-                key={group}
+                key={tool.id}
                 type="button"
-                aria-current={active ? "page" : undefined}
-                onClick={() => open(tools.find((t) => t.id === lastOf[group]) ?? tools.find((t) => t.group === group)!)}
+                aria-current={tool === current ? "page" : undefined}
+                title={tool.description}
+                onClick={() => open(tool)}
                 className={cn(
-                  "focus-visible:ring-ring/50 flex items-center gap-2 rounded-md px-3 max-sm:px-2 py-1.5 font-medium outline-none transition-colors focus-visible:ring-[3px]",
-                  active ? "bg-accent text-accent-foreground" : "text-muted-foreground hover:text-foreground",
+                  "focus-visible:ring-ring/50 -mb-px flex items-center gap-2 rounded-t border-b-2 px-3 py-2 outline-none transition-colors focus-visible:ring-[3px]",
+                  tool === current ? "border-primary font-medium" : "text-muted-foreground hover:text-foreground border-transparent",
                 )}
               >
-                <Icon className={cn("size-4 max-sm:hidden", active && "text-primary")} />
-                {group}
+                <StateDot id={tool.id} />
+                {tool.name}
               </button>
-            )
-          })}
-        </nav>
-        <div className="ml-auto flex items-center gap-1">
-          <GpuMeter />
-          <JobsButton />
-          <UnloadButton />
-          <RestartButton />
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button asChild variant="ghost" size="icon">
-                <a href="/docs" target="_blank" rel="noreferrer" aria-label="API documentation">
-                  <BookOpen />
-                </a>
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent>API documentation</TooltipContent>
-          </Tooltip>
-          <FilesButton />
-          <SettingsButton />
-          <ThemeButton />
-        </div>
-      </header>
-
-      <nav aria-label={`${current.group} tools`} className="bg-card flex gap-1 border-b px-4">
-        {siblings.map((tool) => (
-          <button
-            key={tool.id}
-            type="button"
-            aria-current={tool === current ? "page" : undefined}
-            title={tool.description}
-            onClick={() => open(tool)}
-            className={cn(
-              "focus-visible:ring-ring/50 -mb-px flex items-center gap-2 rounded-t border-b-2 px-3 py-2 outline-none transition-colors focus-visible:ring-[3px]",
-              tool === current ? "border-primary font-medium" : "text-muted-foreground hover:text-foreground border-transparent",
-            )}
-          >
-            <StateDot id={tool.id} />
-            {tool.name}
-          </button>
-        ))}
-      </nav>
+            ))}
+          </nav>
+        </>
+      )}
 
       <main className="relative min-h-0 flex-1">
         {tools
@@ -140,6 +150,97 @@ function Shell() {
           ))}
       </main>
     </div>
+  )
+}
+
+/** One line for phones: a menu with all tools, and the rest behind the dots. */
+function NarrowHeader({ current, onOpen }: { current: Tool; onOpen: (tool: Tool) => void }) {
+  const [menu, setMenu] = useState(false)
+  const [dialog, setDialog] = useState<"files" | "settings" | null>(null)
+  const { resolvedTheme, setTheme } = useTheme()
+  const next = resolvedTheme === "dark" ? "light" : "dark"
+  const unload = useUnload()
+  const restart = useRestart()
+  const close = (open: boolean) => !open && setDialog(null)
+  return (
+    <header className="bg-card flex items-center gap-1 border-b px-2 py-1">
+      <Button variant="ghost" className="min-w-0 flex-1 justify-start gap-2.5 px-2" aria-label={`${current.name}. Choose another tool`} onClick={() => setMenu(true)}>
+        <Menu />
+        <StateDot id={current.id} />
+        <span className="truncate text-base">{current.name}</span>
+      </Button>
+      <GpuMeter />
+      <JobsButton />
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button variant="ghost" size="icon" aria-label="More" title="More">
+            {unload.busy || restart.busy ? <Loader2 className="animate-spin" /> : <EllipsisVertical />}
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="[&_[role=menuitem]]:py-2.5">
+          <DropdownMenuItem onSelect={() => setDialog("files")}>
+            <File /> Files and models
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setDialog("settings")}>
+            <Settings /> Settings
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => setTheme(next)}>
+            {next === "light" ? <Sun /> : <Moon />} {next === "light" ? "Light" : "Dark"} theme
+          </DropdownMenuItem>
+          <DropdownMenuItem asChild>
+            <a href="/docs" target="_blank" rel="noreferrer">
+              <BookOpen /> API documentation
+            </a>
+          </DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem disabled={unload.busy} onSelect={() => void unload.run(false)}>
+            <Unplug /> Unload models
+          </DropdownMenuItem>
+          <DropdownMenuItem disabled={restart.busy} onSelect={() => void restart.run()}>
+            <RotateCw /> {restart.busy ? "Restarting…" : "Restart"}
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <FilesDialog open={dialog === "files"} onOpenChange={close} />
+      <SettingsDialog open={dialog === "settings"} onOpenChange={close} />
+      <Sheet open={menu} onOpenChange={setMenu}>
+        <SheetContent side="left" className="w-72 max-w-[85vw] gap-0 overflow-y-auto p-0">
+          <SheetHeader className="p-4 pb-1">
+            <SheetTitle className="flex items-center gap-2.5">
+              <img src="/favicon.svg" alt="" className="size-7" /> AI Studio
+            </SheetTitle>
+            <SheetDescription className="sr-only">All tools</SheetDescription>
+          </SheetHeader>
+          <nav aria-label="Tools" className="space-y-3 p-2 pb-6">
+            {groups.map((group) => {
+              const Icon = ICONS[group] ?? Image
+              return (
+                <section key={group} aria-label={group}>
+                  <h2 className="text-muted-foreground flex items-center gap-2 px-2 py-1 text-xs font-medium">
+                    <Icon className="size-3.5" /> {group}
+                  </h2>
+                  {tools.filter((t) => t.group === group).map((tool) => (
+                    <button
+                      key={tool.id}
+                      type="button"
+                      aria-current={tool === current ? "page" : undefined}
+                      onClick={() => {
+                        onOpen(tool)
+                        setMenu(false)
+                      }}
+                      className={cn("focus-visible:ring-ring/50 flex w-full items-center gap-2.5 rounded-md px-3 py-2.5 text-left outline-none focus-visible:ring-[3px]", tool === current ? "bg-accent text-accent-foreground font-medium" : "hover:bg-accent/50")}
+                    >
+                      <StateDot id={tool.id} />
+                      {tool.name}
+                    </button>
+                  ))}
+                </section>
+              )
+            })}
+          </nav>
+        </SheetContent>
+      </Sheet>
+    </header>
   )
 }
 
@@ -268,7 +369,7 @@ function UnloadOne({ tool }: { tool: Tool }) {
 
 type Unloaded = { services: { id: string; unloaded: string[]; error?: string; busy?: boolean }[] }
 
-function UnloadButton() {
+function useUnload() {
   const { refresh } = useStatus()
   const [busy, setBusy] = useState(false)
   const nameOf = (id: string) => tools.find((t) => t.id === id)?.name ?? id
@@ -297,8 +398,13 @@ function UnloadButton() {
       setBusy(false)
     }
   }
+  return { busy, run: unload }
+}
+
+function UnloadButton() {
+  const { busy, run } = useUnload()
   return (
-    <Button variant="outline" size="sm" disabled={busy} onClick={() => unload(false)} title="Take every model off the GPU. They load again when they are needed.">
+    <Button variant="outline" size="sm" disabled={busy} onClick={() => run(false)} title="Take every model off the GPU. They load again when they are needed.">
       {busy ? <Loader2 className="animate-spin" /> : <Unplug />} <span className="max-sm:sr-only">Unload models</span>
     </Button>
   )
@@ -307,7 +413,7 @@ function UnloadButton() {
 const LONGEST_RESTART = 10 * 60_000
 const pause = (ms: number) => new Promise((done) => setTimeout(done, ms))
 
-function RestartButton() {
+function useRestart() {
   const { status, refresh } = useStatus()
   const [busy, setBusy] = useState(false)
 
@@ -348,8 +454,13 @@ function RestartButton() {
       setBusy(false)
     }
   }
+  return { busy, run: restart }
+}
+
+function RestartButton() {
+  const { busy, run } = useRestart()
   return (
-    <Button variant="outline" size="sm" disabled={busy} onClick={restart} title="Restart every container of AI Studio">
+    <Button variant="outline" size="sm" disabled={busy} onClick={run} title="Restart every container of AI Studio">
       {busy ? <Loader2 className="animate-spin" /> : <RotateCw />} <span className="max-sm:sr-only">{busy ? "Restarting…" : "Restart"}</span>
     </Button>
   )

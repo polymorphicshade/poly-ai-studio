@@ -1,0 +1,8 @@
+{
+  "DownloadDirectory": "/data/downloads",
+  "PromptForDownloadLocation": false,
+  "DefaultBrowserSettingEnabled": false,
+  "BackgroundModeEnabled": false,
+  "AudioCaptureAllowed": false,
+  "VideoCaptureAllowed": false
+}

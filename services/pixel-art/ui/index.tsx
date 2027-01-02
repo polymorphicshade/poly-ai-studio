@@ -1,9 +1,11 @@
+import { cn } from "cn"
 import { Eraser, ExternalLink, Eye, Gamepad2, Loader2, Pencil, Plus, RotateCw, Trash2 } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { AgentChat, AskBox, WorkerButton } from "@/components/agent-chat"
 import { ask, confirm } from "@/components/dialogs"
 import { Notice, Picker } from "@/components/fields"
 import { ModelSettingsDialog, type ModelWords } from "@/components/model-settings"
+import { PaneSwitch, PANES, pane } from "@/components/panes"
 import { ServiceGate } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import type { AgentRun, AgentSettings } from "@/lib/agent"
@@ -36,6 +38,7 @@ export default function PixelArt() {
 }
 
 function PixelPage({ url, first }: { url: string; first: Row[] }) {
+  const [shown, setShown] = useState<"chat" | "page">("chat") // on a narrow screen
   const [rows, setRows] = useState(first)
   const [openId, setOpenId] = useState<string | null>(() => idInHash() ?? first[0]?.id ?? null)
   const visible = useVisible()
@@ -84,8 +87,9 @@ function PixelPage({ url, first }: { url: string; first: Row[] }) {
   }
 
   return (
-    <div className="grid h-full grid-cols-1 overflow-y-auto lg:grid-cols-[20rem_1fr] lg:overflow-hidden">
-      <div className="flex min-h-0 min-w-0 flex-col max-lg:h-[70dvh] lg:border-r">
+    <div className={cn(PANES, "lg:grid-cols-[20rem_1fr]")}>
+      <PaneSwitch value={shown} onChange={setShown} options={[{ value: "chat", label: "Chat" }, { value: "page", label: "SpriteKiln" }]} />
+      <div className={pane(shown === "chat", "flex flex-col lg:border-r")}>
         <div className="flex items-center gap-1.5 border-b p-3">
           <Picker aria-label="Project" className="flex-1" value={openId ?? ""} onChange={(id) => setOpenId(id || null)} options={[...(openId && open ? [] : [{ value: openId ?? "", label: openId ? "…" : "No project is open" }]), ...rows.map((r) => ({ value: r.id, label: r.state === "idle" ? r.name : `${r.name} (working)` }))]} />
           <Button type="button" variant="outline" size="icon" aria-label="New project" title="New project" onClick={add}>
@@ -100,7 +104,7 @@ function PixelPage({ url, first }: { url: string; first: Row[] }) {
         </div>
         <Panel project={project} openId={openId} settings={settings} onSettings={setSettings} create={create} onChange={refresh} />
       </div>
-      <Kiln url={url} />
+      <Kiln shown={shown === "page"} url={url} />
     </div>
   )
 }
@@ -190,7 +194,7 @@ function Panel({ project: { project, put, busy }, openId, settings, onSettings, 
 }
 
 /** SpriteKiln's own page. */
-function Kiln({ url }: { url: string }) {
+function Kiln({ shown, url }: { shown: boolean; url: string }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [round, setRound] = useState(0)
   const [answered, setAnswered] = useState(false)
@@ -208,15 +212,15 @@ function Kiln({ url }: { url: string }) {
     return () => clearTimeout(timer)
   }, [answered])
   return (
-    <div className="flex min-h-0 min-w-0 flex-col max-lg:h-[90dvh] max-lg:border-t">
+    <div className={pane(shown, "flex flex-col")}>
       <div className="flex items-center gap-1 border-b px-3 py-1.5">
         <p className="text-muted-foreground mr-auto truncate text-xs">You and the model share these tools and this history.</p>
         <Button type="button" variant="ghost" size="sm" onClick={() => setRound((n) => n + 1)}>
-          <RotateCw /> Reload
+          <RotateCw /> <span className="max-sm:sr-only">Reload</span>
         </Button>
         <Button asChild variant="ghost" size="sm">
           <a href={url} target="_blank" rel="noreferrer">
-            <ExternalLink /> Open in a new tab
+            <ExternalLink /> <span className="max-sm:sr-only">Open in a new tab</span>
           </a>
         </Button>
       </div>

@@ -14,11 +14,12 @@ from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import ValidationError
 
 from studio_common.attachments import AttachmentError, Largest, read_uploads, too_large
+from studio_common.screen import STATUS, Viewer
 
 from . import __version__
 from .agent import Agent
 from .config import Settings as Config
-from .desktop import NOTHING, Desktop, Viewer
+from .desktop import NOTHING, Desktop
 from .history import HistoryError
 from .models import ChangeProject, NewProject, Settings, slug
 from .runs import Busy, File as Given, Runs
@@ -260,7 +261,7 @@ def create_app(config: Config, http_client: Any = None) -> FastAPI:
     @app.get("/api/desktop/view/api/status", include_in_schema=False)
     async def stream_status():
         """What Selkies' page wants to know first."""
-        return {"current_mode": "websockets", "available_modes": ["websockets"], "enable_dual_mode": False, "ui_layout": "default", "ui_layout_allowed": ["default"], "pelorus": False}
+        return STATUS
 
     if config.viewer_dir.is_dir():  # it is part of the image
         app.mount("/api/desktop/view", Viewer(config.viewer_dir))

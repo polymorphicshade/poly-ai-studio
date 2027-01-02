@@ -43,7 +43,7 @@ export function Versions({ project, options, act, busy, picked, onPick, tabs }: 
     )
   }
   return (
-    <div className="flex h-full min-h-0 flex-col max-lg:h-auto">
+    <div className="flex h-full min-h-0 flex-col">
       <div className="bg-card flex flex-wrap items-center gap-2 border-b px-4 py-2">
         {tabs}
         <div className="mr-auto min-w-40 flex-1">

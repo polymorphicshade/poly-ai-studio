@@ -213,14 +213,14 @@ export function Editor({ name, rows, jump, busy, ref, onOpen, onCreate, onSaved,
   return (
     <div className="flex h-full min-h-0 flex-col">
       <div className="bg-card flex flex-wrap items-center gap-x-2 gap-y-1 border-b px-3 py-2">
-        <h2 className="min-w-24 flex-1 truncate font-medium" title={draft.name}>
+        <h2 className="min-w-24 flex-1 truncate font-medium max-lg:sr-only" title={draft.name}>
           {draft.name}
         </h2>
         <span className="text-muted-foreground text-xs" aria-live="polite">
           {state}
         </span>
         <Segmented aria-label="View" value={mode} onChange={setMode} options={[{ value: "edit", label: "Edit" }, { value: "split", label: "Split" }, { value: "view", label: "View" }]} />
-        <div className="flex">
+        <div className="flex flex-wrap">
           <DictationButton dictation={dictation} className={cn("h-8", !dictation.since && "w-8 rounded-md")} />
           <Button type="button" variant={tidy ? "secondary" : "ghost"} size="icon-sm" aria-label="Clean up what I say" aria-pressed={tidy} title={tidy ? "What you say is cleaned up: without um, uh and words said twice" : "What you say is written as it was said. Clean it up?"} onClick={() => setTidy(!tidy)}>
             <Sparkles />
@@ -281,7 +281,7 @@ export function Editor({ name, rows, jump, busy, ref, onOpen, onCreate, onSaved,
           <textarea
             ref={box}
             aria-label={`${draft.name}, in Markdown`}
-            className={cn("h-full min-h-0 w-full resize-none bg-transparent p-6 font-mono text-[0.85rem] leading-relaxed outline-none", mode === "split" ? "max-md:border-b md:border-r" : "mx-auto max-w-4xl")}
+            className={cn("h-full min-h-0 w-full resize-none bg-transparent p-4 sm:p-6 font-mono text-[0.85rem] leading-relaxed outline-none", mode === "split" ? "max-md:border-b md:border-r" : "mx-auto max-w-4xl")}
             placeholder="Write here, or ask the model to"
             value={draft.text}
             onChange={(e) => {

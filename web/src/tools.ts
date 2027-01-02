@@ -3,6 +3,7 @@ import aceStep from "@services/ace-step/service.json"
 import animation from "@services/animation/service.json"
 import assistant from "@services/assistant/service.json"
 import blender from "@services/blender/service.json"
+import browser from "@services/browser/service.json"
 import character from "@services/character/service.json"
 import chatterbox from "@services/chatterbox/service.json"
 import code from "@services/code/service.json"
@@ -50,6 +51,7 @@ export const tools: Tool[] = [
   { ...godot, Component: lazy(() => import("@services/godot/ui")) },
   { ...notebook, Component: lazy(() => import("@services/notebook/ui")) },
   { ...n8n, Component: lazy(() => import("@services/n8n/ui")) },
+  { ...browser, Component: lazy(() => import("@services/browser/ui")) },
 ].sort((a, b) => a.order - b.order)
 
 export const groups = [...new Set(tools.map((t) => t.group))]

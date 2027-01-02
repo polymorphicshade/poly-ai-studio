@@ -1,0 +1,698 @@
+{
+ "openapi": "3.1.0",
+ "info": {
+  "title": "Browser",
+  "description": "A Chromium browser with uBlock Origin, which people see and use in AI Studio, and in which a language model can work.\n\nThe model is Qwen Chat, or one of Anthropic's or OpenRouter's with a key in the settings of AI Studio. Other programs use this API, and models of other\nprograms the same tools over MCP, at `/api/browser/mcp`.\n\nThere is one browser. Its tabs, logins and add-ons are kept when it is closed.",
+  "version": "0.1.0"
+ },
+ "paths": {
+  "/api/health": {
+   "get": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Health",
+    "description": "``problem`` says why the browser can't be used right now, if so.",
+    "operationId": "health_api_health_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/unload": {
+   "post": {
+    "tags": [
+     "service"
+    ],
+    "summary": "Unload",
+    "description": "There is nothing to unload: the models belong to other services, and the browser doesn't use the GPU.",
+    "operationId": "unload_api_unload_post",
+    "parameters": [
+     {
+      "name": "wait",
+      "in": "query",
+      "required": false,
+      "schema": {
+       "type": "boolean",
+       "default": false,
+       "title": "Wait"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/state": {
+   "get": {
+    "tags": [
+     "browser"
+    ],
+    "summary": "Whether the browser is open",
+    "description": "``problem`` says why it can't be used, if so. Web browsers only show it on a page they got over https: ``https_port`` is AI Studio's, 0 if there is none.",
+    "operationId": "state_api_state_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/open": {
+   "post": {
+    "tags": [
+     "browser"
+    ],
+    "summary": "Open the browser, and maybe a page in it",
+    "description": "To see it: ``/api/view/``.",
+    "operationId": "open_browser_api_open_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "anyOf": [
+         {
+          "$ref": "#/components/schemas/Open"
+         },
+         {
+          "type": "null"
+         }
+        ],
+        "title": "What"
+       }
+      }
+     }
+    },
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/close": {
+   "post": {
+    "tags": [
+     "browser"
+    ],
+    "summary": "Close the browser",
+    "description": "This frees its memory. Its tabs, logins and add-ons are there again when it is opened.",
+    "operationId": "close_browser_api_close_post",
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     }
+    }
+   }
+  },
+  "/api/tabs": {
+   "get": {
+    "tags": [
+     "programs"
+    ],
+    "summary": "The tabs with web pages",
+    "description": "Nothing is opened for this: without a browser, there are none.",
+    "operationId": "tabs_api_tabs_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tools": {
+   "get": {
+    "tags": [
+     "programs"
+    ],
+    "summary": "What can be done in the browser",
+    "description": "The same as over MCP, and as the model in AI Studio's chat can do.",
+    "operationId": "tools_api_tools_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/tools/{name}": {
+   "post": {
+    "tags": [
+     "programs"
+    ],
+    "summary": "Do something in the browser",
+    "description": "Such as `open_page` with `{\"given\": {\"url\": \"https://example.com\"}}`. The browser is opened if it isn't. The answer has ``content``: parts that are a ``text``, or an ``image`` in base64.",
+    "operationId": "tool_api_tools__name__post",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "requestBody": {
+     "required": true,
+     "content": {
+      "application/json": {
+       "schema": {
+        "$ref": "#/components/schemas/Use"
+       }
+      }
+     }
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/mcp": {
+   "post": {
+    "tags": [
+     "programs"
+    ],
+    "summary": "The Model Context Protocol, for other programs' models",
+    "description": "Streamable HTTP without sessions: one JSON-RPC message in each request, answered with JSON. The tools read and use web pages.",
+    "operationId": "mcp_message_api_mcp_post",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "type": "object"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/files": {
+   "get": {
+    "tags": [
+     "files"
+    ],
+    "summary": "What was downloaded, and what was put there",
+    "description": "The newest first. They are in AI Studio's file manager, too. ``done``: it is completely there.",
+    "operationId": "files_api_files_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "post": {
+    "tags": [
+     "files"
+    ],
+    "summary": "Put a file there, to give it to a web page",
+    "description": "In the browser, it is in the folder that opens when a page asks for a file. A name that is taken gets a number.",
+    "operationId": "add_file_api_files_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_add_file_api_files_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "201": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/files/{name}": {
+   "get": {
+    "tags": [
+     "files"
+    ],
+    "summary": "Download a file",
+    "operationId": "get_file_api_files__name__get",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/octet-stream": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "files"
+    ],
+    "summary": "Delete a file",
+    "operationId": "delete_file_api_files__name__delete",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "204": {
+      "description": "Successful Response"
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chat": {
+   "get": {
+    "tags": [
+     "model"
+    ],
+    "summary": "What the model was asked for, and what it did",
+    "description": "``run`` says what it is doing now. ``settings`` says which model it is.",
+    "operationId": "get_chat_api_chat_get",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "delete": {
+    "tags": [
+     "model"
+    ],
+    "summary": "Forget what was said",
+    "description": "The browser stays as it is.",
+    "operationId": "clear_api_chat_delete",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   },
+   "patch": {
+    "tags": [
+     "model"
+    ],
+    "summary": "Choose the model",
+    "description": "Only what changes of ``settings``.",
+    "operationId": "settings_api_chat_patch",
+    "requestBody": {
+     "content": {
+      "application/json": {
+       "schema": {
+        "additionalProperties": true,
+        "type": "object",
+        "title": "New"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/ask": {
+   "post": {
+    "tags": [
+     "model"
+    ],
+    "summary": "Ask the model to do something in the browser",
+    "description": "It begins with the page that is open. The browser is opened if it isn't. The work goes on by itself: ask for the chat to follow it.",
+    "operationId": "ask_api_ask_post",
+    "requestBody": {
+     "content": {
+      "multipart/form-data": {
+       "schema": {
+        "$ref": "#/components/schemas/Body_ask_api_ask_post"
+       }
+      }
+     },
+     "required": true
+    },
+    "responses": {
+     "202": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/stop": {
+   "post": {
+    "tags": [
+     "model"
+    ],
+    "summary": "Stop the model. What it did so far stays",
+    "operationId": "stop_api_stop_post",
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "application/json": {
+        "schema": {}
+       }
+      }
+     }
+    }
+   }
+  },
+  "/api/chat/images/{name}": {
+   "get": {
+    "tags": [
+     "model"
+    ],
+    "summary": "A picture in the chat",
+    "operationId": "picture_api_chat_images__name__get",
+    "parameters": [
+     {
+      "name": "name",
+      "in": "path",
+      "required": true,
+      "schema": {
+       "type": "string",
+       "title": "Name"
+      }
+     }
+    ],
+    "responses": {
+     "200": {
+      "description": "Successful Response",
+      "content": {
+       "image/jpeg": {}
+      }
+     },
+     "422": {
+      "description": "Validation Error",
+      "content": {
+       "application/json": {
+        "schema": {
+         "$ref": "#/components/schemas/HTTPValidationError"
+        }
+       }
+      }
+     }
+    }
+   }
+  }
+ },
+ "components": {
+  "schemas": {
+   "Body_add_file_api_files_post": {
+    "properties": {
+     "file": {
+      "type": "string",
+      "format": "binary",
+      "contentMediaType": "application/octet-stream",
+      "title": "File"
+     }
+    },
+    "type": "object",
+    "required": [
+     "file"
+    ],
+    "title": "Body_add_file_api_files_post"
+   },
+   "Body_ask_api_ask_post": {
+    "properties": {
+     "prompt": {
+      "type": "string",
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Prompt",
+      "description": "What you want to know, or what should be done"
+     },
+     "files": {
+      "items": {
+       "type": "string",
+       "format": "binary",
+       "contentMediaType": "application/octet-stream"
+      },
+      "type": "array",
+      "title": "Files",
+      "description": "Up to 8 files to go by: pictures, PDFs and text files of any kind. They are put into the browser's folder, too, so the model can give them to a page",
+      "default": []
+     }
+    },
+    "type": "object",
+    "required": [
+     "prompt"
+    ],
+    "title": "Body_ask_api_ask_post"
+   },
+   "HTTPValidationError": {
+    "properties": {
+     "detail": {
+      "items": {
+       "$ref": "#/components/schemas/ValidationError"
+      },
+      "type": "array",
+      "title": "Detail"
+     }
+    },
+    "type": "object",
+    "title": "HTTPValidationError"
+   },
+   "Open": {
+    "properties": {
+     "url": {
+      "type": "string",
+      "maxLength": 8000,
+      "title": "Url",
+      "description": "Empty: a new tab. `add-ons`: the Chrome Web Store, for adding some",
+      "default": ""
+     }
+    },
+    "type": "object",
+    "title": "Open"
+   },
+   "Use": {
+    "properties": {
+     "given": {
+      "additionalProperties": true,
+      "type": "object",
+      "title": "Given",
+      "description": "As `input_schema` in `GET /api/tools` says"
+     }
+    },
+    "type": "object",
+    "title": "Use"
+   },
+   "ValidationError": {
+    "properties": {
+     "loc": {
+      "items": {
+       "anyOf": [
+        {
+         "type": "string"
+        },
+        {
+         "type": "integer"
+        }
+       ]
+      },
+      "type": "array",
+      "title": "Location"
+     },
+     "msg": {
+      "type": "string",
+      "title": "Message"
+     },
+     "type": {
+      "type": "string",
+      "title": "Error Type"
+     },
+     "input": {
+      "title": "Input"
+     },
+     "ctx": {
+      "type": "object",
+      "title": "Context"
+     }
+    },
+    "type": "object",
+    "required": [
+     "loc",
+     "msg",
+     "type"
+    ],
+    "title": "ValidationError"
+   }
+  }
+ }
+}

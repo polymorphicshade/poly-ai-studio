@@ -115,7 +115,7 @@ With **Tools** on, the model can also use AI Studio, here, in the Assistant tab,
 
 Work that needs another model becomes a job. Below the reply you see how it is going, and then the picture, the sound or the video. In this tab, it begins when the reply is finished. An assistant or a character asks the chat model again after each step, so there the reply comes after the work, and the chat model has to load again in between.
 
-It can't delete anything, change settings, write in other chats, open the notebook's private pages, build or run n8n's workflows, or use the coding agents and their terminals. Nor can it look at a picture that was made: for that, attach it to a message.
+It can't delete anything, change settings, write in other chats, open the notebook's private pages, build or run n8n's workflows, use the browser of the Browser tab, or use the coding agents and their terminals. Nor can it look at a picture that was made: for that, attach it to a message.
 
 **What it reads can get out.** The model can read your notes, your files and other chats, and it also opens web pages. Text on a page can try to make it put something private into the address of another page. If that must never happen, turn off **AI Studio as a tool** in the chat's settings, which counts for all three tabs, or **Tools** for that chat.
 

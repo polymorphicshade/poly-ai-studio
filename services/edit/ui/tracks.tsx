@@ -333,12 +333,12 @@ function Bar({ label, className, style, selected, onSelect, onPress, back, child
   const wide = Number(style.width) >= 24 // otherwise there would be nothing left to take it by
   const handle = (edge: Edge) => (
     // biome-ignore lint: with the keyboard, there are number fields
-    <span className={cn("absolute inset-y-0 z-10 w-2 cursor-ew-resize touch-none", edge === "start" ? "left-0" : "right-0", selected && "bg-primary")} onPointerDown={(e) => onPress(e, edge)} />
+    <span className={cn("absolute inset-y-0 z-10 w-2 cursor-ew-resize touch-none pointer-coarse:w-4", edge === "start" ? "left-0" : "right-0", selected && "bg-primary")} onPointerDown={(e) => onPress(e, edge)} />
   )
   return (
     <div className={cn("absolute overflow-hidden rounded-md border", selected && "ring-primary z-10 ring-2", className)} style={style}>
       {back}
-      <button type="button" data-item title={label} aria-label={label} aria-pressed={selected} className={cn("relative flex size-full min-w-0 cursor-grab items-center gap-1 overflow-hidden text-left text-xs whitespace-nowrap outline-none active:cursor-grabbing", wide ? "px-2.5 py-1" : "px-0.5")} onPointerDown={(e) => onPress(e, "move")} onKeyUp={(e) => e.key === " " && e.preventDefault() /* it plays the video, and is no click */} onClick={(e) => e.detail === 0 && onSelect()}>
+      <button type="button" data-item title={label} aria-label={label} aria-pressed={selected} className={cn("relative flex size-full min-w-0 cursor-grab items-center gap-1 overflow-hidden text-left text-xs whitespace-nowrap outline-none active:cursor-grabbing", selected && "touch-none", wide ? "px-2.5 py-1" : "px-0.5")} onPointerDown={(e) => onPress(e, "move")} onKeyUp={(e) => e.key === " " && e.preventDefault() /* it plays the video, and is no click */} onClick={(e) => e.detail === 0 && onSelect()}>
         {children}
       </button>
       {(wide || selected) && handle("start")}

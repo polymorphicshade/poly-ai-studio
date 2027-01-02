@@ -1,0 +1,23 @@
+{
+  "id": "browser",
+  "name": "Browser",
+  "group": "Utilities",
+  "order": 140,
+  "description": "A Chromium browser with uBlock Origin that you use right here, with your own add-ons, and in which a model does what you ask for",
+  "url": "http://browser:8000",
+  "status": {
+    "path": "/api/health",
+    "loaded": "loaded"
+  },
+  "openapi": {
+    "path": "/openapi.json"
+  },
+  "routes": {
+    "/api/browser": "/api"
+  },
+  "gpu": "(?!)",
+  "jobs": [
+    {"path": "/api/ask", "follow": "/api/chat", "at": "run", "cancel": "POST /api/stop", "adopt": true}
+  ],
+  "off_limits": "(?!GET /api/state$).*"
+}

@@ -1,9 +1,11 @@
+import { cn } from "cn"
 import { Eraser, ExternalLink, Eye, LayoutGrid, Loader2, Pencil, PenTool, Plus, RotateCw, Trash2, Undo2 } from "lucide-react"
 import { useCallback, useEffect, useRef, useState } from "react"
 import { AgentChat, AskBox, WorkerButton } from "@/components/agent-chat"
 import { ask, confirm } from "@/components/dialogs"
 import { Notice, Picker } from "@/components/fields"
 import { ModelSettingsDialog, type ModelWords } from "@/components/model-settings"
+import { PaneSwitch, PANES, pane } from "@/components/panes"
 import { ServiceGate } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import type { AgentRun, AgentSettings } from "@/lib/agent"
@@ -36,6 +38,7 @@ export default function Draw() {
 }
 
 function DrawPage({ url, first }: { url: string; first: Row[] }) {
+  const [shown, setShown] = useState<"chat" | "page">("chat") // on a narrow screen
   const [rows, setRows] = useState(first)
   const [openId, setOpenId] = useState<string | null>(() => idInHash() ?? first[0]?.id ?? null)
   // What ExcaliDash is told to show. It goes to other pages by itself, too, and says so: see web/studio.js.
@@ -90,8 +93,9 @@ function DrawPage({ url, first }: { url: string; first: Row[] }) {
   }
 
   return (
-    <div className="grid h-full grid-cols-1 overflow-y-auto lg:grid-cols-[22rem_1fr] lg:overflow-hidden">
-      <div className="flex min-h-0 min-w-0 flex-col max-lg:h-[70dvh] lg:border-r">
+    <div className={cn(PANES, "lg:grid-cols-[22rem_1fr]")}>
+      <PaneSwitch value={shown} onChange={setShown} options={[{ value: "chat", label: "Chat" }, { value: "page", label: "Drawing" }]} />
+      <div className={pane(shown === "chat", "flex flex-col lg:border-r")}>
         <div className="flex items-center gap-1.5 border-b p-3">
           <Picker aria-label="Drawing" className="flex-1" value={openId ?? ""} onChange={(id) => show(id || null)} options={[...(openId && open ? [] : [{ value: openId ?? "", label: openId ? "…" : "No drawing is open" }]), ...rows.map((r) => ({ value: r.id, label: r.state === "idle" ? r.name : `${r.name} (working)` }))]} />
           <Button type="button" variant="outline" size="icon" aria-label="New drawing" title="New drawing" onClick={add}>
@@ -106,7 +110,7 @@ function DrawPage({ url, first }: { url: string; first: Row[] }) {
         </div>
         <Panel drawing={drawing} openId={openId} settings={settings} onSettings={setSettings} create={create} onOpen={show} onChange={refresh} />
       </div>
-      <Dash url={url} page={page} onReload={() => setPage((now) => ({ path: pageOf(openId), round: now.round + 1 }))} onAll={() => show(null)} onMove={(path) => {
+      <Dash shown={shown === "page"} url={url} page={page} onReload={() => setPage((now) => ({ path: pageOf(openId), round: now.round + 1 }))} onAll={() => show(null)} onMove={(path) => {
         const id = drawingAt(path)
         setOpenId(id)
         if (id && !rows.some((r) => r.id === id)) void refresh().catch(() => {})
@@ -213,7 +217,7 @@ function Panel({ drawing: { drawing, put, busy }, openId, settings, onSettings, 
 }
 
 /** ExcaliDash's own page. */
-function Dash({ url, page, onReload, onAll, onMove }: { url: string; page: { path: string; round: number }; onReload: () => void; onAll: () => void; onMove: (path: string) => void }) {
+function Dash({ shown, url, page, onReload, onAll, onMove }: { shown: boolean; url: string; page: { path: string; round: number }; onReload: () => void; onAll: () => void; onMove: (path: string) => void }) {
   const frame = useRef<HTMLIFrameElement>(null)
   const [answered, setAnswered] = useState(false)
   const [late, setLate] = useState(false)
@@ -232,17 +236,17 @@ function Dash({ url, page, onReload, onAll, onMove }: { url: string; page: { pat
     return () => clearTimeout(timer)
   }, [answered])
   return (
-    <div className="flex min-h-0 min-w-0 flex-col max-lg:h-[90dvh] max-lg:border-t">
+    <div className={pane(shown, "flex flex-col")}>
       <div className="flex items-center gap-1 border-b px-3 py-1.5">
         <Button type="button" variant="ghost" size="sm" className="mr-auto" title="ExcaliDash's page with all drawings, collections and the trash" onClick={onAll}>
-          <LayoutGrid /> All drawings
+          <LayoutGrid /> <span className="max-sm:sr-only">All drawings</span>
         </Button>
         <Button type="button" variant="ghost" size="sm" onClick={onReload}>
-          <RotateCw /> Reload
+          <RotateCw /> <span className="max-sm:sr-only">Reload</span>
         </Button>
         <Button asChild variant="ghost" size="sm">
           <a href={url + page.path} target="_blank" rel="noreferrer">
-            <ExternalLink /> Open in a new tab
+            <ExternalLink /> <span className="max-sm:sr-only">Open in a new tab</span>
           </a>
         </Button>
       </div>

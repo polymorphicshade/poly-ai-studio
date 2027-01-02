@@ -5,7 +5,7 @@ import { Elapsed } from "@/components/audio-input"
 import { Facts } from "@/components/common"
 import { Notice } from "@/components/fields"
 import { WaitingJobs } from "@/components/jobs"
-import { Empty, useGpuWait } from "@/components/service"
+import { CHANGES_SETTINGS, Empty, useGpuWait } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import { Progress } from "@/components/ui/progress"
@@ -164,10 +164,10 @@ function JobCard({ job, refresh, use }: { job: Job; refresh: () => Promise<void>
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent>
-                    <DropdownMenuItem onSelect={() => use.settings(job)}>Use its prompt and settings</DropdownMenuItem>
-                    {job.seed != null && <DropdownMenuItem onSelect={() => use.seed(job.seed!)}>Use its seed</DropdownMenuItem>}
-                    <DropdownMenuItem onSelect={() => use.source(job)}>Use it as the video with the motion</DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => use.motion(job)}>Add it to the motions</DropdownMenuItem>
+                    <DropdownMenuItem {...CHANGES_SETTINGS} onSelect={() => use.settings(job)}>Use its prompt and settings</DropdownMenuItem>
+                    {job.seed != null && <DropdownMenuItem {...CHANGES_SETTINGS} onSelect={() => use.seed(job.seed!)}>Use its seed</DropdownMenuItem>}
+                    <DropdownMenuItem {...CHANGES_SETTINGS} onSelect={() => use.source(job)}>Use it as the video with the motion</DropdownMenuItem>
+                    <DropdownMenuItem {...CHANGES_SETTINGS} onSelect={() => use.motion(job)}>Add it to the motions</DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>
                 {(["before", "pose"] as const).map(

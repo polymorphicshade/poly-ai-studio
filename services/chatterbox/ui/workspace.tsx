@@ -4,7 +4,7 @@ import { toast } from "sonner"
 import { AudioInput } from "@/components/audio-input"
 import { CopyButton, Facts, SubmitBar } from "@/components/common"
 import { Field, Hint, NumberField, Picker, Row, Segmented, SelectField, SliderField } from "@/components/fields"
-import { ToolLayout } from "@/components/service"
+import { CHANGES_SETTINGS, ToolLayout } from "@/components/service"
 import { type GenValues, GenerationOptions, setOptions, type Speech, speechOf, SpeechResults, timing } from "@/components/speech"
 import { Button } from "@/components/ui/button"
 import { Textarea } from "@/components/ui/textarea"
@@ -299,7 +299,7 @@ export function Workspace({ storageKey, report }: WorkspaceProps) {
           empty="Your audio appears here. New work can be added while a request runs: it waits in line."
           details={(entry) => <Details entry={entry} languageName={languageName} />}
           actions={(entry) => entry.result?.audio && (
-            <Button variant="outline" size="sm" onClick={() => useAsReference(entry)} title="Clone the voice in this result">
+            <Button {...CHANGES_SETTINGS} variant="outline" size="sm" onClick={() => useAsReference(entry)} title="Clone the voice in this result">
               <Mic2 /> Use as reference
             </Button>
           )}

@@ -5,6 +5,7 @@ import { toast } from "sonner"
 import { AgentChat, AskBox, WorkerButton } from "@/components/agent-chat"
 import { ask, confirm } from "@/components/dialogs"
 import { ModelSettingsDialog, type ModelWords } from "@/components/model-settings"
+import { PaneSwitch, PANES, pane } from "@/components/panes"
 import { Empty, ServiceGate } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -46,6 +47,7 @@ function NotebookPage({ first, firstChat }: { first: Row[]; firstChat: Chat }) {
   const [last, setLast] = useStored<string | null>("notebook.page", null)
   const [open, setOpen] = useState<string | null>(() => nameInHash() ?? (last && find(first, last)) ?? first[0]?.name ?? null)
   const [jump, setJump] = useState<{ heading: string } | null>(null)
+  const [part, setPart] = useState<"pages" | "page" | "chat">("page") // on a narrow screen
   const [selected, setSelected] = useState("")
   const [asking, setAsking] = useStored("notebook.chat", true)
   const [history, setHistory] = useState<{ version?: string } | null>(null)
@@ -67,6 +69,7 @@ function NotebookPage({ first, firstChat }: { first: Row[]; firstChat: Chat }) {
       setSelected("")
       setOpen(name)
     }
+    setPart("page")
     setLast(name)
     setJump(heading ? { heading } : null)
     return true
@@ -149,9 +152,13 @@ function NotebookPage({ first, firstChat }: { first: Row[]; firstChat: Chat }) {
   }
 
   return (
-    <div className={cn("grid h-full grid-cols-1 overflow-y-auto lg:overflow-hidden", asking ? "lg:grid-cols-[14rem_1fr_21rem]" : "lg:grid-cols-[14rem_1fr]")}>
-      <Pages rows={rows} open={open} onOpen={(name) => void show(name)} onAdd={add} />
-      <main className="flex min-h-0 min-w-0 flex-col max-lg:h-[85dvh] max-lg:border-t">
+    <div className={cn(PANES, asking ? "lg:grid-cols-[14rem_1fr_21rem]" : "lg:grid-cols-[14rem_1fr]")}>
+      <PaneSwitch value={part} onChange={(next) => {
+        if (next === "chat") setAsking(true)
+        setPart(next)
+      }} options={[{ value: "pages", label: "Pages" }, { value: "page", label: <span className="truncate">{open ?? "Page"}</span> }, { value: "chat", label: "Ask" }]} />
+      <Pages shown={part === "pages"} rows={rows} open={open} onOpen={(name) => void show(name)} onAdd={add} />
+      <main className={pane(part === "page", "flex flex-col")}>
         {open ? (
           <Editor
             key={open}
@@ -169,7 +176,7 @@ function NotebookPage({ first, firstChat }: { first: Row[]; firstChat: Chat }) {
             onDelete={remove}
             onHistory={() => setHistory({})}
             extra={
-              <Button type="button" variant={asking ? "secondary" : "ghost"} size="icon-sm" aria-label="Ask a model" aria-pressed={asking} title={asking ? "Hide the conversation" : "Ask a model"} onClick={() => setAsking(!asking)}>
+              <Button type="button" variant={asking ? "secondary" : "ghost"} size="icon-sm" className="max-lg:hidden" aria-label="Ask a model" aria-pressed={asking} title={asking ? "Hide the conversation" : "Ask a model"} onClick={() => setAsking(!asking)}>
                 <MessageSquareText />
               </Button>
             }
@@ -189,7 +196,7 @@ function NotebookPage({ first, firstChat }: { first: Row[]; firstChat: Chat }) {
         )}
       </main>
       {asking && (
-        <aside className="flex min-h-0 min-w-0 flex-col border-t max-lg:h-[80dvh] lg:border-t-0 lg:border-l">
+        <aside className={pane(part === "chat", "flex flex-col lg:border-l")}>
           <Panel
             talk={talk}
             busy={busy}
@@ -229,7 +236,7 @@ function useChat(first: Chat, visible: boolean) {
 }
 
 /** The list of the pages, and what is found in them. */
-function Pages({ rows, open, onOpen, onAdd }: { rows: Row[]; open: string | null; onOpen: (name: string) => void; onAdd: () => void }) {
+function Pages({ shown: seen, rows, open, onOpen, onAdd }: { shown: boolean; rows: Row[]; open: string | null; onOpen: (name: string) => void; onAdd: () => void }) {
   const [words, setWords] = useState("")
   const [found, setFound] = useState<Found[] | null>(null)
   useEffect(() => {
@@ -246,7 +253,7 @@ function Pages({ rows, open, onOpen, onAdd }: { rows: Row[]; open: string | null
   const wanted = words.trim().toLowerCase()
   const shown: Found[] = found ?? rows.filter((r) => r.name.toLowerCase().includes(wanted)).map((r) => ({ name: r.name, lines: [], more: 0 }))
   return (
-    <nav aria-label="Pages" className="flex min-h-0 min-w-0 flex-col max-lg:max-h-56 lg:border-r">
+    <nav aria-label="Pages" className={pane(seen, "flex flex-col lg:border-r")}>
       <div className="flex items-center gap-1.5 border-b p-2">
         <div className="relative flex-1">
           <Search className="text-muted-foreground absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2" />

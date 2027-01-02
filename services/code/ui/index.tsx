@@ -3,6 +3,7 @@ import { Plus, SquareTerminal } from "lucide-react"
 import { useCallback, useEffect, useState } from "react"
 import { toast } from "sonner"
 import { Notice } from "@/components/fields"
+import { ListPage } from "@/components/panes"
 import { Empty, ServiceGate } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { attempt, getJson } from "@/lib/api"
@@ -56,10 +57,13 @@ function CodePage({ first }: { first: Instance[] }) {
   }
 
   return (
-    <div className="grid h-full grid-cols-1 grid-rows-[auto_1fr] md:grid-cols-[17rem_1fr] md:grid-rows-1">
-      <aside className="flex min-h-0 flex-col border-b max-md:max-h-56 md:border-r md:border-b-0">
+    <ListPage title={open?.name} about="The instances" list={(close) => (
+      <>
         <div className="space-y-2 p-3">
-          <Button className="w-full" onClick={() => show()}>
+          <Button className="w-full" onClick={() => {
+            close()
+            void show()
+          }}>
             <Plus /> New instance
           </Button>
           <Notice tone="warning">{problem}</Notice>
@@ -71,7 +75,10 @@ function CodePage({ first }: { first: Instance[] }) {
               <button
                 type="button"
                 aria-current={i === open ? "true" : undefined}
-                onClick={() => go(i.id)}
+                onClick={() => {
+                    go(i.id)
+                    close()
+                  }}
                 className={cn("focus-visible:ring-ring/50 flex w-full items-start gap-2.5 rounded-md px-2.5 py-2 text-left outline-none focus-visible:ring-[3px]", i === open ? "bg-accent text-accent-foreground" : "hover:bg-accent/50")}
               >
                 <span role="img" aria-label={i.state} title={i.state} className={cn("mt-1.5 size-2 shrink-0 rounded-full", stateDot(i.state))} />
@@ -83,7 +90,8 @@ function CodePage({ first }: { first: Instance[] }) {
             </li>
           ))}
         </ul>
-      </aside>
+      </>
+    )}>
       {open ? (
         <InstanceView key={open.id} instance={open} refresh={refresh} onSettings={() => show(open)} />
       ) : (
@@ -103,6 +111,6 @@ function CodePage({ first }: { first: Instance[] }) {
             go(made.id)
           }} />
         ))}
-    </div>
+    </ListPage>
   )
 }

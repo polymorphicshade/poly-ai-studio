@@ -82,7 +82,7 @@ export function Studio({ id, picker, options: first, onChange }: { id: string; p
         </div>
       </div>
       <div className={cn("order-1 flex min-w-0 flex-col lg:order-2 lg:min-h-0", over && "bg-primary/5")} {...props}>
-        <div className="h-[55vh] min-h-0 lg:h-auto lg:flex-1">
+        <div className="h-[42dvh] min-h-64 lg:h-auto lg:min-h-0 lg:flex-1">
           <Player project={project} timeline={timeline} clock={clock} />
         </div>
         <Tracks {...shared} mark={tab === "change" ? (scale) => <Mark {...{ scale, clock, selected, chosen }} clips={timeline.clips} most={mostSeconds(options, how)} /> : null} />

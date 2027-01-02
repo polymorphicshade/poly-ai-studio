@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { ask, confirm } from "@/components/dialogs"
 import { Notice, Segmented } from "@/components/fields"
+import { ListPage } from "@/components/panes"
 import { Empty, ServiceGate } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { attempt, getJson, request, send } from "@/lib/api"
@@ -67,10 +68,13 @@ function GamesPage({ first, options }: { first: Row[]; options: Options }) {
 
   const create = () => attempt(async () => setCreating(await codeOptions()))
   return (
-    <div className="grid h-full grid-cols-1 grid-rows-[auto_1fr] md:grid-cols-[17rem_1fr] md:grid-rows-1">
-      <aside className="flex min-h-0 flex-col border-b max-md:max-h-56 md:border-r md:border-b-0">
+    <ListPage title={open?.name} about="Your games" list={(close) => (
+      <>
         <div className="space-y-2 p-3">
-          <Button className="w-full" onClick={create}>
+          <Button className="w-full" onClick={() => {
+            close()
+            void create()
+          }}>
             <Plus /> New game
           </Button>
           <Notice tone="warning">{problem}</Notice>
@@ -84,7 +88,10 @@ function GamesPage({ first, options }: { first: Row[]; options: Options }) {
                 <button
                   type="button"
                   aria-current={r === open ? "true" : undefined}
-                  onClick={() => go(r.id)}
+                  onClick={() => {
+                    go(r.id)
+                    close()
+                  }}
                   className={cn("focus-visible:ring-ring/50 flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left outline-none focus-visible:ring-[3px]", r === open ? "bg-accent text-accent-foreground" : "hover:bg-accent/50")}
                 >
                   <span role="img" aria-label={`Agent: ${state}`} title={`Agent: ${state}`} className={cn("size-2 shrink-0 rounded-full", stateDot(state))} />
@@ -95,7 +102,8 @@ function GamesPage({ first, options }: { first: Row[]; options: Options }) {
             )
           })}
         </ul>
-      </aside>
+      </>
+    )}>
       {open ? (
         <GameView
           key={open.id}
@@ -131,7 +139,7 @@ function GamesPage({ first, options }: { first: Row[]; options: Options }) {
           await refreshAgents().catch(() => {})
         }} />
       )}
-    </div>
+    </ListPage>
   )
 }
 
@@ -198,7 +206,7 @@ function GameView({ id, options, agents, refreshAgents, refreshList, onDeleted }
   return (
     <div className="flex min-h-0 min-w-0 flex-col">
       <div className="bg-card flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2">
-        <h1 className="max-w-60 truncate font-medium">{game.name}</h1>
+        <h1 className="max-w-60 truncate font-medium max-md:hidden">{game.name}</h1>
         <Segmented
           aria-label="View"
           className="w-fit"

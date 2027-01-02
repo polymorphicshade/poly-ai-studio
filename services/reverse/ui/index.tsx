@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react"
 import { toast } from "sonner"
 import { ask, confirm } from "@/components/dialogs"
 import { Notice, Segmented } from "@/components/fields"
+import { ListPage } from "@/components/panes"
 import { Empty, ServiceGate } from "@/components/service"
 import { Button } from "@/components/ui/button"
 import { attempt, getJson, request, send } from "@/lib/api"
@@ -64,10 +65,13 @@ function ProjectsPage({ first }: { first: Row[] }) {
 
   const create = () => attempt(async () => setCreating(await codeOptions()))
   return (
-    <div className="grid h-full grid-cols-1 grid-rows-[auto_1fr] md:grid-cols-[17rem_1fr] md:grid-rows-1">
-      <aside className="flex min-h-0 flex-col border-b max-md:max-h-56 md:border-r md:border-b-0">
+    <ListPage title={open?.name} about="Your projects" list={(close) => (
+      <>
         <div className="space-y-2 p-3">
-          <Button className="w-full" onClick={create}>
+          <Button className="w-full" onClick={() => {
+            close()
+            void create()
+          }}>
             <Plus /> New project
           </Button>
           <Notice tone="warning">{problem}</Notice>
@@ -81,7 +85,10 @@ function ProjectsPage({ first }: { first: Row[] }) {
                 <button
                   type="button"
                   aria-current={r === open ? "true" : undefined}
-                  onClick={() => go(r.id)}
+                  onClick={() => {
+                    go(r.id)
+                    close()
+                  }}
                   className={cn("focus-visible:ring-ring/50 flex w-full items-center gap-2.5 rounded-md px-2.5 py-2 text-left outline-none focus-visible:ring-[3px]", r === open ? "bg-accent text-accent-foreground" : "hover:bg-accent/50")}
                 >
                   <span role="img" aria-label={`Agent: ${state}`} title={`Agent: ${state}`} className={cn("size-2 shrink-0 rounded-full", stateDot(state))} />
@@ -91,7 +98,8 @@ function ProjectsPage({ first }: { first: Row[] }) {
             )
           })}
         </ul>
-      </aside>
+      </>
+    )}>
       {open ? (
         <ProjectView
           key={open.id}
@@ -126,7 +134,7 @@ function ProjectsPage({ first }: { first: Row[] }) {
           await refreshAgents().catch(() => {})
         }} />
       )}
-    </div>
+    </ListPage>
   )
 }
 
@@ -168,7 +176,7 @@ function ProjectView({ id, agents, refreshAgents, refreshList, onDeleted }: { id
   return (
     <div className="flex min-h-0 min-w-0 flex-col">
       <div className="bg-card flex flex-wrap items-center gap-x-3 gap-y-2 border-b px-3 py-2">
-        <h1 className="max-w-60 truncate font-medium">{project.name}</h1>
+        <h1 className="max-w-60 truncate font-medium max-md:hidden">{project.name}</h1>
         <Segmented aria-label="View" className="w-fit" value={tab} onChange={setTab} options={[{ value: "agent", label: "Agent" }, { value: "findings", label: "Findings" }, { value: "files", label: "Files" }]} />
         <div className="ml-auto flex items-center gap-0.5">
           <Button type="button" variant="ghost" size="icon-sm" aria-label="Rename the project" title="Rename" onClick={rename}>

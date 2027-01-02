@@ -72,7 +72,7 @@ export function PageView({ text, names, jump, onOpen, onTask, onSelect }: {
     // biome-ignore lint: it only notices what is selected, and which box was clicked
     <div
       ref={box}
-      className="mx-auto w-full max-w-3xl p-6 [&_.task-list-item]:-ml-5 [&_.task-list-item]:list-none"
+      className="mx-auto w-full max-w-3xl p-4 sm:p-6 [&_.task-list-item]:-ml-5 [&_.task-list-item]:list-none"
       onMouseUp={() => setTimeout(select)}
       onKeyUp={select}
       onClick={(e) => {
